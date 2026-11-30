@@ -63,7 +63,7 @@ Facts can stand while an argument changes: a new fact can bear on its premise, o
 - new facts since the cutoff that bear on that premise (a new law changes a recommendation's goal; a new study tests an assumption);
 - alternative arguments published since, on the same question: a different definition, assumption or goal, and the conclusion it leads to.
 
-Give each check an id, `A1`, `A2`…, and name what it tests: "A1 (on C2's premise that survey answers reflect what people actually do)". Don't plan searches for new topics the report never touched: every check aims at an argument in the report.
+Give each check an id, `A1`, `A2`…, and name what it tests: "A1 (on C2's premise that survey answers reflect what people actually do)". Then quote what the report itself already concedes about that premise, with where: its limitations, its qualifiers, a "theoretical" or "not validated". Researchers don't read the report, so this is how they tell an argument the report already answers from a new one. Write "nothing conceded" when the report concedes nothing. Don't plan searches for new topics the report never touched: every check aims at an argument in the report.
 
 ## Where to search
 
@@ -120,7 +120,7 @@ What the report claims. Not searched: the brief judges them from their facts and
 
 ## Argument checks
 
-- **A1 (on <R… or C…>'s premise that <the premise>).** <What would bear on it: new facts, alternative arguments.>
+- **A1 (on <R… or C…>'s premise that <the premise>).** <What would bear on it: new facts, alternative arguments.> The report concedes: "<its own caveat or qualifier>" (<section>) | nothing conceded.
 - …
 
 ## Where to search
