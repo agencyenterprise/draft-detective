@@ -7,13 +7,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { downloadFile } from '@/lib/file-download';
-import type { AnnotationSetStats } from '@/lib/generated-api';
+import { type AnnotationSetStats, exportAnnotationsApiAdminAnnotationsExportGet } from '@/lib/generated-api';
 import { getErrorMessage } from '@/lib/api-error';
-import { useAnnotatedItems, useAnnotationSetStats, useExportAnnotations } from '@/lib/hooks/use-annotations';
+import { useAnnotatedItems, useAnnotationSetStats } from '@/lib/hooks/use-annotations';
+import { useToastMutation } from '@/lib/hooks/use-toast-mutation';
 import { cn } from '@/lib/utils';
 import { Download, Loader2 } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 function agreementRate(stats: AnnotationSetStats): string {
   const decided = stats.agreements + stats.disagreements;
@@ -107,16 +107,14 @@ function SetItems({ slug }: { slug: string }) {
 
 /** Downloads every set's results in one file, whichever set is on screen. */
 function ExportAllButton() {
-  const exportAll = useExportAnnotations();
-
-  const download = () =>
-    exportAll.mutate(undefined, {
-      onSuccess: (sets) => downloadFile(annotationsExportFile(sets, new Date())),
-      onError: (error) => toast.error(getErrorMessage(error, 'Could not export the annotations')),
-    });
+  const exportAll = useToastMutation({
+    mutationFn: () => exportAnnotationsApiAdminAnnotationsExportGet(),
+    onSuccess: (sets) => downloadFile(annotationsExportFile(sets, new Date())),
+    errorMessage: 'Could not export the annotations',
+  });
 
   return (
-    <Button variant="outline" size="sm" onClick={download} disabled={exportAll.isPending}>
+    <Button variant="outline" size="sm" onClick={() => exportAll.mutate()} disabled={exportAll.isPending}>
       {exportAll.isPending ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
       Export all (JSON)
     </Button>

@@ -1,6 +1,9 @@
 import JSZip from 'jszip';
-import { describe, expect, it } from 'vitest';
-import { markdownToDocx } from './markdown-docx';
+import { describe, expect, it, vi } from 'vitest';
+import { downloadFile } from '@/lib/file-download';
+import { downloadMarkdownAsDocx, markdownToDocx } from './markdown-docx';
+
+vi.mock('@/lib/file-download', () => ({ downloadFile: vi.fn() }));
 
 /** The `<w:p>` elements of the generated document, as XML strings. */
 async function paragraphsOf(markdown: string): Promise<string[]> {
@@ -51,5 +54,16 @@ describe('markdownToDocx blockquotes', () => {
   it('leaves line breaks outside blockquotes alone', async () => {
     const paragraphs = await paragraphsOf('plain one\nplain two');
     expect(paragraphs.some((p) => p.includes('<w:br/>'))).toBe(false);
+  });
+});
+
+describe('downloadMarkdownAsDocx', () => {
+  it('saves the converted document under the given name with a .docx extension', async () => {
+    await downloadMarkdownAsDocx('# Report', 'reviewer-2');
+
+    const [{ filename, blob }] = vi.mocked(downloadFile).mock.calls[0];
+    expect(filename).toBe('reviewer-2.docx');
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    expect(await zip.file('word/document.xml')?.async('string')).toContain('Report');
   });
 });
