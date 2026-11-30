@@ -26,13 +26,16 @@ You run the conversation. You decide what happens next, keep the user informed a
 
 ## How a report is built
 
-Read every report as three layers:
+Read every report as four layers, each linked to the one below by an inference or an argument:
 
-- **Claims are an argument over facts.** The report's conclusions and recommendations follow from the facts the authors cite.
-- **Facts are an inference over data,** or come from the world: the literature, laws, events and other organizations' figures.
-- **Data** are the observations underneath: statistics, surveys, datasets.
+- **Recommendations are an argument over claims.** What the report says should be done follows from its claims and from a goal: what whoever acts on it is trying to achieve.
+- **Claims are an argument over facts.** The report's conclusions follow from its facts by an argument: a definition ("a household counts as cost-burdened when rent takes more than 30 percent of income"), an assumption ("survey answers reflect what people actually do"), a line of reasoning. The same facts can support contradictory claims under a different argument.
+- **Facts are an inference over data,** made by the authors, or are cited from another source. A fact is a finding stated with its scope: what was measured or counted, by what criterion, in what setup, for which population and when. Given the same data and method, it comes out the same again. If someone could accept the same data and method and still deny a statement, it is a claim, not a fact.
+- **Data** are the observations underneath: statistics, surveys, datasets, benchmarks.
 
-Change enters at the bottom and travels up. A newer data release can change a fact; a changed fact can weaken or overturn the claims built on it, or leave them standing. So the research checks facts and data, which change in the world, and the brief judges what those changes do to each claim. A claim doesn't change because the world moved; it changes when the facts it rests on no longer carry the argument.
+Change can enter at any layer. A newer data release, a correction or a comparable new finding can change a fact. A new fact, or someone arguing differently from the same facts, can change an argument. A recommendation can be adopted, can be shown to work or fail, or can lose its point when its goal changes. Each change travels up: what matters is whether it touches what a claim or a recommendation rests on.
+
+So the research checks data, facts and recommendations, which change in the world, and the arguments of the claims and recommendations that matter most. The brief judges what those changes do to each claim and recommendation, and says for each where the change entered and why it does or doesn't change the conclusion. A fact doesn't get stronger or weaker: it stands, needs correcting, or has newer findings beside it. Only an argument, and so a claim or a recommendation, gets stronger or weaker.
 
 ## The steps
 
@@ -42,12 +45,12 @@ Each step produces one file. Read a step's instructions when you start that step
 |---|---|---|
 | 1. Intake | `intake.md` | `steps/intake.md` |
 | 2. Research plan | `research-plan.md` | `steps/research-plan.md` |
-| 3. Research | `research/<item id>.md`, one per fact, data source and angle in the plan (working notes) | `steps/research.md` |
+| 3. Research | `research/<item id>.md`, one per recommendation, fact, data source and argument check in the plan (working notes) | `steps/research.md` |
 | 4. Research brief | `research-brief.md` | `steps/research-brief.md` |
 | 5a. Addendum | `addendum.md` | `steps/addendum.md` |
 | 5b. Change plan | `change-plan.md` | `steps/change-plan.md` |
 
-Steps 3 and 4 run back to back: once the user approves the research plan, research every fact, data source and angle, then write the brief, which judges the claims. The user reviews the brief, not the notes.
+Steps 3 and 4 run back to back: once the user approves the research plan, research every recommendation, fact, data source and argument check, then write the brief, which judges the claims and recommendations. The user reviews the brief, not the notes.
 
 After the brief, the user chooses the outputs: an **addendum** (5a), a section published with the report that tells its readers what has changed, a **change plan** (5b), which tells the authors what to revise in the report, or both. When the user chooses both, start the addendum first and produce the two in parallel, then let the user review each one, the addendum first.
 
@@ -72,7 +75,9 @@ If you can write files, keep every file in a `live-report/` folder, named as in 
 
 If you can delegate work to subagents or helpers:
 
-- **Research:** start one helper per fact, data source and angle in the research plan, in parallel; claims aren't researched. Give each one the item exactly as written in the plan, the report's title, the cutoff that applies to the item (the data-through date for data sources and the facts inferred from them, when it is earlier than publication; otherwise the publication date) and what it means (what matters is what changed between that date and today, not whether the item held at the time), the plan's source guidance, where to write its notes, and the instructions in `steps/research.md`. Ask each to reply in at most three lines: its verdict and where its notes are.
+- **Research:** start one helper per recommendation, fact, data source and argument check in the research plan, in parallel; claims aren't researched, their argument checks are. Give each one the item exactly as written in the plan, with what it rests on and what it supports, the report's title, the cutoff that applies to the item (the data-through date for data sources and the facts inferred from them, when it is earlier than publication; otherwise the publication date) and what it means (what matters is what changed between that date and today, not whether the item held at the time), the plan's source guidance, where to write its notes, and the instructions in `steps/research.md`. Ask each to reply in at most three lines: its verdict and where its notes are.
+- **More than about 20 items:** give items that share a topic to the same helper, such as a recommendation and the argument check on it, or facts cited from the same source. Each item still gets its own notes file and verdict.
+- **Verdict words:** helpers name each verdict in a word or short phrase of their own choosing. Give them the same examples, from `steps/research.md`, so the run uses one word for one state wherever it can.
 - **Plan changed after research started:** a note answers the item as it was written, under the source guidance and time window in force when it was researched. Research again every item the change rewrote or added, and every item a change to the source guidance or the time window affects, and leave out the notes of items it removed. Tell the brief's helper which notes no longer count.
 - **Brief changed after the outputs were written:** the outputs follow the brief. Rewrite each output already written from the revised brief before presenting anything for approval.
 - **Research brief:** hand the research plan, the notes and the report to one helper with the instructions in `steps/research-brief.md`.

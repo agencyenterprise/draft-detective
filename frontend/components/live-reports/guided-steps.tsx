@@ -42,7 +42,7 @@ const DESCRIPTIONS: Record<Step, string> = {
     'Start from a published report, as a PDF or DOCX. The agent reads it and works through the steps with you; nothing goes to the web until you approve the research plan.',
   intake:
     'What the report is and what the update covers: its title, authors, publication date, the date its data ends, and which sections are in scope. The dates set the cutoff for what counts as new.',
-  plan: "What will be researched before any searching starts: the report's claims, the facts and data they rest on, new angles to look into, and the sources to use. Each fact, data source and angle gets its own researcher.",
+  plan: "What will be researched before any searching starts: the report's recommendations, the claims they rest on and why, the facts and data under those, the arguments worth checking, and the sources to use. Each recommendation, fact, data source and argument check gets a researcher.",
   research:
     'One researcher per item of the plan, searching the web in parallel. Each writes a note with a verdict, how sure it is, and the sources behind it. Open an item to read its note.',
   brief:

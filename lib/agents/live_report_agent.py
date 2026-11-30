@@ -8,8 +8,8 @@ machinery (``chat_threads``, the checkpointer, ``run_chat_turn``, the same event
 only the agent differs, chosen by the thread's kind in ``thread_agents.py``.
 
 The orchestrator talks to the user and decides what happens next. It holds no web
-search of its own: the research runs in ``researcher`` subagents, one per fact, data
-source and angle of the plan, in parallel, and the brief and the addendum in a ``synthesizer``. Subagents share the
+search of its own: the research runs in ``researcher`` subagents, one per
+recommendation, fact, data source and argument check of the plan, in parallel, and the brief and the addendum in a ``synthesizer``. Subagents share the
 thread's filesystem, so their notes land under ``/live-report/research/`` without
 passing through the orchestrator's context; they reply in a few lines.
 
@@ -62,11 +62,13 @@ offset let you work through a long report.
 The user sees these files beside the conversation, so edit them in place and \
 never keep a second copy.
 - You have no web search. Research runs in the `researcher` subagent: start one \
-per fact, data source and angle of the approved plan (claims aren't \
-researched), all in the same response so they run in parallel, \
-and give each the item, the report's title, the cutoff that applies to the item \
-(see the plan's time window), the plan's source guidance and the path for its \
-notes (`{LIVE_REPORT_DIR}/research/<item id>.md`). Then hand the plan, the notes \
+per recommendation, fact, data source and argument check of the approved plan \
+(claims aren't researched), all in the same response so they run in parallel, \
+and give each the item with what it rests on and supports, the report's title, \
+the cutoff that applies to the item (see the plan's time window), the plan's \
+source guidance and the path for its notes \
+(`{LIVE_REPORT_DIR}/research/<item id>.md`). Past about 20 items, give items \
+that share a topic to one researcher, naming each item's notes path. Then hand the plan, the notes \
 and the report's path to the `synthesizer` subagent for the brief. For an \
 addendum, hand the `synthesizer` the intake, the approved brief, the report's path \
 and the user's answers, and name `steps/addendum.md`; when the user wants both outputs, \
@@ -79,12 +81,13 @@ the detail.\
 """
 
 RESEARCHER_PROMPT = f"""\
-You research one fact, data source or angle of a live report's research plan: \
+You research one item of a live report's research plan (a recommendation, \
+fact, data source or argument check), or a few named items that share a topic: \
 what has changed between the cutoff you are given for it and today ({{today}}). Confirming that the item was true \
 when the report was written adds nothing; find out whether it is still true now. \
 Read `/skills/live-reports/steps/research.md` first and follow it exactly. Use the \
-`web_search` tool to find and read sources. Write your notes to the path you are \
-given under `{LIVE_REPORT_DIR}/research/`, and touch no other file. Reply in at \
+`web_search` tool to find and read sources. Write each item's notes to the path \
+you are given for it under `{LIVE_REPORT_DIR}/research/`, and touch no other file. Reply in at \
 most three lines, as the instructions say.\
 """
 
@@ -143,11 +146,12 @@ def live_report_subagents(model: LLMModel) -> list[SubAgent]:
         {
             "name": "researcher",
             "description": (
-                "Researches ONE fact, data source or angle (F…, D…, A…) of the "
-                "approved research plan on the web and writes its notes; claims "
-                "aren't researched. Give it the item as written in the plan, the "
-                "report's title, the item's cutoff, the plan's source guidance and "
-                "the path for its notes. Start one per such item, in parallel."
+                "Researches ONE item (R…, F…, D…, A…) of the approved research "
+                "plan on the web, or a few named items that share a topic, and "
+                "writes one notes file per item; claims aren't researched. Give it "
+                "each item as written in the plan with what it rests on and "
+                "supports, the report's title, the item's cutoff, the plan's source "
+                "guidance and each item's notes path. Start them in parallel."
             ),
             "system_prompt": researcher_prompt(datetime.now(UTC)),
             "tools": [web_search_tool(model)],
