@@ -29,14 +29,24 @@ from evals_inspectai.common import api_client
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND_PORT_FILE = ROOT / ".e2e" / "backend.port"
+# `down` deletes the PID file but keeps the port, which another server may take later.
+BACKEND_PID_FILE = ROOT / ".e2e" / "backend.pid"
 
 # What the app's upload step starts (frontend/components/analysis-wizard/use-step-upload.ts).
 INITIAL_WORKFLOWS = "document_processing,reference_extraction,document_summarization"
 
 
+def running(pid_file: Path) -> bool:
+    try:
+        os.kill(int(pid_file.read_text().strip()), 0)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 def default_api() -> str | None:
-    """This checkout's e2e_instance.sh backend, if it was started."""
-    if not BACKEND_PORT_FILE.is_file():
+    """This checkout's e2e_instance.sh backend, while it's running."""
+    if not BACKEND_PORT_FILE.is_file() or not running(BACKEND_PID_FILE):
         return None
     return f"http://localhost:{BACKEND_PORT_FILE.read_text().strip()}"
 

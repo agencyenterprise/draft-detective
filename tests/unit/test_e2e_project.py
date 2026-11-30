@@ -1,6 +1,7 @@
 """scripts/e2e_project.py: the calls it makes and the flags it reads."""
 
 import importlib.util
+import os
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import AsyncMock
@@ -133,14 +134,27 @@ def test_empty_workflows_flag_means_none(script: ModuleType) -> None:
 def test_api_defaults_to_this_checkouts_instance(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    port_file, pid_file = tmp_path / "backend.port", tmp_path / "backend.pid"
+    port_file.write_text("8437\n")
+    pid_file.write_text(f"{os.getpid()}\n")
+    monkeypatch.setattr(script, "BACKEND_PORT_FILE", port_file)
+    monkeypatch.setattr(script, "BACKEND_PID_FILE", pid_file)
+
+    args = script.parse_args(["delete", "p1", "--email", "a@b.c"])
+
+    assert args.api == "http://localhost:8437"
+
+
+def test_a_stopped_instance_is_not_the_default(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # After `down` the port file stays and the PID file goes.
     port_file = tmp_path / "backend.port"
     port_file.write_text("8437\n")
     monkeypatch.setattr(script, "BACKEND_PORT_FILE", port_file)
+    monkeypatch.setattr(script, "BACKEND_PID_FILE", tmp_path / "backend.pid")
 
-    assert (
-        script.parse_args(["delete", "p1", "--email", "a@b.c"]).api
-        == "http://localhost:8437"
-    )
+    assert script.parse_args(["delete", "p1", "--email", "a@b.c"]).api is None
 
 
 def test_without_an_instance_or_api_it_stops(
