@@ -61,6 +61,7 @@ describe('downloadMarkdownAsDocx', () => {
   it('saves the converted document under the given name with a .docx extension', async () => {
     await downloadMarkdownAsDocx('# Report', 'reviewer-2');
 
+    expect(vi.mocked(downloadFile)).toHaveBeenCalledOnce();
     const [{ filename, blob }] = vi.mocked(downloadFile).mock.calls[0];
     expect(filename).toBe('reviewer-2.docx');
     const zip = await JSZip.loadAsync(await blob.arrayBuffer());
