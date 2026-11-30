@@ -21,7 +21,7 @@ Deeper docs, read when the task needs them: `DEVELOPMENT.md` (setup, Docker, env
 | Settings | `lib/config/` (`env.py` reads the environment) |
 | Tests | `tests/unit/`, `tests/integration/`; shared fixtures in `tests/conftest.py`; test documents (PDFs, DOCX) in `tests/evals/data/` |
 | Eval suites | `evals_inspectai/e2e/<workflow>/` |
-| Frontend pages | `frontend/app/(authenticated)/`: the UI is `/projects/{id}`, while many API routes are `/api/project/{id}` |
+| Frontend pages | `frontend/app/(authenticated)/`: the UI is `/projects/{id}` (folder `projects/[projectId]/`), while many API routes are `/api/project/{id}` |
 | Frontend components | `frontend/components/<feature>/`; `components/shared/` holds app components several features use (`Markdown`, `DocumentImage`, `EmptyState`), `components/ui/` the shadcn primitives and small generic widgets |
 | Frontend request path | `frontend/lib/api.ts` (base URL, auth header), `lib/api-client.ts` (configures the generated client), `lib/api-error.ts` (`ApiError`), `components/api-config.tsx` (keeps the token current) |
 
@@ -68,9 +68,9 @@ Other workers' servers and the user's own (:8000, :3000) share this machine. For
 - Open pages at `localhost`, never `127.0.0.1`. The Next dev server blocks its dev resources (`/_next/hmr`) from other hostnames, and the login cookie belongs to `localhost`. Cookies ignore the port, so the user's :3000 login carries over.
 - The health route is `/api/health` (`/health` returns 404). Backend logs are plain text with timestamps: the script sets `LOG_RICH_HANDLER=false` unless you set it.
 - Shell variables override `.env` and `frontend/.env`. Flags such as `NEXT_PUBLIC_REQUIRE_OPENAI_API_KEY_CONFIG` stay on unless you set them: `NEXT_PUBLIC_REQUIRE_OPENAI_API_KEY_CONFIG=false scripts/e2e_instance.sh up`.
-- For a project to check against, `uv run python scripts/e2e_project.py create <file> --email <your sign-in email>` uploads it the way the app's upload step does (`--wait` waits for its runs) and prints the project's id; `delete <id>` removes it. Small documents to upload: `tests/evals/data/case_1/main_document.md`, `tests/evals/data/cryptocurrency-and-blockchain-minimal/main_document.docx`.
+- For a project to check against, `uv run python scripts/e2e_project.py create <file> --email <your sign-in email>` creates one through the app's endpoints and prints its id; `delete <id> --email ...` removes it. Small files to upload: `tests/evals/data/case_1/main_document.md`, `tests/evals/data/cryptocurrency-and-blockchain-minimal/main_document.docx`.
 - The instance uses the user's dev database from `.env`, so delete the projects you create. When that database lags your branch's migrations, routes that touch the new columns fail (the log shows `UndefinedColumn`). Never run Alembic. Tell the user instead.
-- To call the API directly, use a Bearer token: `accessToken` from the page's `/api/auth/session`, or `_get_auth_token()` in `evals_inspectai/common/api_client.py`. The frontend's order is `POST /api/projects`, then a TUS upload to `/tus`, then `POST /api/workflows/start-multiple`, then polling `GET /api/project/{id}/overview`. `api_client.py` is the reference. UI pages live at `/projects/{id}`, while many API routes use `/api/project/{id}`. `GET /api/workflows/{id}` returns `{run, state, cost, state_status}`, not the run itself.
+- To call the API directly, use a Bearer token: `accessToken` from the page's `/api/auth/session`, or `_get_auth_token()` in `evals_inspectai/common/api_client.py`. `api_client.py` follows the frontend's calls, and is the reference for a new one. UI pages live at `/projects/{id}`, while many API routes use `/api/project/{id}`. `GET /api/workflows/{id}` returns `{run, state, cost, state_status}`, not the run itself.
 
 ---
 
