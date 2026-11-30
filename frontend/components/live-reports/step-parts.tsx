@@ -1,6 +1,6 @@
 'use client';
 
-import { Markdown } from '@/components/shared/markdown';
+import { Markdown, markdownComponents } from '@/components/shared/markdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -21,6 +21,8 @@ import {
   type VerdictKind,
   verdictKind,
 } from './live-report-state';
+import { ReferencePill, useDocumentReferences } from './reference-pill';
+import { PILL, rehypeReferences } from './references';
 
 const TONES: Record<VerdictKind, string> = {
   holds: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -45,11 +47,29 @@ function keepFileLinks(url: string): string {
   return fileLinkOf(url) ? url.replace(/^sandbox:/, '') : defaultUrlTransform(url);
 }
 
+interface DocProps {
+  markdown: string;
+  onFileLink?: (link: FileLink) => void;
+  /** Whose source list the document's citations point to: the addendum numbers its own. */
+  cites?: 'brief' | 'addendum';
+}
+
 /**
  * A markdown document. With `onFileLink`, a link to one of the run's files opens
- * it on the page instead of following the link.
+ * it on the page instead of following the link. Inside a live report, the plan's
+ * ids (C1, F3…) and the cited sources ([S3], [3]) are pills that say what they are.
  */
-export function Doc({ markdown, onFileLink }: { markdown: string; onFileLink?: (link: FileLink) => void }) {
+export function Doc({ markdown, onFileLink, cites = 'brief' }: DocProps) {
+  const refs = useDocumentReferences(cites);
+  const referenceProps = refs && {
+    rehypePlugins: [rehypeReferences(refs)],
+    components: {
+      ...markdownComponents,
+      [PILL]: (props: Record<string, unknown>) => (
+        <ReferencePill label={String(props['data-ref'])} kind={props['data-kind'] as 'item' | 'source'} refs={refs} />
+      ),
+    },
+  };
   return (
     <div
       className="max-w-none text-sm leading-relaxed"
@@ -63,7 +83,7 @@ export function Doc({ markdown, onFileLink }: { markdown: string; onFileLink?: (
     >
       {/* No images: a web page a researcher read could plant one whose URL carries
           data out, and the browser would fetch it as soon as the note shows. */}
-      <Markdown urlTransform={onFileLink ? keepFileLinks : undefined} disallowedElements={['img']}>
+      <Markdown urlTransform={onFileLink ? keepFileLinks : undefined} disallowedElements={['img']} {...referenceProps}>
         {markdown}
       </Markdown>
     </div>

@@ -25,7 +25,7 @@ const componentFactory = (tagOrComponent: React.ElementType, className: string) 
   return Component;
 };
 
-const components = {
+export const markdownComponents = {
   p: componentFactory('p', 'mb-2'),
   h1: componentFactory('h1', 'mb-2 text-xl font-semibold'),
   h2: componentFactory('h2', 'mb-2 text-lg font-semibold'),
@@ -80,7 +80,7 @@ export type MarkdownProps = React.ComponentProps<typeof ReactMarkdown>;
 export function Markdown(props: MarkdownProps) {
   return (
     <ReactMarkdown
-      components={components}
+      components={markdownComponents}
       {...props}
       // Single-dollar math is off, as in the document view: issue text and
       // reports quote dollar amounts far more often than they carry inline
