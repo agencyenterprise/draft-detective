@@ -125,6 +125,10 @@ describe('linkParts', () => {
     ]);
   });
 
+  it('stops at the angle brackets of a Markdown autolink', () => {
+    expect(hrefs('A. Author, 2026. <https://example.org/report>')).toEqual(['https://example.org/report']);
+  });
+
   it('leaves out a closing parenthesis that belongs to the prose', () => {
     expect(hrefs('(at https://example.org/x)')).toEqual(['https://example.org/x']);
   });

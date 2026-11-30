@@ -144,14 +144,15 @@ function split(text: string, refs: References): ElementContent[] {
 }
 
 /**
- * A citation split into text and links. A URL runs to the next space; punctuation
+ * A citation split into text and links. A URL runs to the next space or angle
+ * bracket (a Markdown autolink is `<https://…>`); punctuation
  * that ends the sentence, and a closing parenthesis with no opening one in the
  * URL, are left out of the link.
  */
 export function linkParts(citation: string): { text: string; href?: string }[] {
   const parts: { text: string; href?: string }[] = [];
   let last = 0;
-  for (const match of citation.matchAll(/https?:\/\/\S+/g)) {
+  for (const match of citation.matchAll(/https?:\/\/[^\s<>]+/g)) {
     let url = match[0];
     for (;;) {
       const trimmed = url.replace(/[.,;:!?'"”’]$/, '');
