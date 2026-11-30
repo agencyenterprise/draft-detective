@@ -141,7 +141,8 @@ export function SimpleDeepAgentResults({
       </TabsContent>
 
       <TabsContent value="messages">
-        <AgentTranscript messages={state.messages ?? []} />
+        {/* No top padding: the tabs above already space the panel from their list. */}
+        <AgentTranscript messages={state.messages ?? []} viewportClassName="pt-0" />
       </TabsContent>
     </Tabs>
   );
