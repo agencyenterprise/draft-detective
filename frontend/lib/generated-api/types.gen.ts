@@ -6019,11 +6019,17 @@ export type ListThreadsApiChatThreadsGetData = {
      */
     limit?: number | null;
     /**
-     * Offset
+     * After Updated At
      *
-     * Threads to skip, for paging.
+     * With after_id: list the threads after this one, the last of the previous page.
      */
-    offset?: number;
+    after_updated_at?: Date | null;
+    /**
+     * After Id
+     *
+     * With after_updated_at: the last thread's id.
+     */
+    after_id?: string | null;
   };
   url: '/api/chat/threads';
 };

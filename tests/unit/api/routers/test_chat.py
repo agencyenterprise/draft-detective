@@ -570,12 +570,18 @@ class TestThreadKinds:
                     "kind": "live_report",
                     "search": "cern",
                     "limit": 20,
-                    "offset": 40,
+                    "after_updated_at": "2026-11-30T10:00:00+00:00",
+                    "after_id": str(THREAD_ID),
                 },
             )
             too_many = _client().get("/api/chat/threads", params={"limit": 500})
+            half_cursor = _client().get(
+                "/api/chat/threads", params={"after_id": str(THREAD_ID)}
+            )
         assert response.status_code == 200
         assert listed.await_args is not None
         kwargs = listed.await_args.kwargs
-        assert (kwargs["search"], kwargs["limit"], kwargs["offset"]) == ("cern", 20, 40)
+        assert (kwargs["search"], kwargs["limit"]) == ("cern", 20)
+        assert kwargs["after"].id == THREAD_ID
         assert too_many.status_code == 422
+        assert half_cursor.status_code == 422

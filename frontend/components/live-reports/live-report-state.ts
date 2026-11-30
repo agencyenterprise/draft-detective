@@ -124,7 +124,7 @@ export function researchItems(plan: string | undefined, files: RunFile[]): Resea
     const [, id, label, rest] = match;
     const note = fileContent(files, `research/${id}.md`);
     // An argument check names its target in the label: "A1 (on C2's premise that …)".
-    const target = id.startsWith('A') ? label.match(/\((on [^)]*)\)/)?.[1] : undefined;
+    const target = id.startsWith('A') ? label.match(/\((on .*)\)\s*\.?\s*$/)?.[1] : undefined;
     const text = rest.replace(ITEM_LINKS, '').trim();
     items.push({
       id,

@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { listThreadsApiChatThreadsGet } from '@/lib/generated-api';
+import { listThreadsApiChatThreadsGet, type ChatThreadResponse } from '@/lib/generated-api';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react';
@@ -15,9 +15,17 @@ export const REPORT_LIST_KEY = ['live-reports', 'list'] as const;
 
 export const PAGE_SIZE = 20;
 
-/** The offset of the next page, or none when the last page came back short. */
-export function nextOffset(lastPage: unknown[], pages: unknown[][]): number | undefined {
-  return lastPage.length < PAGE_SIZE ? undefined : pages.length * PAGE_SIZE;
+/** Where the next page starts: after the last report listed. */
+export type ReportCursor = Pick<ChatThreadResponse, 'id' | 'last_updated_at'>;
+
+/**
+ * The next page starts after the last report of this one, or there is none when
+ * this one came back short. Paging after a report, not by position, keeps a
+ * report that gets a new turn meanwhile from shifting the pages.
+ */
+export function nextCursor(lastPage: ReportCursor[]): ReportCursor | undefined {
+  const last = lastPage.at(-1);
+  return lastPage.length < PAGE_SIZE || !last ? undefined : { id: last.id, last_updated_at: last.last_updated_at };
 }
 
 interface ReportPickerProps {
@@ -41,10 +49,18 @@ export function ReportPicker({ currentId, currentTitle, onOpen }: ReportPickerPr
     queryKey: [...REPORT_LIST_KEY, debouncedSearch],
     queryFn: ({ pageParam }) =>
       listThreadsApiChatThreadsGet({
-        query: { kind: 'live_report', search: debouncedSearch || undefined, limit: PAGE_SIZE, offset: pageParam },
+        query: {
+          kind: 'live_report',
+          search: debouncedSearch || undefined,
+          limit: PAGE_SIZE,
+          // Sent back exactly as the server gave it: the timestamp arrives as a string,
+          // and a Date would round its microseconds off.
+          after_updated_at: pageParam?.last_updated_at,
+          after_id: pageParam?.id,
+        },
       }),
-    initialPageParam: 0,
-    getNextPageParam: nextOffset,
+    initialPageParam: undefined as ReportCursor | undefined,
+    getNextPageParam: nextCursor,
     enabled: open,
   });
   const reports = list.data?.pages.flat() ?? [];

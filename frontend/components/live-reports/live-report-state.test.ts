@@ -63,6 +63,14 @@ describe('researchItems', () => {
     ]);
   });
 
+  it("keeps an argument check's premise whole when it has parentheses of its own", () => {
+    const plan =
+      "## Argument checks\n\n- **A1 (on C2's premise that survey answers (self-reported) reflect behaviour).** Look for validation studies.";
+    expect(researchItems(plan, [])[0].text).toBe(
+      "On C2's premise that survey answers (self-reported) reflect behaviour. Look for validation studies.",
+    );
+  });
+
   it('keeps a word like "Supports" that is part of the item itself', () => {
     const plan = '## Recommendations\n\n- **R1 (S).** Supports for renters should grow. Rests on C1.';
     expect(researchItems(plan, []).map((item) => item.text)).toEqual(['Supports for renters should grow.']);

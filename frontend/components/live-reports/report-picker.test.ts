@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { nextOffset, PAGE_SIZE } from './report-picker';
+import { nextCursor, PAGE_SIZE, type ReportCursor } from './report-picker';
 
-const page = (n: number) => Array.from({ length: n }, (_, i) => i);
+const page = (n: number): ReportCursor[] =>
+  Array.from({ length: n }, (_, i) => ({
+    id: `r${i}`,
+    last_updated_at: `2026-11-30T10:00:0${i % 10}.123456+00:00` as unknown as Date,
+  }));
 
-describe('nextOffset', () => {
-  it('asks for the page after the ones loaded while pages come back full', () => {
-    expect(nextOffset(page(PAGE_SIZE), [page(PAGE_SIZE)])).toBe(PAGE_SIZE);
-    expect(nextOffset(page(PAGE_SIZE), [page(PAGE_SIZE), page(PAGE_SIZE)])).toBe(2 * PAGE_SIZE);
+describe('nextCursor', () => {
+  it('starts the next page after the last report of a full one, timestamp untouched', () => {
+    const full = page(PAGE_SIZE);
+    expect(nextCursor(full)).toEqual({ id: full.at(-1)!.id, last_updated_at: full.at(-1)!.last_updated_at });
   });
 
   it('stops after a short page', () => {
-    expect(nextOffset(page(PAGE_SIZE - 1), [page(PAGE_SIZE), page(PAGE_SIZE - 1)])).toBeUndefined();
-    expect(nextOffset([], [[]])).toBeUndefined();
+    expect(nextCursor(page(PAGE_SIZE - 1))).toBeUndefined();
+    expect(nextCursor([])).toBeUndefined();
   });
 });
