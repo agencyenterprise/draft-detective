@@ -139,9 +139,22 @@ async def list_threads(
     kind: ChatThreadKind = Query(
         default=ChatThreadKind.CHAT, description="Each page lists its own kind."
     ),
+    search: str | None = Query(
+        default=None,
+        max_length=200,
+        description="Only threads whose title contains every word, ignoring case.",
+    ),
+    limit: int | None = Query(
+        default=None, ge=1, le=100, description="A page of at most this many."
+    ),
+    offset: int = Query(default=0, ge=0, description="Threads to skip, for paging."),
     current_user: User = Depends(get_current_user),
 ) -> list[ChatThread]:
-    return list(await chat_thread_service.list_threads(user=current_user, kind=kind))
+    return list(
+        await chat_thread_service.list_threads(
+            user=current_user, kind=kind, search=search, limit=limit, offset=offset
+        )
+    )
 
 
 @router.post("/threads", response_model=ChatThreadResponse)

@@ -6006,6 +6006,24 @@ export type ListThreadsApiChatThreadsGetData = {
      * Each page lists its own kind.
      */
     kind?: ChatThreadKind;
+    /**
+     * Search
+     *
+     * Only threads whose title contains every word, ignoring case.
+     */
+    search?: string | null;
+    /**
+     * Limit
+     *
+     * A page of at most this many.
+     */
+    limit?: number | null;
+    /**
+     * Offset
+     *
+     * Threads to skip, for paging.
+     */
+    offset?: number;
   };
   url: '/api/chat/threads';
 };

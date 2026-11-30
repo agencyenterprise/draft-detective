@@ -23,18 +23,43 @@ from lib.services import conversations
 
 
 async def list_threads(
-    user: User, kind: ChatThreadKind = ChatThreadKind.CHAT
+    user: User,
+    kind: ChatThreadKind = ChatThreadKind.CHAT,
+    *,
+    search: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> Sequence[ChatThread]:
-    """The user's threads of one kind: each page lists only its own."""
+    """The user's threads of one kind, most recently updated first: each page lists
+    only its own.
 
-    async with get_async_db_session() as session:
-        stmt = (
-            select(ChatThread)
-            .where(col(ChatThread.user_id) == user.id)
-            .where(col(ChatThread.kind) == kind)
-            .order_by(col(ChatThread.last_updated_at).desc())
+    ``search`` keeps the threads whose title contains every word of it, in any
+    order and ignoring case. ``limit`` and ``offset`` page through the result;
+    without a limit, every thread is returned.
+    """
+
+    stmt = (
+        select(ChatThread)
+        .where(col(ChatThread.user_id) == user.id)
+        .where(col(ChatThread.kind) == kind)
+        # The id breaks ties, so a page never repeats or skips a thread.
+        .order_by(col(ChatThread.last_updated_at).desc(), col(ChatThread.id))
+        .offset(offset)
+    )
+    for word in (search or "").split():
+        stmt = stmt.where(
+            col(ChatThread.title).ilike(f"%{_escape_like(word)}%", escape="\\")
         )
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    async with get_async_db_session() as session:
         return list((await session.execute(stmt)).scalars().all())
+
+
+def _escape_like(text: str) -> str:
+    """``text`` matched literally inside a LIKE pattern: its % and _ aren't wildcards."""
+
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 async def create_thread(

@@ -559,3 +559,23 @@ class TestThreadKinds:
         assert created.await_args is not None
         assert created.await_args.kwargs["kind"] == ChatThreadKind.LIVE_REPORT
         assert response.json()["kind"] == "live_report"
+
+    def test_the_list_passes_its_search_and_page_on(self) -> None:
+        with patch.object(
+            chat.chat_thread_service, "list_threads", AsyncMock(return_value=[])
+        ) as listed:
+            response = _client().get(
+                "/api/chat/threads",
+                params={
+                    "kind": "live_report",
+                    "search": "cern",
+                    "limit": 20,
+                    "offset": 40,
+                },
+            )
+            too_many = _client().get("/api/chat/threads", params={"limit": 500})
+        assert response.status_code == 200
+        assert listed.await_args is not None
+        kwargs = listed.await_args.kwargs
+        assert (kwargs["search"], kwargs["limit"], kwargs["offset"]) == ("cern", 20, 40)
+        assert too_many.status_code == 422
