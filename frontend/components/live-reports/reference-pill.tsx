@@ -1,8 +1,8 @@
 'use client';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { createContext, useContext, type ReactNode } from 'react';
-import type { PlanItem, References } from './references';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { linkParts, type PlanItem, type References } from './references';
 
 /** What the run's ids and citations stand for: the plan's items, and each document's sources. */
 export interface ReportReferences {
@@ -22,8 +22,12 @@ export function ReferencesProvider({ value, children }: { value: ReportReference
 /** The references a document's text can point to; none outside a live report. */
 export function useDocumentReferences(cites: 'brief' | 'addendum'): References | null {
   const refs = useContext(ReferencesContext);
-  if (!refs) return null;
-  return { items: refs.items, sources: cites === 'addendum' ? refs.addendumSources : refs.briefSources };
+  // Kept while the run's files don't change, so the pills (and a card left open)
+  // survive the page's polling while the agent works.
+  return useMemo(
+    () => refs && { items: refs.items, sources: cites === 'addendum' ? refs.addendumSources : refs.briefSources },
+    [refs, cites],
+  );
 }
 
 /**
@@ -80,13 +84,19 @@ function SourceCard({ label, citation }: { label: string; citation: string }) {
     <>
       <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Source {label}</p>
       <p className="break-words">
-        {citation.split(/(https?:\/\/[^\s;<>]+[^\s;<>.,)])/).map((part, i) =>
-          /^https?:\/\//.test(part) ? (
-            <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-              {part}
+        {linkParts(citation).map((part, i) =>
+          part.href ? (
+            <a
+              key={i}
+              href={part.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              {part.text}
             </a>
           ) : (
-            part
+            part.text
           ),
         )}
       </p>

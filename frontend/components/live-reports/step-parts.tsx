@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { ChevronRight, Circle, Loader2, MessageSquareText } from 'lucide-react';
 import { defaultUrlTransform } from 'react-markdown';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   fileAnchor,
   fileLinkOf,
@@ -61,15 +61,25 @@ interface DocProps {
  */
 export function Doc({ markdown, onFileLink, cites = 'brief' }: DocProps) {
   const refs = useDocumentReferences(cites);
-  const referenceProps = refs && {
-    rehypePlugins: [rehypeReferences(refs)],
-    components: {
-      ...markdownComponents,
-      [PILL]: (props: Record<string, unknown>) => (
-        <ReferencePill label={String(props['data-ref'])} kind={props['data-kind'] as 'item' | 'source'} refs={refs} />
-      ),
-    },
-  };
+  // A new component type on every render would remount each pill and close its
+  // card; this one changes only when the run's references do.
+  const referenceProps = useMemo(
+    () =>
+      refs && {
+        rehypePlugins: [rehypeReferences(refs)],
+        components: {
+          ...markdownComponents,
+          [PILL]: (props: Record<string, unknown>) => (
+            <ReferencePill
+              label={String(props['data-ref'])}
+              kind={props['data-kind'] as 'item' | 'source'}
+              refs={refs}
+            />
+          ),
+        },
+      },
+    [refs],
+  );
   return (
     <div
       className="max-w-none text-sm leading-relaxed"

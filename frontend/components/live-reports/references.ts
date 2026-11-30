@@ -29,8 +29,11 @@ const KINDS: Record<string, string> = {
   A: 'Argument check',
 };
 
-/** The links after an item's own text, each starting a new sentence. */
-const LINKS = /\s+(Rests on|Because:|Derived:|Cited:|Supports|The report concedes:)\s+/;
+/**
+ * The links after an item's own text. Each starts a new sentence, so a word like
+ * "Supports" inside the item itself is left alone.
+ */
+const LINKS = /(?<=[.")”])\s+(Rests on|Because:|Derived:|Cited:|Supports|The report concedes:)\s+/;
 
 /** Every item of the plan, by id: its text and its links. */
 export function planCatalog(plan: string | undefined): Record<string, PlanItem> {
@@ -138,6 +141,35 @@ function split(text: string, refs: References): ElementContent[] {
   }
   if (last < text.length) out.push({ type: 'text', value: text.slice(last) });
   return out;
+}
+
+/**
+ * A citation split into text and links. A URL runs to the next space; punctuation
+ * that ends the sentence, and a closing parenthesis with no opening one in the
+ * URL, are left out of the link.
+ */
+export function linkParts(citation: string): { text: string; href?: string }[] {
+  const parts: { text: string; href?: string }[] = [];
+  let last = 0;
+  for (const match of citation.matchAll(/https?:\/\/\S+/g)) {
+    let url = match[0];
+    for (;;) {
+      const trimmed = url.replace(/[.,;:!?'"”’]$/, '');
+      const unbalanced = trimmed.endsWith(')') && count(trimmed, '(') < count(trimmed, ')');
+      const next = unbalanced ? trimmed.slice(0, -1) : trimmed;
+      if (next === url) break;
+      url = next;
+    }
+    if (match.index > last) parts.push({ text: citation.slice(last, match.index) });
+    parts.push({ text: url, href: url });
+    last = match.index + url.length;
+  }
+  if (last < citation.length) parts.push({ text: citation.slice(last) });
+  return parts;
+}
+
+function count(text: string, char: string): number {
+  return text.split(char).length - 1;
 }
 
 function textOf(node: Element | ElementContent): string {

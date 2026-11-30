@@ -1,6 +1,6 @@
 import type { Element, Root } from 'hast';
 import { describe, expect, it } from 'vitest';
-import { PILL, planCatalog, rehypeReferences, sourceList } from './references';
+import { linkParts, PILL, planCatalog, rehypeReferences, sourceList } from './references';
 
 const PLAN = `## Recommendations
 
@@ -35,6 +35,11 @@ describe('planCatalog', () => {
       premise: 'survey answers (self-reported) reflect behaviour',
       text: 'Look for validation studies.',
     });
+  });
+
+  it('keeps a word like "Supports" that is part of the item itself', () => {
+    const items = planCatalog('- **R1 (S).** Supports for renters should grow. Rests on C1.');
+    expect(items.R1.text).toBe('Supports for renters should grow.');
   });
 
   it('is empty without a plan', () => {
@@ -107,5 +112,28 @@ describe('rehypeReferences', () => {
       ],
     });
     expect(pills(tree)).toEqual(['item:R1']);
+  });
+});
+
+describe('linkParts', () => {
+  const hrefs = (citation: string) => linkParts(citation).flatMap((part) => (part.href ? [part.href] : []));
+
+  it('keeps the URL whole, leaving out the punctuation that ends the sentence', () => {
+    expect(hrefs('A. Author, 2026. https://example.org/a;b.')).toEqual(['https://example.org/a;b']);
+    expect(hrefs('See https://en.wikipedia.org/wiki/Remote_work_(disambiguation).')).toEqual([
+      'https://en.wikipedia.org/wiki/Remote_work_(disambiguation)',
+    ]);
+  });
+
+  it('leaves out a closing parenthesis that belongs to the prose', () => {
+    expect(hrefs('(at https://example.org/x)')).toEqual(['https://example.org/x']);
+  });
+
+  it('keeps the text around the links', () => {
+    expect(
+      linkParts('Two: https://a.example/1 ; https://b.example/2')
+        .map((p) => p.text)
+        .join(''),
+    ).toBe('Two: https://a.example/1 ; https://b.example/2');
   });
 });
