@@ -69,6 +69,7 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
           <OutputDoc
             file={OUTPUT_FILES.addendum}
             label="For the report's readers"
+            cites="addendum"
             markdown={addendum}
             onFileLink={onFileLink}
           />
@@ -91,11 +92,12 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
 interface OutputDocProps {
   file: string;
   label: string;
+  cites?: 'brief' | 'addendum';
   markdown: string;
   onFileLink: (link: FileLink) => void;
 }
 
-function OutputDoc({ file, label, markdown, onFileLink }: OutputDocProps) {
+function OutputDoc({ file, label, cites, markdown, onFileLink }: OutputDocProps) {
   const [copied, setCopied] = useState(false);
   return (
     <section id={fileAnchor(file)} className="flex scroll-mt-6 flex-col gap-2">
@@ -110,7 +112,7 @@ function OutputDoc({ file, label, markdown, onFileLink }: OutputDocProps) {
           {copied ? 'Copied' : 'Copy text'}
         </Button>
       </div>
-      <Doc markdown={markdown} onFileLink={onFileLink} />
+      <Doc markdown={markdown} onFileLink={onFileLink} cites={cites} />
     </section>
   );
 }

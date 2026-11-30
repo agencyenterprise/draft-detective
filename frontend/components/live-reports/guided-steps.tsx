@@ -2,8 +2,11 @@
 
 import { cn } from '@/lib/utils';
 import { Check } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  FILE_OF,
+  fileContent,
+  OUTPUT_FILES,
   outputsMessage,
   questionKey,
   STEPS,
@@ -12,6 +15,8 @@ import {
   type FileLink,
   type Step,
 } from './live-report-state';
+import { ReferencesProvider, type ReportReferences } from './reference-pill';
+import { planCatalog, sourceList } from './references';
 import { stepNotes } from './run-step';
 import { StepActions } from './step-actions';
 import { StepBody } from './step-body';
@@ -78,57 +83,68 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
     );
   };
 
+  // What the ids and citations in the run's files stand for, for their pills.
+  const plan = fileContent(report.files, FILE_OF.plan);
+  const brief = fileContent(report.files, FILE_OF.brief);
+  const addendum = fileContent(report.files, OUTPUT_FILES.addendum);
+  const references = useMemo<ReportReferences>(
+    () => ({ items: planCatalog(plan), briefSources: sourceList(brief), addendumSources: sourceList(addendum) }),
+    [plan, brief, addendum],
+  );
+
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[264px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
-      {/* The steps: a tinted sidebar, set apart by its tint alone. */}
-      <ol className="bg-muted/40 flex flex-col gap-1 p-3 md:overflow-y-auto">
-        {STEPS.map((step, i) => {
-          const done = i < current;
-          return (
-            <li key={step}>
-              <button
-                type="button"
-                disabled={!done && i !== current}
-                onClick={() => setViewing(done ? step : null)}
-                className={cn(
-                  'flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left',
-                  step === shown && 'bg-background ring-border shadow-xs ring-1',
-                  done && step !== shown && 'hover:bg-background/60',
-                  i > current && 'opacity-50',
-                )}
-              >
-                <span
+    <ReferencesProvider value={references}>
+      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[264px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+        {/* The steps: a tinted sidebar, set apart by its tint alone. */}
+        <ol className="bg-muted/40 flex flex-col gap-1 p-3 md:overflow-y-auto">
+          {STEPS.map((step, i) => {
+            const done = i < current;
+            return (
+              <li key={step}>
+                <button
+                  type="button"
+                  disabled={!done && i !== current}
+                  onClick={() => setViewing(done ? step : null)}
                   className={cn(
-                    'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold',
-                    done && 'border-emerald-700 bg-emerald-700 text-white',
-                    i === current && 'border-primary text-primary',
+                    'flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left',
+                    step === shown && 'bg-background ring-border shadow-xs ring-1',
+                    done && step !== shown && 'hover:bg-background/60',
+                    i > current && 'opacity-50',
                   )}
                 >
-                  {done ? <Check className="size-3" /> : i + 1}
-                </span>
-                <span className="flex flex-col">
-                  <span className="text-sm font-medium">{TITLES[step]}</span>
-                  <span className="text-muted-foreground text-xs">{HINTS[step]}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+                  <span
+                    className={cn(
+                      'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold',
+                      done && 'border-emerald-700 bg-emerald-700 text-white',
+                      i === current && 'border-primary text-primary',
+                    )}
+                  >
+                    {done ? <Check className="size-3" /> : i + 1}
+                  </span>
+                  <span className="flex flex-col">
+                    <span className="text-sm font-medium">{TITLES[step]}</span>
+                    <span className="text-muted-foreground text-xs">{HINTS[step]}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
 
-      {/* The page: a reading column that scrolls, and an action bar pinned under it. */}
-      <section className="flex min-h-0 flex-col">
-        {shown === report.step ? (
-          <CurrentStep report={report} draft={draft} onStart={onStart} onFileLink={openFile} />
-        ) : (
-          <ReadingColumn>
-            <StepHeading title={TITLES[shown]} hint={DESCRIPTIONS[shown]} />
-            {notes[shown] && <AgentNote markdown={notes[shown]} onFileLink={openFile} />}
-            <StepBody step={shown} report={report} onStart={onStart} onFileLink={openFile} />
-          </ReadingColumn>
-        )}
-      </section>
-    </div>
+        {/* The page: a reading column that scrolls, and an action bar pinned under it. */}
+        <section className="flex min-h-0 flex-col">
+          {shown === report.step ? (
+            <CurrentStep report={report} draft={draft} onStart={onStart} onFileLink={openFile} />
+          ) : (
+            <ReadingColumn>
+              <StepHeading title={TITLES[shown]} hint={DESCRIPTIONS[shown]} />
+              {notes[shown] && <AgentNote markdown={notes[shown]} onFileLink={openFile} />}
+              <StepBody step={shown} report={report} onStart={onStart} onFileLink={openFile} />
+            </ReadingColumn>
+          )}
+        </section>
+      </div>
+    </ReferencesProvider>
   );
 }
 
