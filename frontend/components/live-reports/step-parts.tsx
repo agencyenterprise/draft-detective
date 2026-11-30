@@ -81,7 +81,11 @@ export function Working({ label }: { label: string }) {
 /** Suggestions per step; each one is a message the button sends. */
 const PRESETS: Partial<Record<Step, string[]>> = {
   intake: ['The publication date is wrong', 'Put the summary and recommendations in scope'],
-  plan: ['Drop the items that matter least', 'Add an angle on new legislation', 'Prefer official sources'],
+  plan: [
+    'Drop the items that matter least',
+    'Check the argument behind the first recommendation',
+    'Prefer official sources',
+  ],
   brief: ['Make it shorter', 'Look for more recent sources'],
   outputs: ['Make the addendum shorter', 'Make the change plan shorter', 'Use a more formal tone'],
 };

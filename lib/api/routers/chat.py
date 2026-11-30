@@ -55,6 +55,7 @@ from lib.services.chat.thread_state import (
     read_thread_file,
 )
 from lib.services.chat.title import generate_title
+from lib.services.chat_thread_service import ThreadCursor
 from lib.services.converters.archive_limits import ArchiveTooLargeError
 from lib.services.users import get_user_decrypted_api_key
 
@@ -139,9 +140,38 @@ async def list_threads(
     kind: ChatThreadKind = Query(
         default=ChatThreadKind.CHAT, description="Each page lists its own kind."
     ),
+    search: str | None = Query(
+        default=None,
+        max_length=200,
+        description="Only threads whose title contains every word, ignoring case.",
+    ),
+    limit: int | None = Query(
+        default=None, ge=1, le=100, description="A page of at most this many."
+    ),
+    after_updated_at: datetime | None = Query(
+        default=None,
+        description="With after_id: list the threads after this one, the last of the previous page.",
+    ),
+    after_id: uuid.UUID | None = Query(
+        default=None, description="With after_updated_at: the last thread's id."
+    ),
     current_user: User = Depends(get_current_user),
 ) -> list[ChatThread]:
-    return list(await chat_thread_service.list_threads(user=current_user, kind=kind))
+    if (after_updated_at is None) != (after_id is None):
+        raise HTTPException(
+            status_code=422,
+            detail="after_updated_at and after_id go together: both or neither.",
+        )
+    after = (
+        ThreadCursor(last_updated_at=after_updated_at, id=after_id)
+        if after_updated_at is not None and after_id is not None
+        else None
+    )
+    return list(
+        await chat_thread_service.list_threads(
+            user=current_user, kind=kind, search=search, limit=limit, after=after
+        )
+    )
 
 
 @router.post("/threads", response_model=ChatThreadResponse)

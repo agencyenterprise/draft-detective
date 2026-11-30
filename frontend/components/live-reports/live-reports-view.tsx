@@ -1,16 +1,13 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { listThreadsApiChatThreadsGet } from '@/lib/generated-api';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { ConversationSheet } from './conversation-sheet';
 import { GuidedSteps } from './guided-steps';
+import { REPORT_LIST_KEY, ReportPicker } from './report-picker';
 import { useLiveReport } from './use-live-report';
-
-const LIST_KEY = ['live-reports', 'list'] as const;
 
 /**
  * The /live-reports page: a published report brought up to date in guided
@@ -21,10 +18,6 @@ export function LiveReportsView({ threadId }: { threadId: string | null }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const report = useLiveReport(threadId);
-  const reports = useQuery({
-    queryKey: LIST_KEY,
-    queryFn: () => listThreadsApiChatThreadsGet({ query: { kind: 'live_report' } }),
-  });
 
   const open = (id: string | null) => router.push(id ? `/live-reports/${id}` : '/live-reports');
 
@@ -32,18 +25,7 @@ export function LiveReportsView({ threadId }: { threadId: string | null }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
         <h1 className="mr-auto text-lg font-semibold">Live reports</h1>
-        <Select value={threadId ?? ''} onValueChange={(id) => open(id)}>
-          <SelectTrigger className="w-72">
-            <SelectValue placeholder="Open a live report" />
-          </SelectTrigger>
-          <SelectContent>
-            {(reports.data ?? []).map((thread) => (
-              <SelectItem key={thread.id} value={thread.id}>
-                {thread.title ?? 'Untitled report'}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ReportPicker currentId={threadId} currentTitle={report.title} onOpen={open} />
         <Button variant="outline" size="sm" onClick={() => open(null)}>
           <Plus className="size-4" /> New live report
         </Button>
@@ -63,7 +45,7 @@ export function LiveReportsView({ threadId }: { threadId: string | null }) {
               // Reading a large report takes a while: open it only if the page is
               // still on the new report, not on one the person has opened since.
               if (window.location.pathname === '/live-reports') open(id);
-              queryClient.invalidateQueries({ queryKey: LIST_KEY });
+              queryClient.invalidateQueries({ queryKey: REPORT_LIST_KEY });
             })
           }
         />

@@ -85,6 +85,57 @@ async def test_each_kind_is_listed_apart(user):
 
 
 @pytest.mark.asyncio
+async def test_search_matches_every_word_of_the_title(user):
+    report = ChatThreadKind.LIVE_REPORT
+    cern = await svc.create_thread(user, title="CERN for AI revision", kind=report)
+    await svc.create_thread(user, title="USAF Readiness", kind=report)
+    percent = await svc.create_thread(user, title="Uplift of 50% in labs", kind=report)
+
+    async def found(search: str) -> list[uuid.UUID]:
+        threads = await svc.list_threads(user, kind=report, search=search)
+        return [t.id for t in threads]
+
+    assert await found("ai cern") == [cern.id]
+    assert await found("cern usaf") == []
+    # A % or _ typed is matched as itself, not as a wildcard.
+    assert await found("50%") == [percent.id]
+    assert await found("_") == []
+
+
+def _after(thread) -> svc.ThreadCursor:
+    return svc.ThreadCursor(last_updated_at=thread.last_updated_at, id=thread.id)
+
+
+@pytest.mark.asyncio
+async def test_pages_list_every_thread_once_newest_first(user):
+    created = [await svc.create_thread(user, title=f"report {i}") for i in range(5)]
+
+    pages = [await svc.list_threads(user, limit=2)]
+    while len(pages[-1]) == 2:
+        pages.append(await svc.list_threads(user, limit=2, after=_after(pages[-1][-1])))
+
+    assert [len(page) for page in pages] == [2, 2, 1]
+    listed = [t.id for page in pages for t in page]
+    assert listed == [t.id for t in await svc.list_threads(user)]
+    assert set(listed) == {t.id for t in created}
+
+
+@pytest.mark.asyncio
+async def test_a_thread_moving_to_the_top_between_pages_shifts_nothing(user):
+    for i in range(4):
+        await svc.create_thread(user, title=f"report {i}")
+    first = await svc.list_threads(user, limit=2)
+    below = (await svc.list_threads(user))[2:]
+
+    # A thread not yet listed gets a new turn and moves to the top.
+    await svc.touch_thread(below[-1].id, user)
+    second = await svc.list_threads(user, limit=2, after=_after(first[-1]))
+
+    assert [t.id for t in second] == [below[0].id]
+    assert not {t.id for t in first} & {t.id for t in second}
+
+
+@pytest.mark.asyncio
 async def test_get_thread_cross_user_raises_404(user, other_user):
     thread = await svc.create_thread(user, title="mine")
 

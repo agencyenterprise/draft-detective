@@ -11,37 +11,74 @@ import {
 
 const file = (name: string, content = '') => ({ name, content });
 
-const PLAN = `## Claims
+const PLAN = `## Recommendations
 
-- **C1 (Summary).** Vacancy will stabilize. Rests on F1.
+- **R1 (Summary).** Fund office conversions. Rests on C1. Because: the city wants downtown occupied (inferred).
+
+## Claims
+
+- **C1 (Summary).** Vacancy will stay high. Rests on F1. Because: demand follows remote work (stated, p. 4). Supports R1.
 
 ## Facts to check
 
-- **F1 (Section 1).** "Vacancy is 17 percent." From: inference over D1.
-- **F2 (Section 2).** About 30 percent of days are remote. From: the world.
+- **F1 (Section 1).** Vacancy was 17 percent in 2024 Q4. Derived: average over D1. Supports C1.
+- **F2 (Section 2).** About 30 percent of workdays were remote in 2024. Cited: the 2024 time-use survey. Supports C1.
 
 ## Data
 
-- **D1.** Quarterly vacancy series.
+- **D1.** Quarterly vacancy series. Supports F1.
+
+## Argument checks
+
+- **A1 (on C1's premise that demand follows remote work).** Studies of office demand since 2024.`;
+
+describe('researchItems', () => {
+  it('lists recommendations, facts, data and argument checks but not claims, with verdicts once their notes exist', () => {
+    const files: RunFile[] = [file('research/F1.md', '# F1\n\n- **Verdict:** Newer edition\n')];
+    expect(researchItems(PLAN, files)).toEqual([
+      { id: 'R1', text: 'Fund office conversions.', verdict: undefined },
+      { id: 'F1', text: 'Vacancy was 17 percent in 2024 Q4.', verdict: 'Newer edition', note: files[0].content },
+      { id: 'F2', text: 'About 30 percent of workdays were remote in 2024.', verdict: undefined },
+      { id: 'D1', text: 'Quarterly vacancy series.', verdict: undefined },
+      {
+        id: 'A1',
+        text: "On C1's premise that demand follows remote work. Studies of office demand since 2024.",
+        verdict: undefined,
+      },
+    ]);
+  });
+
+  it('still lists the angles of a plan written before argument checks replaced them', () => {
+    const plan = `## Facts to check
+
+- **F1 (Section 1).** "Vacancy is 17 percent." From: inference over D1.
 
 ## Angles beyond the report
 
 - **A1.** New conversion incentives.`;
-
-describe('researchItems', () => {
-  it('lists facts, data and angles but not claims, with verdicts once their notes exist', () => {
-    const files: RunFile[] = [file('research/F1.md', '# F1\n\n- **Verdict:** Superseded\n')];
-    expect(researchItems(PLAN, files)).toEqual([
-      { id: 'F1', text: '"Vacancy is 17 percent."', verdict: 'Superseded', note: files[0].content },
-      { id: 'F2', text: 'About 30 percent of days are remote.', verdict: undefined },
-      { id: 'D1', text: 'Quarterly vacancy series.', verdict: undefined },
-      { id: 'A1', text: 'New conversion incentives.', verdict: undefined },
+    const files: RunFile[] = [file('research/A1.md', '# A1\n\n- **Verdict:** Significant developments\n')];
+    expect(researchItems(plan, files)).toEqual([
+      { id: 'F1', text: '"Vacancy is 17 percent."', verdict: undefined },
+      { id: 'A1', text: 'New conversion incentives.', verdict: 'Significant developments', note: files[0].content },
     ]);
+  });
+
+  it("keeps an argument check's premise whole when it has parentheses of its own", () => {
+    const plan =
+      "## Argument checks\n\n- **A1 (on C2's premise that survey answers (self-reported) reflect behaviour).** Look for validation studies.";
+    expect(researchItems(plan, [])[0].text).toBe(
+      "On C2's premise that survey answers (self-reported) reflect behaviour. Look for validation studies.",
+    );
+  });
+
+  it('keeps a word like "Supports" that is part of the item itself', () => {
+    const plan = '## Recommendations\n\n- **R1 (S).** Supports for renters should grow. Rests on C1.';
+    expect(researchItems(plan, []).map((item) => item.text)).toEqual(['Supports for renters should grow.']);
   });
 
   it('leaves out the candidates the plan did not include', () => {
     const plan = `${PLAN}\n\n## Not included\n\n- **F16 (S4).** A fact left out.`;
-    expect(researchItems(plan, []).map((item) => item.id)).toEqual(['F1', 'F2', 'D1', 'A1']);
+    expect(researchItems(plan, []).map((item) => item.id)).toEqual(['R1', 'F1', 'F2', 'D1', 'A1']);
   });
 
   it('is empty before there is a plan', () => {

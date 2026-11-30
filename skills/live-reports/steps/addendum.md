@@ -11,15 +11,16 @@ You are given the report, the intake, the approved research brief, and the user'
 The report's readers: the same audience, with the same background. They know the report's subject, but may not remember the report well, and they don't know this update's process.
 
 - Write in the report's register, with its terms and abbreviations, spelled out at first use as the report does.
-- Don't use the update's working labels: no item ids (`C3`, `F1`), no verdict words ("superseded", "authors' call"), no mention of research plans, notes or briefs.
+- Don't use the update's working labels: no item ids (`R1`, `C3`, `F1`), no verdict words ("newer edition", "authors' call"), no mention of research plans, notes or briefs.
 - Assume a reader who reads only the opening paragraph and the headings. Both must carry the main changes on their own.
 
 ## What goes in
 
-- **A heading, a date line and a note on how it was made.** "Addendum: what has changed since this report", then the date of the addendum and how far its sources reach ("Covers public sources published through <month year>"), then, on its own line, "Prepared with AI-assisted research."
-- **An opening paragraph,** at most 100 words: what the report examined and when, that this addendum summarizes the developments since that bear most on its findings and recommendations, and what it does not do. Say plainly what wasn't redone: the authors' own data, models, interviews or analysis. It describes the world since the report, not a new study.
+- **A heading, a date line and a note on how it was made.** "Addendum: what has changed since this report", then one line saying when it was written and which period it covers: from the report's cutoff to the month of writing ("Written in November 2026. It covers what was published between August 2026, when the report came out, and November 2026."). When the report's data ends earlier than its publication, add a sentence ("For the data the report analyzed, which ends in March 2026, it covers what was published since then."). Then, on its own line, "Prepared with AI-assisted research."
+- **An opening paragraph,** at most 100 words: what the report examined and when, that this addendum summarizes the developments since that bear most on its findings and recommendations, and what it does not do. Say plainly what wasn't redone, naming only what the report itself used: its data, models, interviews, surveys or analysis. It describes the world since the report, not a new study.
 - **One section per change that matters,** ordered by how much it affects the report's conclusions, not by the report's structure. Head each with a plain statement of the change ("The JAIC has been replaced"). In one paragraph of about 60 to 120 words: what the report said, in a clause; what is true now, with dates; and what it means for the report's findings or recommendations. Merge related changes into one section rather than listing every item.
-- **Where evidence disagrees,** say so in the section it belongs to: who reports what, and that the question is open. Don't resolve it.
+- **What happened to the recommendations.** Where a recommendation has been adopted, has evidence on whether it worked, or now faces a different recommendation from another organization, say so in the section it belongs to, with who and when.
+- **Where evidence disagrees,** say so in the section it belongs to: who reports what, and that the question is open. Don't resolve it. The same goes for another organization reasoning differently from the same evidence.
 - **What still holds.** One short paragraph naming the findings that remain accurate, each with its source. Readers need to know what they can still rely on, not only what changed.
 - **Sources.** A numbered list, `[1]`, `[2]`…, of the sources the addendum cites, in the order they first appear, with full citations and links taken from the brief. Cite only sources the brief cites.
 
@@ -38,7 +39,7 @@ Aim for 500 to 900 words above the sources, by how much has changed. A report wi
 ```markdown
 # Addendum: what has changed since this report
 
-<Month year>. Covers public sources published through <month year>.
+Written in <month year>. It covers what was published between <month year>, when the report came out, and <month year>.
 
 *Prepared with AI-assisted research.*
 

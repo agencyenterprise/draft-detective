@@ -22,7 +22,7 @@ function template(name: string): string {
 
 describe("the skill's templates", () => {
   it('give the research items the page lists', () => {
-    expect(researchItems(template('research-plan'), []).map((item) => item.id)).toEqual(['F1', 'D1', 'A1']);
+    expect(researchItems(template('research-plan'), []).map((item) => item.id)).toEqual(['R1', 'F1', 'F2', 'D1', 'A1']);
   });
 
   it("give a note's verdict", () => {
@@ -33,10 +33,21 @@ describe("the skill's templates", () => {
     expect(authorQuestions(template('research-brief')).map((q) => q.about)).toEqual(['C2']);
   });
 
-  it('give only verdicts the page knows how to show', () => {
-    const section = step('research').match(/^## The verdict\n([\s\S]*?)^Then rate your confidence/m)?.[1] ?? '';
-    const labels = [...section.matchAll(/\*\*([^*]+?)[:.]?\*\*/g)].map(([, label]) => label.toLowerCase());
-    expect(labels.length).toBeGreaterThan(10);
+  it('give as examples only verdicts the page knows how to show', () => {
+    const section = step('research').match(/^## The verdict\n([\s\S]*?)^A fact is a finding/m)?.[1] ?? '';
+    // One line per kind of item: "- **A fact:** Stands (…), Needs correction (…), …".
+    const labels = [...section.matchAll(/^- \*\*[^*]+:\*\* (.+)$/gm)].flatMap(([, examples]) =>
+      examples
+        .replace(/\([^)]*\)/g, '')
+        .split(',')
+        .map((label) =>
+          label
+            .replace(/\.\s.*$|\.$/, '')
+            .trim()
+            .toLowerCase(),
+        ),
+    );
+    expect(labels.length).toBeGreaterThan(15);
     expect(labels.filter((label) => !(label in VERDICT_KINDS))).toEqual([]);
   });
 });

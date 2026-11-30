@@ -109,8 +109,8 @@ export interface ResearchItem {
 }
 
 /**
- * The items the plan sends to research (facts, data and angles; claims aren't
- * searched), each with its note's verdict once written.
+ * The items the plan sends to research (recommendations, facts, data and argument
+ * checks; claims aren't searched), each with its note's verdict once written.
  */
 export function researchItems(plan: string | undefined, files: RunFile[]): ResearchItem[] {
   if (!plan) return [];
@@ -120,12 +120,15 @@ export function researchItems(plan: string | undefined, files: RunFile[]): Resea
     .filter((section) => RESEARCHED_SECTIONS.some((heading) => section.startsWith(`## ${heading}`)))
     .join('\n');
   const items: ResearchItem[] = [];
-  for (const match of researched.matchAll(/^- \*\*([FDA]\d+)\b[^*]*\*\*\s*(.*)$/gm)) {
-    const [, id, text] = match;
+  for (const match of researched.matchAll(/^- \*\*([RFDA]\d+)\b([^*]*)\*\*\s*(.*)$/gm)) {
+    const [, id, label, rest] = match;
     const note = fileContent(files, `research/${id}.md`);
+    // An argument check names its target in the label: "A1 (on C2's premise that …)".
+    const target = id.startsWith('A') ? label.match(/\((on .*)\)\s*\.?\s*$/)?.[1] : undefined;
+    const text = rest.replace(ITEM_LINKS, '').trim();
     items.push({
       id,
-      text: text.replace(/\s*From:.*$/, '').trim(),
+      text: target ? `${target.charAt(0).toUpperCase()}${target.slice(1)}. ${text}`.trim() : text,
       verdict: note ? verdictOf(note) : undefined,
       note,
     });
@@ -134,17 +137,47 @@ export function researchItems(plan: string | undefined, files: RunFile[]): Resea
 }
 
 /** The plan's sections whose items are researched, as the skill's template names them. */
-const RESEARCHED_SECTIONS = ['Facts to check', 'Data', 'Angles beyond the report'];
+const RESEARCHED_SECTIONS = [
+  'Recommendations',
+  'Facts to check',
+  'Data',
+  'Argument checks',
+  // Plans written before argument checks replaced angles.
+  'Angles beyond the report',
+];
+
+/** Where an item's own text ends and its links begin: after a sentence, what it rests on, why, where it's from. */
+const ITEM_LINKS = /(?<=[."”)])\s+(?:Rests on|Because:|Derived:|Cited:|Supports|From:)[\s\S]*$/;
 
 /** What a research verdict means for the report, which sets its badge's colour. */
 export type VerdictKind = 'holds' | 'update' | 'caution' | 'broken' | 'nothing';
 
-/** Every verdict the skill's research step can give (`steps/research.md`), by what it means. */
+/**
+ * The verdicts the skill's research step gives as examples (`steps/research.md`), by
+ * what they mean. Researchers may coin their own word when none fits; those show
+ * as neutral. The older words stay for reports researched before the examples changed.
+ */
 export const VERDICT_KINDS: Record<string, VerdictKind> = {
+  stands: 'holds',
+  'premise holds': 'holds',
+  'newer edition': 'update',
+  'newer release': 'update',
+  adopted: 'update',
+  'partly adopted': 'update',
+  'new facts': 'update',
+  'needs correction': 'caution',
+  contradicted: 'caution',
+  'alternative arguments': 'caution',
+  'contrary recommendations': 'caution',
+  discontinued: 'caution',
+  'not adopted': 'caution',
+  'not independently verified': 'nothing',
+  'nothing new found': 'nothing',
+  'no newer release': 'nothing',
+  // Earlier examples.
   'still holds': 'holds',
   'agreeing views only': 'holds',
   strengthened: 'update',
-  'newer release': 'update',
   'significant developments': 'update',
   'minor developments': 'update',
   weakened: 'caution',
@@ -153,8 +186,6 @@ export const VERDICT_KINDS: Record<string, VerdictKind> = {
   'contrary views found': 'caution',
   'discontinued or replaced': 'caution',
   overturned: 'broken',
-  'nothing new found': 'nothing',
-  'no newer release': 'nothing',
 };
 
 /** A verdict's kind; one the skill doesn't list (a model's own wording) is neutral. */
