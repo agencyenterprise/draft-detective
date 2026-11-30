@@ -1,7 +1,7 @@
 'use client';
 
 import { Markdown } from '@/components/shared/markdown';
-import { AgentTranscript } from '@/components/workflows/results/agent-transcript';
+import { AgentTranscript } from '@/components/shared/agent-transcript';
 import { WorkflowIssuesList } from '@/components/results/components/workflow-issues-list';
 import { MarkdownDownloadButton } from '@/components/results/components/markdown-download-button';
 import { EmptyState } from '@/components/shared/empty-state';

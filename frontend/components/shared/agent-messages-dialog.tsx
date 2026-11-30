@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AgentTranscript } from '@/components/workflows/results/agent-transcript';
+import { AgentTranscript } from '@/components/shared/agent-transcript';
 
 interface AgentMessagesDialogProps {
   messages: Array<{ [key: string]: unknown }>;

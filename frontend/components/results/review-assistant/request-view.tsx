@@ -2,7 +2,7 @@
 
 import { HtmlReportFrame, HtmlReportFrameHandle } from '@/components/results/components/html-report-frame';
 import { TabError, TabLoading } from '@/components/results/tab-status';
-import { AgentTranscript } from '@/components/workflows/results/agent-transcript';
+import { AgentTranscript } from '@/components/shared/agent-transcript';
 import { FileTypeIcon } from '@/components/shared/file-type-icon';
 import { Button } from '@/components/ui/button';
 import { StatusIndicator } from '@/components/ui/status-indicator';

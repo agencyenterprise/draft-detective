@@ -29,7 +29,7 @@ export default defineConfig([
               message: 'Load it with `await import()` when the user exports.',
             },
             {
-              // The assistant-ui runtime is ~200 KB gz; `AgentTranscript` loads it when shown.
+              // The assistant-ui runtime is large; `AgentTranscript` loads it only when shown.
               group: ['**/agent-transcript-thread'],
               allowTypeImports: true,
               message: 'Import `AgentTranscript` from `agent-transcript`, which loads the thread when it is shown.',
