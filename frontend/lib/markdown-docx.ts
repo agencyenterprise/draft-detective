@@ -1,4 +1,5 @@
-import { convertMarkdownToDocx, downloadDocx } from '@mohtasham/md-to-docx';
+import { convertMarkdownToDocx } from '@mohtasham/md-to-docx';
+import { downloadFile } from '@/lib/file-download';
 
 /**
  * Markdown to DOCX export. The converter pulls in `docx`, highlight.js, JSZip and an XML
@@ -17,5 +18,5 @@ export function markdownToDocx(markdown: string): Promise<Blob> {
 
 /** Converts markdown to DOCX and hands it to the browser as `<fileName>.docx`. */
 export async function downloadMarkdownAsDocx(markdown: string, fileName: string): Promise<void> {
-  await downloadDocx(await markdownToDocx(markdown), `${fileName}.docx`);
+  downloadFile({ blob: await markdownToDocx(markdown), filename: `${fileName}.docx` });
 }

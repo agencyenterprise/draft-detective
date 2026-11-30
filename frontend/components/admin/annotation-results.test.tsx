@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
+import { toast } from 'sonner';
 import { ApiError } from '@/lib/api-error';
 import { downloadFile } from '@/lib/file-download';
 import {
@@ -18,6 +19,7 @@ vi.mock('@/lib/generated-api', async (original) => ({
   exportAnnotationsApiAdminAnnotationsExportGet: vi.fn(),
 }));
 vi.mock('@/lib/file-download', () => ({ downloadFile: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 function stats(slug: string, title: string): AnnotationSetStats {
   return {
@@ -92,6 +94,7 @@ describe('AnnotationResults', () => {
     await act(async () => button('Export all').click());
     await flush();
 
+    expect(vi.mocked(exportAnnotationsApiAdminAnnotationsExportGet)).toHaveBeenCalledExactlyOnceWith();
     expect(vi.mocked(listAnnotatedItemsApiAdminAnnotationsSetsSlugItemsGet)).not.toHaveBeenCalledWith(
       expect.objectContaining({ path: { slug: 'advocacy_tone_v2' } }),
     );
@@ -102,6 +105,18 @@ describe('AnnotationResults', () => {
       'advocacy_tone_v2',
     ]);
   });
+
+  it('says the export failed, not the bare status, and downloads nothing', async () => {
+    vi.mocked(exportAnnotationsApiAdminAnnotationsExportGet).mockRejectedValue(new ApiError(502));
+
+    await act(async () => button('Export all').click());
+    await flush();
+
+    expect(vi.mocked(toast.error)).toHaveBeenCalledExactlyOnceWith('Could not export the annotations');
+    expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
+    expect(vi.mocked(downloadFile)).not.toHaveBeenCalled();
+  });
+
   it('says the sets could not load, not the bare status, when the server gives no reason', async () => {
     await rendered.unmount();
     vi.mocked(listAnnotationSetStatsApiAdminAnnotationsSetsGet).mockRejectedValue(new ApiError(502));
