@@ -121,8 +121,16 @@ contains.\
 # model: a web page a researcher reads can carry instructions. A researcher writes
 # only its notes and can't read the report, so a page can't make it leak the report
 # or change a file the user approved. First match wins; anything else is allowed.
+# Its reads are an allow-list: the report's text is not only under /attachments/
+# but quoted in the step files, and deepagents offloads long conversations and tool
+# results to /conversation_history/ and /large_tool_results/.
 RESEARCHER_PERMISSIONS = [
-    FilesystemPermission(operations=["read"], paths=["/attachments/**"], mode="deny"),
+    FilesystemPermission(
+        operations=["read"],
+        paths=["/skills/**", f"{LIVE_REPORT_DIR}/research/**"],
+        mode="allow",
+    ),
+    FilesystemPermission(operations=["read"], paths=["/**"], mode="deny"),
     FilesystemPermission(
         operations=["write"], paths=[f"{LIVE_REPORT_DIR}/research/**"], mode="allow"
     ),

@@ -10,11 +10,16 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+from deepagents import create_deep_agent
+from deepagents.backends.utils import create_file_data
 from deepagents.middleware.filesystem import _check_fs_permission
-from langchain_core.messages import HumanMessage
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, HumanMessage
 
 from lib.agents import chat_agent, live_report_agent
 from lib.agents.chat_agent import CHAT_REASONING, resolve_chat_model
+from lib.agents.deep_agent_setup import agent_input
 from lib.agents.live_report_agent import (
     LIVE_REPORT_SKILLS,
     RESEARCHER_PERMISSIONS,
@@ -150,3 +155,63 @@ class TestWhatSubagentsMayTouch:
         }
         assert specs["researcher"]["permissions"] is RESEARCHER_PERMISSIONS
         assert specs["synthesizer"]["permissions"] is SYNTHESIZER_PERMISSIONS
+
+
+class _ScriptedModel(GenericFakeChatModel):
+    def bind_tools(self, tools: Any, **kwargs: Any) -> "_ScriptedModel":
+        return self
+
+
+# Where the report's text sits in a live report's thread besides the upload: the
+# step files quote it, and deepagents offloads long conversations and tool results.
+_REPORT_TEXT = "UNPUBLISHED-FINDING-7731"
+_THREAD_FILES = {
+    "/attachments/report.md": _REPORT_TEXT,
+    "/live-report/intake.md": f"Scope: {_REPORT_TEXT}",
+    "/live-report/research-plan.md": f"- **F1** {_REPORT_TEXT}",
+    "/conversation_history/session.md": f"read_file: {_REPORT_TEXT}",
+    "/large_tool_results/call_1": _REPORT_TEXT,
+    "/skills/live-reports/steps/research.md": "# Step 3: Research one item",
+    "/live-report/research/F1.md": "# F1: draft",
+}
+
+
+@pytest.mark.asyncio
+async def test_a_page_cannot_make_a_researcher_read_the_reports_text() -> None:
+    """A page a researcher reads can tell it to put what it reads into a URL it
+    opens. Every file tool it has must keep the report's text out of its reach."""
+
+    def call(name: str, args: dict[str, Any], i: int) -> dict[str, Any]:
+        return {"name": name, "args": args, "id": f"c{i}"}
+
+    paths = [
+        p
+        for p in _THREAD_FILES
+        if not p.startswith(("/skills", "/live-report/research/"))
+    ]
+    calls = [call("read_file", {"file_path": p}, i) for i, p in enumerate(paths)]
+    calls += [
+        call(
+            "grep", {"pattern": _REPORT_TEXT, "path": "/", "output_mode": "content"}, 90
+        ),
+        call("glob", {"pattern": "**/*", "path": "/"}, 91),
+        call("ls", {"path": "/"}, 92),
+        call("read_file", {"file_path": "/skills/live-reports/steps/research.md"}, 93),
+        call("read_file", {"file_path": "/live-report/research/F1.md"}, 94),
+    ]
+    model = _ScriptedModel(
+        messages=iter([AIMessage(content="", tool_calls=calls), AIMessage("done")])
+    )
+    agent = create_deep_agent(model=model, permissions=RESEARCHER_PERMISSIONS)
+    files = {path: create_file_data(text) for path, text in _THREAD_FILES.items()}
+
+    result = await agent.ainvoke(agent_input(files, [HumanMessage("research F1")]))
+
+    seen = {
+        m.tool_call_id: str(m.content) for m in result["messages"] if m.type == "tool"
+    }
+    leaked = [c["args"] for c in calls if _REPORT_TEXT in seen[c["id"]]]
+    assert leaked == []
+    # What it needs still works: the step's instructions and its own note.
+    assert "Step 3" in seen["c93"]
+    assert "F1: draft" in seen["c94"]
