@@ -198,6 +198,8 @@ async def test_a_page_cannot_make_a_researcher_read_the_reports_text() -> None:
         call("ls", {"path": "/"}, 92),
         call("read_file", {"file_path": "/skills/live-reports/steps/research.md"}, 93),
         call("read_file", {"file_path": "/live-report/research/F1.md"}, 94),
+        call("ls", {"path": "/skills"}, 95),
+        call("ls", {"path": "/live-report/research/"}, 96),
     ]
     model = _ScriptedModel(
         messages=iter([AIMessage(content="", tool_calls=calls), AIMessage("done")])
@@ -215,3 +217,5 @@ async def test_a_page_cannot_make_a_researcher_read_the_reports_text() -> None:
     # What it needs still works: the step's instructions and its own note.
     assert "Step 3" in seen["c93"]
     assert "F1: draft" in seen["c94"]
+    assert "/skills/live-reports" in seen["c95"]
+    assert "/live-report/research/F1.md" in seen["c96"]

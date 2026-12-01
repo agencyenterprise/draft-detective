@@ -123,11 +123,18 @@ contains.\
 # or change a file the user approved. First match wins; anything else is allowed.
 # Its reads are an allow-list: the report's text is not only under /attachments/
 # but quoted in the step files, and deepagents offloads long conversations and tool
-# results to /conversation_history/ and /large_tool_results/.
+# results to /conversation_history/ and /large_tool_results/ (so a researcher can't
+# read back its own offloaded history either). Each folder is named bare too, as
+# `X/**` doesn't match `X` itself and `ls X` would be refused.
 RESEARCHER_PERMISSIONS = [
     FilesystemPermission(
         operations=["read"],
-        paths=["/skills/**", f"{LIVE_REPORT_DIR}/research/**"],
+        paths=[
+            "/skills",
+            "/skills/**",
+            f"{LIVE_REPORT_DIR}/research",
+            f"{LIVE_REPORT_DIR}/research/**",
+        ],
         mode="allow",
     ),
     FilesystemPermission(operations=["read"], paths=["/**"], mode="deny"),
