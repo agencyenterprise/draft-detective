@@ -94,7 +94,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "^5.1.0",
-    "eslint": "^10.14.0",
+    "eslint": "^10.16.0",
     "eslint-config-next": "16.4.6",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
@@ -111,6 +111,7 @@
   "pnpm": {
     "overrides": {
       "@mohtasham/md-to-docx>sharp": "^0.35.5",
+      "cross-spawn@>=7.0.0 <7.1.0": "7.1.2",
       "js-yaml@>=4.0.0 <4.3.2": "4.3.2",
       "vite@>=8.3.0 <8.3.3": "8.3.4"
     },
