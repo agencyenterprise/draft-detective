@@ -140,6 +140,7 @@ class TestWhatSubagentsMayTouch:
         assert check("/live-report/addendum.md") == "allow"
         assert check("/live-report/research-plan.md") == "deny"
         assert check("/live-report/research/F1.md") == "deny"
+        assert check("/live-report/.draft.md") == "deny"
         # It reads the report: the brief and the addendum need it.
         assert (
             _check_fs_permission(SYNTHESIZER_PERMISSIONS, "read", "/attachments/r.md")
@@ -171,6 +172,8 @@ _THREAD_FILES = {
     "/live-report/research-plan.md": f"- **F1** {_REPORT_TEXT}",
     "/conversation_history/session.md": f"read_file: {_REPORT_TEXT}",
     "/large_tool_results/call_1": _REPORT_TEXT,
+    "/live-report/.draft.md": _REPORT_TEXT,
+    "/attachments/.report.md": _REPORT_TEXT,
     "/skills/live-reports/steps/research.md": "# Step 3: Research one item",
     "/live-report/research/F1.md": "# F1: draft",
 }

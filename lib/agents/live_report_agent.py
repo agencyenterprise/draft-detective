@@ -126,7 +126,13 @@ contains.\
 # results to /conversation_history/ and /large_tool_results/ (so a researcher can't
 # read back its own offloaded history either). Each folder is named bare too, as
 # `X/**` doesn't match `X` itself and `ls X` would be refused.
+# deepagents' globs skip names that start with a dot (`/**` doesn't match
+# `/live-report/.draft.md`), so hidden paths get their own rule, ahead of the rest.
+HIDDEN_PATHS_DENIED = FilesystemPermission(
+    operations=["read", "write"], paths=["/**/.*", "/**/.*/**"], mode="deny"
+)
 RESEARCHER_PERMISSIONS = [
+    HIDDEN_PATHS_DENIED,
     FilesystemPermission(
         operations=["read"],
         paths=[
@@ -144,6 +150,7 @@ RESEARCHER_PERMISSIONS = [
     FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
 ]
 SYNTHESIZER_PERMISSIONS = [
+    HIDDEN_PATHS_DENIED,
     FilesystemPermission(
         operations=["write"],
         paths=[
