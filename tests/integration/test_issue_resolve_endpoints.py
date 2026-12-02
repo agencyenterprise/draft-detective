@@ -8,15 +8,21 @@ earlier revision, is handed back unchanged.
 """
 
 import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
 from fastapi import HTTPException
+from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlmodel import col
 
-from lib.api.routers.issues import resolve_issue_endpoint, unresolve_issue_endpoint
+from lib.api.routers.issues import (
+    IssueResponse,
+    resolve_issue_endpoint,
+    unresolve_issue_endpoint,
+)
 from lib.config.database import get_async_db_session
 from lib.models.issue import Issue, IssueStatus
 from lib.models.project import FeedbackVisibility, Project
@@ -51,8 +57,22 @@ def _issue(project: Project, run: WorkflowRun, status: IssueStatus) -> Issue:
     )
 
 
+class Setup(BaseModel):
+    owner: User
+    admin: User
+    stranger: User
+    active: Issue
+    archived: Issue
+
+    def non_owner(self, who: str) -> User:
+        return {"admin": self.admin, "stranger": self.stranger}[who]
+
+
+Endpoint = Callable[..., Awaitable[IssueResponse]]
+
+
 @pytest_asyncio.fixture
-async def setup():
+async def setup() -> AsyncIterator[Setup]:
     owner, admin, stranger = (
         _user(UserRole.USER),
         _user(UserRole.ADMIN),
@@ -83,13 +103,13 @@ async def setup():
                 session.add_all(rows)
                 await session.commit()
 
-        yield {
-            "owner": owner,
-            "admin": admin,
-            "stranger": stranger,
-            "active": active,
-            "archived": archived,
-        }
+        yield Setup(
+            owner=owner,
+            admin=admin,
+            stranger=stranger,
+            active=active,
+            archived=archived,
+        )
     finally:
         async with get_async_db_session() as session:
             await session.execute(
@@ -122,8 +142,8 @@ async def _mark_resolved(issue_id: uuid.UUID, by: uuid.UUID) -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_owner_resolves_and_the_resolver_is_stored(setup):
-    owner, issue = setup["owner"], setup["active"]
+async def test_the_owner_resolves_and_the_resolver_is_stored(setup: Setup) -> None:
+    owner, issue = setup.owner, setup.active
 
     response = await resolve_issue_endpoint(issue.id, current_user=owner)
 
@@ -136,8 +156,8 @@ async def test_the_owner_resolves_and_the_resolver_is_stored(setup):
 
 
 @pytest.mark.asyncio
-async def test_the_owner_unresolves_and_both_fields_clear(setup):
-    owner, issue = setup["owner"], setup["active"]
+async def test_the_owner_unresolves_and_both_fields_clear(setup: Setup) -> None:
+    owner, issue = setup.owner, setup.active
     await _mark_resolved(issue.id, by=owner.id)
 
     response = await unresolve_issue_endpoint(issue.id, current_user=owner)
@@ -149,11 +169,11 @@ async def test_the_owner_unresolves_and_both_fields_clear(setup):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("who", ["admin", "stranger"])
-async def test_anyone_but_the_owner_cannot_resolve(setup, who):
-    issue = setup["active"]
+async def test_anyone_but_the_owner_cannot_resolve(setup: Setup, who: str) -> None:
+    issue = setup.active
 
     with pytest.raises(HTTPException) as refused:
-        await resolve_issue_endpoint(issue.id, current_user=setup[who])
+        await resolve_issue_endpoint(issue.id, current_user=setup.non_owner(who))
 
     assert refused.value.status_code == 403
     assert (await _stored(issue.id)).resolved_by is None
@@ -161,12 +181,12 @@ async def test_anyone_but_the_owner_cannot_resolve(setup, who):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("who", ["admin", "stranger"])
-async def test_anyone_but_the_owner_cannot_unresolve(setup, who):
-    owner, issue = setup["owner"], setup["active"]
+async def test_anyone_but_the_owner_cannot_unresolve(setup: Setup, who: str) -> None:
+    owner, issue = setup.owner, setup.active
     await _mark_resolved(issue.id, by=owner.id)
 
     with pytest.raises(HTTPException) as refused:
-        await unresolve_issue_endpoint(issue.id, current_user=setup[who])
+        await unresolve_issue_endpoint(issue.id, current_user=setup.non_owner(who))
 
     assert refused.value.status_code == 403
     assert (await _stored(issue.id)).resolved_by == owner.id
@@ -174,17 +194,17 @@ async def test_anyone_but_the_owner_cannot_unresolve(setup, who):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("endpoint", [resolve_issue_endpoint, unresolve_issue_endpoint])
-async def test_an_unknown_issue_is_a_404(setup, endpoint):
+async def test_an_unknown_issue_is_a_404(setup: Setup, endpoint: Endpoint) -> None:
     with pytest.raises(HTTPException) as missing:
-        await endpoint(uuid.uuid4(), current_user=setup["owner"])
+        await endpoint(uuid.uuid4(), current_user=setup.owner)
 
     assert missing.value.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_an_archived_issue_is_returned_unchanged(setup):
+async def test_an_archived_issue_is_returned_unchanged(setup: Setup) -> None:
     """Issues from an earlier revision are read-only: resolve stores nothing."""
-    owner, issue = setup["owner"], setup["archived"]
+    owner, issue = setup.owner, setup.archived
 
     response = await resolve_issue_endpoint(issue.id, current_user=owner)
 
@@ -194,8 +214,8 @@ async def test_an_archived_issue_is_returned_unchanged(setup):
 
 
 @pytest.mark.asyncio
-async def test_unresolving_an_archived_issue_keeps_its_resolution(setup):
-    owner, issue = setup["owner"], setup["archived"]
+async def test_unresolving_an_archived_issue_keeps_its_resolution(setup: Setup) -> None:
+    owner, issue = setup.owner, setup.archived
     await _mark_resolved(issue.id, by=owner.id)
 
     response = await unresolve_issue_endpoint(issue.id, current_user=owner)

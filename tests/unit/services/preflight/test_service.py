@@ -21,6 +21,8 @@ from lib.services.preflight.models import (
 from lib.services.preflight.service import PreflightValidationService
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
+Answers = Callable[[Handler], list[str]]
+ServerKey = Callable[[str | None], None]
 
 
 def _models_page(request: httpx2.Request) -> httpx2.Response:
@@ -39,7 +41,7 @@ def _network_down(request: httpx2.Request) -> httpx2.Response:
 
 
 @pytest.fixture
-def openai_answers(monkeypatch: pytest.MonkeyPatch) -> Callable[[Handler], list[str]]:
+def openai_answers(monkeypatch: pytest.MonkeyPatch) -> Answers:
     """Route the service's client through ``handler``; return the keys it sent."""
 
     def install(handler: Handler) -> list[str]:
@@ -60,7 +62,7 @@ def openai_answers(monkeypatch: pytest.MonkeyPatch) -> Callable[[Handler], list[
 
 
 @pytest.fixture
-def server_key(monkeypatch: pytest.MonkeyPatch) -> Callable[[str | None], None]:
+def server_key(monkeypatch: pytest.MonkeyPatch) -> ServerKey:
     def set_key(value: str | None) -> None:
         monkeypatch.setattr(preflight_service.config, "OPENAI_API_KEY", value)
 
@@ -74,7 +76,9 @@ async def _validate(key: str | None) -> PreflightResult:
 
 
 @pytest.mark.asyncio
-async def test_a_key_openai_accepts_is_valid(openai_answers, server_key) -> None:
+async def test_a_key_openai_accepts_is_valid(
+    openai_answers: Answers, server_key: ServerKey
+) -> None:
     server_key("sk-server")
     sent = openai_answers(_models_page)
 
@@ -87,7 +91,7 @@ async def test_a_key_openai_accepts_is_valid(openai_answers, server_key) -> None
 
 @pytest.mark.asyncio
 async def test_without_a_user_key_the_server_key_is_checked(
-    openai_answers, server_key
+    openai_answers: Answers, server_key: ServerKey
 ) -> None:
     server_key("sk-server")
     sent = openai_answers(_models_page)
@@ -100,7 +104,7 @@ async def test_without_a_user_key_the_server_key_is_checked(
 
 @pytest.mark.asyncio
 async def test_no_key_at_all_is_an_error_and_calls_nothing(
-    openai_answers, server_key
+    openai_answers: Answers, server_key: ServerKey
 ) -> None:
     server_key(None)
     sent = openai_answers(_models_page)
@@ -113,7 +117,9 @@ async def test_no_key_at_all_is_an_error_and_calls_nothing(
 
 
 @pytest.mark.asyncio
-async def test_a_key_openai_rejects_is_invalid(openai_answers, server_key) -> None:
+async def test_a_key_openai_rejects_is_invalid(
+    openai_answers: Answers, server_key: ServerKey
+) -> None:
     server_key(None)
     openai_answers(_status(401))
 
@@ -133,7 +139,7 @@ async def test_a_key_openai_rejects_is_invalid(openai_answers, server_key) -> No
     ],
 )
 async def test_other_openai_failures_block_the_key_and_name_the_error(
-    openai_answers, server_key, handler: Handler, error_type: str
+    openai_answers: Answers, server_key: ServerKey, handler: Handler, error_type: str
 ) -> None:
     """A key that couldn't be checked is not stored: these are errors, not warnings."""
     server_key(None)
@@ -150,7 +156,7 @@ async def test_other_openai_failures_block_the_key_and_name_the_error(
 
 @pytest.mark.asyncio
 async def test_an_unexpected_failure_is_only_a_warning(
-    monkeypatch: pytest.MonkeyPatch, server_key
+    monkeypatch: pytest.MonkeyPatch, server_key: ServerKey
 ) -> None:
     """Anything outside the SDK's errors lets the key through, with a warning."""
     server_key(None)

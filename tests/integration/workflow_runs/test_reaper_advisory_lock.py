@@ -39,7 +39,7 @@ async def _holders() -> int:
 
 
 @pytest.mark.asyncio
-async def test_one_sweep_at_a_time_and_the_lock_comes_back():
+async def test_one_sweep_at_a_time_and_the_lock_comes_back() -> None:
     """One test, not three: xdist workers run tests in parallel, and separate
     tests would see each other's hold on this one cluster-wide lock."""
     async with _reaper_advisory_lock() as first:
