@@ -9,6 +9,8 @@ import asyncio
 import tempfile
 from pathlib import Path
 
+from markitdown import FileConversionException
+
 from lib.services.converters.base import convert_to_markdown
 
 SUPPORTED_SUFFIXES = frozenset({".pdf", ".docx"})
@@ -16,6 +18,10 @@ SUPPORTED_SUFFIXES = frozenset({".pdf", ".docx"})
 
 class UnsupportedDocumentError(ValueError):
     """The file type is not one the chat accepts."""
+
+
+class UnreadableDocumentError(ValueError):
+    """The file has a supported name, but no converter could read it."""
 
 
 class EmptyDocumentError(ValueError):
@@ -30,7 +36,12 @@ async def extract_markdown(filename: str, data: bytes) -> str:
     with tempfile.TemporaryDirectory(prefix="dd-chat-extract-") as directory:
         path = Path(directory) / f"upload{suffix}"
         await asyncio.to_thread(path.write_bytes, data)
-        markdown = await convert_to_markdown(str(path), converter="markitdown")
+        try:
+            markdown = await convert_to_markdown(str(path), converter="markitdown")
+        except FileConversionException as error:
+            raise UnreadableDocumentError(
+                f"The file could not be read as a {suffix[1:].upper()} document."
+            ) from error
 
     markdown = markdown.strip()
     if not markdown:
