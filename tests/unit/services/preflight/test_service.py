@@ -146,15 +146,20 @@ async def test_other_openai_failures_block_the_key_and_name_the_error(
 
 @pytest.mark.asyncio
 async def test_an_unexpected_failure_is_only_a_warning(
-    openai_answers, server_key
+    monkeypatch: pytest.MonkeyPatch, server_key
 ) -> None:
     """Anything outside the SDK's errors lets the key through, with a warning."""
     server_key(None)
 
-    def broken(request: httpx2.Request) -> httpx2.Response:
+    async def broken() -> None:
         raise RuntimeError("bug in our own code")
 
-    openai_answers(broken)
+    def client(api_key: str) -> AsyncOpenAI:
+        openai = AsyncOpenAI(api_key=api_key, max_retries=0)
+        monkeypatch.setattr(openai.models, "list", broken)
+        return openai
+
+    monkeypatch.setattr(preflight_service, "AsyncOpenAI", client)
 
     result = await _validate("sk-user")
 

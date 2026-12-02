@@ -20,13 +20,17 @@ from lib.services.workflow_runs.reaper import (
 
 
 async def _holders() -> int:
-    """Connections holding the reaper lock. A bigint key is split into
-    classid (high 32 bits) and objid (low 32 bits), with objsubid 1."""
+    """Connections holding the reaper lock in this database. A bigint key is
+    split into classid (high 32 bits) and objid (low 32 bits), with objsubid 1.
+    `pg_locks` spans the cluster, and the dev servers' reapers take the same key
+    in the dev database, so the database filter keeps them out of the count."""
     async with get_async_db_session() as session:
         result = await session.execute(
             text(
                 "SELECT count(*) FROM pg_locks"
                 " WHERE locktype = 'advisory' AND granted AND objsubid = 1"
+                " AND database = (SELECT oid FROM pg_database"
+                " WHERE datname = current_database())"
                 " AND ((classid::bigint << 32) | objid::bigint) = :key"
             ),
             {"key": REAPER_ADVISORY_LOCK_KEY},

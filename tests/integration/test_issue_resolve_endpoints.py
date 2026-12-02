@@ -77,27 +77,32 @@ async def setup():
     archived = _issue(project, run, IssueStatus.ARCHIVED)
     users = [owner, admin, stranger]
 
-    for rows in (users, [project], [run], [active, archived]):
+    try:
+        for rows in (users, [project], [run], [active, archived]):
+            async with get_async_db_session() as session:
+                session.add_all(rows)
+                await session.commit()
+
+        yield {
+            "owner": owner,
+            "admin": admin,
+            "stranger": stranger,
+            "active": active,
+            "archived": archived,
+        }
+    finally:
         async with get_async_db_session() as session:
-            session.add_all(rows)
+            await session.execute(
+                delete(Issue).where(col(Issue.project_id) == project.id)
+            )
+            await session.execute(
+                delete(WorkflowRun).where(col(WorkflowRun.id) == run.id)
+            )
+            await session.execute(delete(Project).where(col(Project.id) == project.id))
+            await session.execute(
+                delete(User).where(col(User.id).in_([u.id for u in users]))
+            )
             await session.commit()
-
-    yield {
-        "owner": owner,
-        "admin": admin,
-        "stranger": stranger,
-        "active": active,
-        "archived": archived,
-    }
-
-    async with get_async_db_session() as session:
-        await session.execute(delete(Issue).where(col(Issue.project_id) == project.id))
-        await session.execute(delete(WorkflowRun).where(col(WorkflowRun.id) == run.id))
-        await session.execute(delete(Project).where(col(Project.id) == project.id))
-        await session.execute(
-            delete(User).where(col(User.id).in_([u.id for u in users]))
-        )
-        await session.commit()
 
 
 async def _stored(issue_id: uuid.UUID) -> Issue:
