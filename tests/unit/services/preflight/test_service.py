@@ -13,7 +13,11 @@ import pytest
 from openai import AsyncOpenAI
 
 from lib.services.preflight import service as preflight_service
-from lib.services.preflight.models import PreflightRequest, ValidationSeverity
+from lib.services.preflight.models import (
+    PreflightRequest,
+    PreflightResult,
+    ValidationSeverity,
+)
 from lib.services.preflight.service import PreflightValidationService
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -63,7 +67,7 @@ def server_key(monkeypatch: pytest.MonkeyPatch) -> Callable[[str | None], None]:
     return set_key
 
 
-async def _validate(key: str | None):
+async def _validate(key: str | None) -> PreflightResult:
     return await PreflightValidationService().validate(
         PreflightRequest(openai_api_key=key)
     )
