@@ -159,3 +159,15 @@ def test_removing_the_key_removes_the_callers(services: dict[str, AsyncMock]) ->
     assert response.status_code == 200
     services["delete_user_openai_api_key"].assert_awaited_once_with(str(CALLER))
     assert response.json()["has_openai_api_key"] is False
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\n\t"])
+def test_a_blank_key_is_refused_before_validation_and_not_stored(
+    services: dict[str, AsyncMock], preflight: AsyncMock, blank: str
+) -> None:
+    """An empty key would make the preflight check the server's own key instead."""
+    response = _client().put("/api/users/me/api-key", json={"openai_api_key": blank})
+
+    assert response.status_code == 422
+    preflight.assert_not_awaited()
+    services["set_user_openai_api_key"].assert_not_awaited()
