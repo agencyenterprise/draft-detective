@@ -1,11 +1,10 @@
 'use client';
 
 import { updatePreferencesApiUsersMePreferencesPatch, UserResponse } from '@/lib/generated-api';
-import { getErrorMessage } from '@/lib/api-error';
+import { useToastMutation } from '@/lib/hooks/use-toast-mutation';
 import { USER_ME_QUERY_KEY, useUserMe } from '@/lib/hooks/use-user-me';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import React from 'react';
-import { toast } from 'sonner';
 
 interface ExperimentalFeaturesContextType {
   showExperimentalFeatures: boolean;
@@ -35,7 +34,7 @@ export function ExperimentalFeaturesProvider({ children }: ExperimentalFeaturesP
 
   const showExperimentalFeatures = user?.show_experimental_features ?? false;
 
-  const mutation = useMutation({
+  const mutation = useToastMutation({
     mutationFn: (newValue: boolean) =>
       updatePreferencesApiUsersMePreferencesPatch({
         body: { show_experimental_features: newValue },
@@ -46,9 +45,7 @@ export function ExperimentalFeaturesProvider({ children }: ExperimentalFeaturesP
         old ? { ...old, show_experimental_features: newValue } : old,
       );
     },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, 'Failed to update preference'));
-    },
+    errorMessage: 'Failed to update preference',
     onSettled: () => {
       // Refetch to ensure consistency
       queryClient.invalidateQueries({ queryKey: USER_ME_QUERY_KEY });
