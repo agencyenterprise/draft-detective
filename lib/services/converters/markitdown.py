@@ -2,7 +2,14 @@ import asyncio
 import logging
 import re
 
-from markitdown import DocumentConverterResult, MarkItDown, StreamInfo
+from markitdown import (
+    PRIORITY_SPECIFIC_FILE_FORMAT,
+    DocumentConverter,
+    DocumentConverterResult,
+    MarkItDown,
+    StreamInfo,
+)
+from markitdown.converters import ZipConverter
 
 from lib.services.converters.archive_limits import check_archive_expansion
 from lib.services.converters.base import FileConverterProtocol
@@ -22,9 +29,31 @@ def _fix_escaped_underscores_in_urls(markdown: str) -> str:
     return _URL_ESCAPED_UNDERSCORE_RE.sub(_unescape, markdown)
 
 
+class _MarkItDownWithoutArchives(MarkItDown):
+    """MarkItDown that never opens a .zip to convert the files inside it.
+
+    ``check_archive_expansion`` reads only the outer archive's directory, and
+    MarkItDown's ``ZipConverter`` inflates each member whole and converts it
+    again: a zip stored inside a zip is opened past that check. A 600 KB upload
+    of a zip holding a zip bomb took 4.3 GB to convert. It also takes over a
+    file named .docx that is a zip but not a Word document. No upload form
+    accepts .zip, so nothing a user can do relies on it.
+    """
+
+    def register_converter(
+        self,
+        converter: DocumentConverter,
+        *,
+        priority: float = PRIORITY_SPECIFIC_FILE_FORMAT,
+    ) -> None:
+        if isinstance(converter, ZipConverter):
+            return
+        super().register_converter(converter, priority=priority)
+
+
 class MarkitdownFileConverter(FileConverterProtocol):
     def __init__(self):
-        self.converter = MarkItDown(enable_plugins=False)
+        self.converter = _MarkItDownWithoutArchives(enable_plugins=False)
 
     async def convert_to_markdown(
         self, file_path: str, keep_data_uris: bool = False, keep_equations: bool = True

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import docx
 import pytest
+from markitdown import FileConversionException, UnsupportedFormatException
 
 from lib.services.converters import archive_limits
 from lib.services.converters.archive_limits import (
@@ -88,6 +89,33 @@ async def test_xml_cap_holds_for_a_renamed_body(
 
     with pytest.raises(ArchiveTooLargeError):
         await markitdown_converter.convert_to_markdown(str(bomb))
+
+
+def _zip_in_zip(path: Path, inner_text_bytes: int) -> Path:
+    """A zip holding, stored, a zip whose one text member deflates from
+    ``inner_text_bytes`` to almost nothing."""
+    inner = path.with_suffix(".inner.zip")
+    with zipfile.ZipFile(inner, "w", zipfile.ZIP_DEFLATED) as package:
+        package.writestr("notes.txt", b"a" * inner_text_bytes)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as package:
+        package.write(inner, "inner.zip")
+    return path
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["upload.zip", "upload.docx"])
+async def test_markitdown_does_not_open_an_archive_inside_one(
+    tmp_path: Path, small_limits: None, name: str
+):
+    """The check reads only the outer archive: a member that is itself a zip
+    passes it whatever the zip inside expands to, so its members must never be
+    inflated. A .docx that is a zip but not a Word document fell back to the
+    same unpacking."""
+    nested = _zip_in_zip(tmp_path / name, inner_text_bytes=10 * _MIB)
+    check_archive_expansion(str(nested))
+
+    with pytest.raises((UnsupportedFormatException, FileConversionException)):
+        await markitdown_converter.convert_to_markdown(str(nested))
 
 
 def test_refuses_archive_expanding_past_upload_limit(
