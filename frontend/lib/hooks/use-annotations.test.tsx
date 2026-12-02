@@ -1,24 +1,20 @@
-import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  exportAnnotationsApiAdminAnnotationsExportGet,
   getNextAnnotationTaskApiAnnotationsSetsSlugNextGet,
   listAnnotatedItemsApiAdminAnnotationsSetsSlugItemsGet,
   type AnnotationTask,
 } from '@/lib/generated-api';
 import { flush, renderInto, testQueryClient, withQueryClient } from '@/lib/test-render';
-import { useAnnotatedItems, useExportAnnotations, useNextAnnotationTask } from './use-annotations';
+import { useAnnotatedItems, useNextAnnotationTask } from './use-annotations';
 
 vi.mock('@/lib/generated-api', async (original) => ({
   ...(await original<typeof import('@/lib/generated-api')>()),
   getNextAnnotationTaskApiAnnotationsSetsSlugNextGet: vi.fn(),
   listAnnotatedItemsApiAdminAnnotationsSetsSlugItemsGet: vi.fn(),
-  exportAnnotationsApiAdminAnnotationsExportGet: vi.fn(),
 }));
 
 const fetchNext = vi.mocked(getNextAnnotationTaskApiAnnotationsSetsSlugNextGet);
 const fetchItems = vi.mocked(listAnnotatedItemsApiAdminAnnotationsSetsSlugItemsGet);
-const fetchExport = vi.mocked(exportAnnotationsApiAdminAnnotationsExportGet);
 
 function task(itemId: string): AnnotationTask {
   return {
@@ -79,25 +75,6 @@ describe('useAnnotatedItems', () => {
     expect(fetchItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ path: { slug: 'advocacy_tone_v2' }, query: { only_disagreements: false } }),
     );
-    await view.unmount();
-  });
-});
-
-describe('useExportAnnotations', () => {
-  it('fetches every set at once, not one set', async () => {
-    fetchExport.mockResolvedValue([]);
-    let exportAll!: () => Promise<unknown>;
-    function Export() {
-      exportAll = useExportAnnotations().mutateAsync;
-      return null;
-    }
-
-    const view = await renderInto(withQueryClient(testQueryClient(), <Export />));
-    await act(async () => exportAll());
-
-    expect(fetchExport).toHaveBeenCalledTimes(1);
-    expect(fetchExport).toHaveBeenCalledWith();
-    expect(fetchItems).not.toHaveBeenCalled();
     await view.unmount();
   });
 });

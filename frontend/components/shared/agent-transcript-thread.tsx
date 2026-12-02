@@ -5,11 +5,17 @@ import { AssistantRuntimeProvider, useExternalMessageConverter, useExternalStore
 import { convertLangChainMessages, LangChainMessage } from '@assistant-ui/react-langgraph';
 import { useMemo } from 'react';
 
+export interface AgentTranscriptThreadProps {
+  messages: unknown[];
+  /** Extra classes for the thread's scroll viewport, as `ReadonlyThread` takes them. */
+  viewportClassName?: string;
+}
+
 /**
- * A run's agent conversation, read-only: what it read and how it worked its way
- * to its results.
+ * The transcript itself, with the assistant-ui runtime behind it. Import
+ * `AgentTranscript` instead: it loads this module only when it is shown.
  */
-export function AgentTranscript({ messages }: { messages: unknown[] }) {
+export function AgentTranscriptThread({ messages, viewportClassName }: AgentTranscriptThreadProps) {
   const langChainMessages = useMemo(() => messages as LangChainMessage[], [messages]);
 
   // The converter joins each tool result into its tool call (so finished calls
@@ -27,9 +33,8 @@ export function AgentTranscript({ messages }: { messages: unknown[] }) {
   });
 
   return (
-    // No top padding: the tabs above already space the panel from their list.
     <AssistantRuntimeProvider runtime={runtime}>
-      <ReadonlyThread viewportClassName="pt-0" />
+      <ReadonlyThread viewportClassName={viewportClassName} />
     </AssistantRuntimeProvider>
   );
 }

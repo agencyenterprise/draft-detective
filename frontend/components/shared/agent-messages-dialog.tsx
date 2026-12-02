@@ -1,9 +1,7 @@
 'use client';
 
-import { ReadonlyThread } from '@/components/assistant-ui/readonly-thread';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AssistantRuntimeProvider, useExternalMessageConverter, useExternalStoreRuntime } from '@assistant-ui/react';
-import { convertLangChainMessages, LangChainMessage } from '@assistant-ui/react-langgraph';
+import { AgentTranscript } from '@/components/shared/agent-transcript';
 
 interface AgentMessagesDialogProps {
   messages: Array<{ [key: string]: unknown }>;
@@ -13,18 +11,8 @@ interface AgentMessagesDialogProps {
 }
 
 export function AgentMessagesDialog({ messages, open, onOpenChange, title }: AgentMessagesDialogProps) {
-  const threadMessages = useExternalMessageConverter<LangChainMessage>({
-    callback: convertLangChainMessages,
-    messages: messages as unknown as LangChainMessage[],
-    isRunning: false,
-  });
-
-  const runtime = useExternalStoreRuntime({
-    messages: threadMessages,
-    isRunning: false,
-    onNew: async () => {},
-  });
-
+  // DialogContent mounts its children only while the dialog is open, so the
+  // transcript (and the assistant-ui runtime it loads) waits for the first open.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl h-[80vh] flex flex-col">
@@ -32,9 +20,7 @@ export function AgentMessagesDialog({ messages, open, onOpenChange, title }: Age
           <DialogTitle className="text-base">{title ?? 'Agent Messages'}</DialogTitle>
         </DialogHeader>
         <div className="flex-1 min-h-0">
-          <AssistantRuntimeProvider runtime={runtime}>
-            <ReadonlyThread />
-          </AssistantRuntimeProvider>
+          <AgentTranscript messages={messages} />
         </div>
       </DialogContent>
     </Dialog>

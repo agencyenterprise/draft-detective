@@ -7,6 +7,38 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   prettier,
+  {
+    // The DOCX export libraries are about 235 KB gzipped: load them with `import()` on demand.
+    files: ['**/*.{ts,tsx}'],
+    ignores: ['lib/markdown-docx.ts', 'lib/markdown-docx.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@mohtasham/md-to-docx',
+              message: "Use `await import('@/lib/markdown-docx')` when the user exports.",
+            },
+          ],
+          patterns: [
+            {
+              // Relative and deep paths too, so `./markdown-docx` or `md-to-docx/dist/...` can't slip past.
+              group: ['**/markdown-docx', '@mohtasham/md-to-docx/*'],
+              allowTypeImports: true,
+              message: 'Load it with `await import()` when the user exports.',
+            },
+            {
+              // The assistant-ui runtime is large; `AgentTranscript` loads it only when shown.
+              group: ['**/agent-transcript-thread'],
+              allowTypeImports: true,
+              message: 'Import `AgentTranscript` from `agent-transcript`, which loads the thread when it is shown.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   globalIgnores([
     'node_modules/**',
     '.next/**',

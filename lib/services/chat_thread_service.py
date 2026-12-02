@@ -11,31 +11,84 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from pydantic import BaseModel
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
-from lib.models.chat_thread import ChatThread
+from lib.models.chat_thread import ChatThread, ChatThreadKind
 from lib.models.conversation import ConversationKind
 from lib.models.user import User
 from lib.services import conversations
 
 
-async def list_threads(user: User) -> Sequence[ChatThread]:
-    async with get_async_db_session() as session:
-        stmt = (
-            select(ChatThread)
-            .where(col(ChatThread.user_id) == user.id)
-            .order_by(col(ChatThread.last_updated_at).desc())
+class ThreadCursor(BaseModel):
+    """Where a page of threads ends: the last thread's update time and id."""
+
+    last_updated_at: datetime
+    id: uuid.UUID
+
+
+async def list_threads(
+    user: User,
+    kind: ChatThreadKind = ChatThreadKind.CHAT,
+    *,
+    search: str | None = None,
+    limit: int | None = None,
+    after: ThreadCursor | None = None,
+) -> Sequence[ChatThread]:
+    """The user's threads of one kind, most recently updated first: each page lists
+    only its own.
+
+    ``search`` keeps the threads whose title contains every word of it, in any
+    order and ignoring case. ``limit`` caps the page; without it, every thread is
+    returned. ``after`` starts the page after a thread already listed. Paging by
+    position instead would repeat a thread or skip one whenever a thread further
+    down gets a new turn and moves to the top between two pages.
+    """
+
+    stmt = (
+        select(ChatThread)
+        .where(col(ChatThread.user_id) == user.id)
+        .where(col(ChatThread.kind) == kind)
+        # The id breaks ties, so the order is total and a cursor is exact.
+        .order_by(col(ChatThread.last_updated_at).desc(), col(ChatThread.id))
+    )
+    if after is not None:
+        stmt = stmt.where(
+            or_(
+                col(ChatThread.last_updated_at) < after.last_updated_at,
+                and_(
+                    col(ChatThread.last_updated_at) == after.last_updated_at,
+                    col(ChatThread.id) > after.id,
+                ),
+            )
         )
+    for word in (search or "").split():
+        stmt = stmt.where(
+            col(ChatThread.title).ilike(f"%{_escape_like(word)}%", escape="\\")
+        )
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    async with get_async_db_session() as session:
         return list((await session.execute(stmt)).scalars().all())
 
 
-async def create_thread(user: User, title: str | None = None) -> ChatThread:
+def _escape_like(text: str) -> str:
+    """``text`` matched literally inside a LIKE pattern: its % and _ aren't wildcards."""
+
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+async def create_thread(
+    user: User,
+    title: str | None = None,
+    kind: ChatThreadKind = ChatThreadKind.CHAT,
+) -> ChatThread:
     async with get_async_db_session() as session:
         thread_id = await conversations.start(session, ConversationKind.WEB, user.id)
-        thread = ChatThread(id=thread_id, user_id=user.id, title=title)
+        thread = ChatThread(id=thread_id, user_id=user.id, title=title, kind=kind)
         session.add(thread)
         await session.commit()
         await session.refresh(thread)

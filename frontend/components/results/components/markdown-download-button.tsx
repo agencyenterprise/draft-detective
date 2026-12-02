@@ -1,6 +1,6 @@
 'use client';
 
-import { Markdown } from '@/components/markdown';
+import { Markdown } from '@/components/shared/markdown';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -8,10 +8,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { markdownToDocx } from '@/lib/markdown-docx';
-import { downloadDocx } from '@mohtasham/md-to-docx';
 import { ChevronDown, Download, FileText, Loader2, Printer } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useFileDownload } from '@/lib/hooks/use-file-download';
+import { useRef } from 'react';
 import { toast } from 'sonner';
 
 interface MarkdownDownloadButtonProps {
@@ -23,25 +22,22 @@ interface MarkdownDownloadButtonProps {
 
 /**
  * A "Download" dropdown that exports the given markdown as DOCX or PDF, entirely
- * client-side. DOCX conversion uses `@mohtasham/md-to-docx`; PDF uses a print
+ * client-side. DOCX conversion uses `@mohtasham/md-to-docx`, loaded on demand; PDF uses a print
  * window populated with the rendered markdown and the current page styles.
  */
 export function MarkdownDownloadButton({ markdown, fileName }: MarkdownDownloadButtonProps) {
-  const [isConverting, setIsConverting] = useState(false);
+  const { download, isDownloading: isConverting } = useFileDownload();
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const handleDownloadDocx = async () => {
-    setIsConverting(true);
-    try {
-      const blob = await markdownToDocx(markdown);
-      await downloadDocx(blob, `${fileName}.docx`);
-    } catch (error) {
-      console.error('Failed to convert markdown to DOCX:', error);
-      toast.error('Failed to generate DOCX file');
-    } finally {
-      setIsConverting(false);
-    }
-  };
+  const handleDownloadDocx = () =>
+    download(
+      async () => {
+        // Loaded on click: the DOCX libraries are large and most visits never export.
+        const { downloadMarkdownAsDocx } = await import('@/lib/markdown-docx');
+        await downloadMarkdownAsDocx(markdown, fileName);
+      },
+      { loading: 'Generating DOCX...', success: 'DOCX file downloaded', error: 'Failed to generate DOCX file' },
+    );
 
   const handleDownloadPdf = () => {
     if (!contentRef.current) return;

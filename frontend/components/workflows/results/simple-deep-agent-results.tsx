@@ -1,7 +1,7 @@
 'use client';
 
-import { Markdown } from '@/components/markdown';
-import { AgentTranscript } from '@/components/workflows/results/agent-transcript';
+import { Markdown } from '@/components/shared/markdown';
+import { AgentTranscript } from '@/components/shared/agent-transcript';
 import { WorkflowIssuesList } from '@/components/results/components/workflow-issues-list';
 import { MarkdownDownloadButton } from '@/components/results/components/markdown-download-button';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -141,7 +141,8 @@ export function SimpleDeepAgentResults({
       </TabsContent>
 
       <TabsContent value="messages">
-        <AgentTranscript messages={state.messages ?? []} />
+        {/* No top padding: the tabs above already space the panel from their list. */}
+        <AgentTranscript messages={state.messages ?? []} viewportClassName="pt-0" />
       </TabsContent>
     </Tabs>
   );
