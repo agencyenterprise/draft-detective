@@ -56,7 +56,7 @@ export function QuestionPane({ itemId, passage, questions, guidance, shownAt, on
 
   // Same condition as the Next button, so no shortcut can move on while a
   // changed answer is still saving: once the pane unmounts, a failure there
-  // could no longer be reported or rolled back.
+  // could no longer be rolled back.
   const canAdvance = saved && !saving;
 
   const next = async () => {
