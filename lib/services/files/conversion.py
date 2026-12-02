@@ -9,6 +9,8 @@ import asyncio
 import logging
 import os
 import shutil
+import tempfile
+from pathlib import Path
 
 from langchain_core.messages.utils import count_tokens_approximately
 
@@ -90,6 +92,32 @@ async def convert_docx(
             os.remove(rasterized)
 
 
+async def _convert_legacy_doc(
+    file_path: str, is_legacy_doc_mime: bool, keep_data_uris: bool
+) -> tuple[str, DisplaySizes | None]:
+    """Convert a legacy .doc through a .docx made in a private temp directory.
+
+    Uploads are deduplicated by content, so projects holding the same .doc
+    share its stored path and can convert it at once. A .docx written beside
+    the upload would be shared too: one run would delete it while another
+    still reads it, or LibreOffice would hand back the other run's output.
+    An ``application/msword`` file goes through LibreOffice; any other .doc
+    is a .docx under the wrong extension and is just copied.
+    """
+    stored = Path(file_path)
+    with tempfile.TemporaryDirectory(prefix="legacy-doc-") as workdir:
+        if is_legacy_doc_mime:
+            source = os.path.join(workdir, stored.name)
+            await asyncio.to_thread(shutil.copyfile, file_path, source)
+            docx_file_path = await docx_preprocessor.convert_doc_to_docx(source)
+            logger.info(f"Converted {file_path} to DOCX: {docx_file_path}")
+        else:
+            docx_file_path = os.path.join(workdir, f"{stored.stem}.docx")
+            await asyncio.to_thread(shutil.copyfile, file_path, docx_file_path)
+            logger.info(f"Copied {file_path} to {docx_file_path}")
+        return await convert_docx(docx_file_path, keep_data_uris)
+
+
 async def convert_file_document_to_markdown(
     file_document: FileDocument,
     role: FileRole = FileRole.MAIN,
@@ -114,8 +142,7 @@ async def convert_file_document_to_markdown(
     # are case-insensitive. Lowercasing the whole path fails to open the file
     # on a case-sensitive filesystem.
     file_path = file_document.file_path
-    stem, extension = os.path.splitext(file_path)
-    extension = extension.lower()
+    extension = os.path.splitext(file_path)[1].lower()
     is_legacy_doc_mime = file_document.file_type == "application/msword"
     is_legacy_doc_extension = extension == ".doc"
 
@@ -124,17 +151,10 @@ async def convert_file_document_to_markdown(
     keep_data_uris = role == FileRole.MAIN and bool(file_document.file_id)
     display_sizes: DisplaySizes | None = None
 
-    if is_legacy_doc_mime:
-        docx_file_path = await docx_preprocessor.convert_doc_to_docx(file_path)
-        logger.info(f"Converted {file_path} to DOCX: {docx_file_path}")
-        markdown, display_sizes = await convert_docx(docx_file_path, keep_data_uris)
-        os.remove(docx_file_path)
-    elif is_legacy_doc_extension:
-        docx_file_path = f"{stem}.docx"
-        shutil.copy(file_path, docx_file_path)
-        logger.info(f"Copied {file_path} to {docx_file_path}")
-        markdown, display_sizes = await convert_docx(docx_file_path, keep_data_uris)
-        os.remove(docx_file_path)
+    if is_legacy_doc_mime or is_legacy_doc_extension:
+        markdown, display_sizes = await _convert_legacy_doc(
+            file_path, is_legacy_doc_mime, keep_data_uris
+        )
     elif extension == ".docx":
         markdown, display_sizes = await convert_docx(file_path, keep_data_uris)
     else:
