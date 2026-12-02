@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.10.0] - 2026-12-02
+
+### Added
+- Added guided Live Reports for updating published reports with intake, research, briefs, addenda, and change plans.
+- Added clickable reference and citation pills in Live Reports that show contextual reference cards.
+- Added searchable, paginated selection of past Live Reports.
+
+### Changed
+- Updated Live Reports to trace recommendations, claims, facts, and argument checks through report reasoning.
+- Updated report and annotation exports to use shared download and error-handling flows.
+- Loaded DOCX export, project upload, and agent transcript functionality only when used to reduce initial page load sizes.
+- Improved project overview polling performance for large projects.
+- Updated `semver` from 3.0.4 to 3.1.3.
+- Updated `wcmatch` from 11.0.1 to 11.2.
+
+### Fixed
+- Prevented concurrent sharing requests from creating multiple active share links for a project.
+- Deleted project share links when their project is deleted.
+- Prevented DOCX export errors from exposing server file paths.
+- Displayed server-provided reasons when downloads or DOCX exports fail.
+- Displayed an error when feedback CSV export fails.
+- Improved malformed skill workflow errors to identify the affected skill and file.
+- Prevented workflow results from loading images named in issue text.
+- Prevented chat answers and agent transcripts from loading images planted by documents.
+
+### Removed
+- Retired the previous `live_reports_v2` workflow and its evaluation suite.
+
+
 ## [v2.9.3] - 2026-11-23
 
 ### Changed
