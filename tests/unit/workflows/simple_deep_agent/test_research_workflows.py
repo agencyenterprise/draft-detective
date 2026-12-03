@@ -14,7 +14,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from lib.config.llm_models import web_search_tool
-from lib.services.file_artifacts_service.mock import MockFileArtifactsService
 from lib.skills import load_skill_prompt
 from lib.workflows.models import WorkflowRunType
 from lib.workflows.reference_extraction.state import ExtractedReference
@@ -25,6 +24,9 @@ from lib.workflows.simple_deep_agent.agent_types import (
     DeepAgentRun,
 )
 from lib.workflows.simple_deep_agent.state import SimpleDeepAgentState
+from tests.unit.services.file_artifacts_service.mock_file_artifacts_service import (
+    MockFileArtifactsService,
+)
 
 _CASES = [
     (

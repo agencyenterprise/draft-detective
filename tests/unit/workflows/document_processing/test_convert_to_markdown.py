@@ -14,7 +14,6 @@ from uuid import uuid4
 import pytest
 
 from lib.models.workflow_run import WorkflowRunFailureReason, WorkflowRunStatus
-from lib.services.file_artifacts_service.mock import MockFileArtifactsService
 from lib.services.files.document import FileDocument
 from lib.workflows.context import ContextSchema
 from lib.workflows.document_processing.graph import build_document_processing_graph
@@ -24,6 +23,9 @@ from lib.workflows.document_processing.state import (
 )
 from lib.workflows.models import WorkflowRunType
 from lib.workflows.runner import run_workflow
+from tests.unit.services.file_artifacts_service.mock_file_artifacts_service import (
+    MockFileArtifactsService,
+)
 
 NODE = "lib.workflows.document_processing.nodes.convert_to_markdown"
 PROJECT_ID = str(uuid4())
