@@ -15,13 +15,15 @@ from lib.agents.abbreviation_chunk_extractor import (
     PartialChunkExtractionError,
     build_messages,
 )
-from lib.services.file_artifacts_service.mock import MockFileArtifactsService
 from lib.skills import load_skill_prompt
 from lib.workflows.abbreviation_scan_v2.chunk_models import (
     ChunkExtractionResult,
     ChunkOccurrence,
 )
 from lib.workflows.context import ContextSchema
+from tests.unit.services.file_artifacts_service.mock_file_artifacts_service import (
+    MockFileArtifactsService,
+)
 
 MARKDOWN = "\n".join(f"line {n}" for n in range(1, 401))
 KWARGS: dict[str, Any] = {"markdown": MARKDOWN, "start_line": 10, "end_line": 42}

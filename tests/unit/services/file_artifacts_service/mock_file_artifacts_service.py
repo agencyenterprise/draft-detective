@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Any
 
 from deepagents.backends.utils import create_file_data
@@ -10,7 +9,7 @@ from lib.services.file_artifacts_service.file_artifacts_service_type import (
     LoadedDocuments,
 )
 from lib.services.files.document import FileDocument
-from lib.skills import strip_interactive_only
+from lib.skills import skill_backend_files
 from lib.workflows.document_summarization.state import FileSummary
 from lib.workflows.reference_extraction.state import ExtractedReference
 from lib.workflows.reference_file_matching.state import ReferenceFileMatch
@@ -112,12 +111,5 @@ class MockFileArtifactsService(FileArtifactsServiceType):
             files["/revisions/1/main.md"] = create_file_data(self._main_file.markdown)
 
         if include_skills:
-            project_root = Path(__file__).parents[3]
-            skills_dir = project_root / "skills"
-            for skill_file in sorted(skills_dir.rglob("*")):
-                if skill_file.is_file():
-                    virtual_path = "/" + skill_file.relative_to(project_root).as_posix()
-                    files[virtual_path] = create_file_data(
-                        strip_interactive_only(skill_file.read_text())
-                    )
+            files.update(skill_backend_files())
         return files
