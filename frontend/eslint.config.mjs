@@ -34,6 +34,12 @@ export default defineConfig([
               allowTypeImports: true,
               message: 'Import `AgentTranscript` from `agent-transcript`, which loads the thread when it is shown.',
             },
+            {
+              // The dialog's form, picker and lucide's icon-name map load when it first opens.
+              group: ['**/workflow-config-dialog-content'],
+              allowTypeImports: true,
+              message: 'Import `WorkflowConfigDialog` from `workflow-config-dialog`, which loads it when it opens.',
+            },
           ],
         },
       ],
