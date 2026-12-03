@@ -32,11 +32,25 @@ function whenIdle(callback: () => void): () => void {
   return () => window.clearTimeout(id);
 }
 
+/** Runs `callback` once the page has loaded and the browser is then idle, so it never competes with the first load. */
+function afterLoadWhenIdle(callback: () => void): () => void {
+  if (document.readyState === 'complete') return whenIdle(callback);
+  let cancelIdle: (() => void) | undefined;
+  const onLoad = () => {
+    cancelIdle = whenIdle(callback);
+  };
+  window.addEventListener('load', onLoad, { once: true });
+  return () => {
+    window.removeEventListener('load', onLoad);
+    cancelIdle?.();
+  };
+}
+
 /**
  * The run-assessments dialog. It sits closed in the project header on every
  * tab, and its form, picker and lucide's map of every icon name are large, so
- * they stay out of the page's first load: the import starts once the browser is
- * idle after the page loads, so a click finds it already there, or on the
+ * they stay out of the page's first load: the import starts once the page has
+ * loaded and the browser is idle, so a click finds it already there, or on the
  * first open if that comes sooner.
  *
  * Not `next/dynamic`: a lazy component suspends on its first render, and React
@@ -50,7 +64,7 @@ export function WorkflowConfigDialog(props: ComponentProps<Content>) {
   const { isOpen, onCancel } = props;
 
   // Syncs with the browser's idle scheduler: a failure here is left for the open to report.
-  useEffect(() => whenIdle(() => loadContent().catch(() => {})), []);
+  useEffect(() => afterLoadWhenIdle(() => loadContent().catch(() => {})), []);
 
   // Syncs with the module loader, outside React.
   useEffect(() => {

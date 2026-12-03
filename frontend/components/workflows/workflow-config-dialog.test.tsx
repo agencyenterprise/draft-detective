@@ -83,6 +83,33 @@ describe('WorkflowConfigDialog', () => {
     expect(mocks.content).not.toHaveBeenCalled();
   });
 
+  it('waits for the page to finish loading before starting the idle preload', async () => {
+    const imported = vi.fn();
+    vi.doMock('./workflow-config-dialog-content', () => {
+      imported();
+      return mocks.contentModule();
+    });
+    vi.resetModules();
+    const { WorkflowConfigDialog: Fresh } = await import('./workflow-config-dialog');
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    vi.useFakeTimers();
+
+    try {
+      rendered = await renderInto(dialog(false, Fresh));
+      await act(async () => vi.runAllTimersAsync());
+      expect(imported).not.toHaveBeenCalled();
+
+      readyState.mockReturnValue('complete');
+      window.dispatchEvent(new Event('load'));
+      await act(async () => vi.runAllTimersAsync());
+    } finally {
+      vi.useRealTimers();
+      readyState.mockRestore();
+    }
+    await settle();
+    expect(imported).toHaveBeenCalledOnce();
+  });
+
   it('closes and says so when the dialog cannot be loaded', async () => {
     // A fresh copy of both modules, so neither the import nor its cache is shared.
     vi.doMock('./workflow-config-dialog-content', () => {
