@@ -45,6 +45,9 @@ class LiteratureReviewV2Manifest(SimpleDeepAgentManifest):
     reports each recommended source as an issue. Its user prompt is the
     `literature-review` skill plus the document's extracted bibliography and
     publication date.
+
+    Not offered in the assessment picker (see ``lib/workflows/categories.py``
+    for why); the API, MCP and eval suite start it by type.
     """
 
     type = WorkflowRunType.LITERATURE_REVIEW_V2

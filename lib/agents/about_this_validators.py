@@ -33,6 +33,10 @@ def _env_guidance(report_issue_rule: str, report_layout: str) -> str:
     customise it by editing the skill file). This addendum carries the
     Draft-Detective specifics the skill omits: where the document lives and how
     to map findings onto the issues output contract.
+
+    The rule counts in the preface's ``report_layout`` and in each agent's
+    ``request`` ("six rules", "four rules") are written here, not read from the
+    skill, so a skill edit that adds or drops a rule has to change them too.
     """
     return f"""\
 
