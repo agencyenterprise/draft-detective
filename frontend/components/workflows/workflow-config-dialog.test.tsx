@@ -40,7 +40,7 @@ function dialog(isOpen: boolean, Subject = WorkflowConfigDialog) {
 }
 
 describe('WorkflowConfigDialog', () => {
-  it('does not load the dialog while it has never been opened', async () => {
+  it('does not mount the dialog while it has never been opened', async () => {
     rendered = await renderInto(dialog(false));
     await settle();
     await rendered.rerender(dialog(false));
@@ -92,9 +92,31 @@ describe('WorkflowConfigDialog', () => {
     const { WorkflowConfigDialog: Fresh } = await import('./workflow-config-dialog');
 
     rendered = await renderInto(dialog(true, Fresh));
+    // Callers pass a fresh onCancel each render: a re-render while the import
+    // is pending must not report the failure twice.
+    await rendered.rerender(dialog(true, Fresh));
     await settle();
 
     expect(mocks.toastError).toHaveBeenCalledOnce();
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it('tries the import again on the next open after a failed one', async () => {
+    let failing = true;
+    vi.doMock('./workflow-config-dialog-content', () => {
+      if (failing) throw new Error('chunk failed');
+      return mocks.contentModule();
+    });
+    vi.resetModules();
+    const { WorkflowConfigDialog: Fresh } = await import('./workflow-config-dialog');
+
+    rendered = await renderInto(dialog(true, Fresh));
+    await settle();
+    await rendered.rerender(dialog(false, Fresh));
+    failing = false;
+    await rendered.rerender(dialog(true, Fresh));
+    await settle();
+
+    expect(mocks.content).toHaveBeenLastCalledWith(expect.objectContaining({ isOpen: true }));
   });
 });
