@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finishOutputsMessage, MESSAGES, outputsMessage, type RunFile } from './live-report-state';
+import { finishOutputsMessage, intakeMessage, MESSAGES, outputsMessage, type RunFile } from './live-report-state';
 import { missingOutputs, outputsAction, stepNotes, stepOf } from './run-step';
 
 const file = (name: string, content = ''): RunFile => ({ name, content });
@@ -87,7 +87,7 @@ describe('stepNotes', () => {
       agent('Intake written; the date is provisional.'),
       you('The date is August 6.'),
       agent('Intake updated.'),
-      you(MESSAGES.approveIntake),
+      you(intakeMessage(['The city council.'], [{ about: 'Audience', text: 'Who decides?' }])),
       agent('Plan drafted: 14 items.'),
       you(MESSAGES.approvePlan),
       agent('The brief is ready.'),

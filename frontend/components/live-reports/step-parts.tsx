@@ -256,40 +256,58 @@ export function OutputChoice({ value, onChange }: { value: Outputs; onChange: (n
   );
 }
 
-/** The brief's checkpoint: answer what you can and pick the outputs. The approve button is in the footer. */
-export function BriefForm({
-  questions,
-  answers,
-  onAnswers,
-  outputs,
-  onOutputs,
-}: {
+interface QuestionsProps {
   questions: AuthorQuestion[];
   answers: string[];
   onAnswers: (answers: string[]) => void;
+}
+
+/** A step's questions for the authors, each with an optional answer. */
+function AuthorQuestions({ questions, answers, onAnswers, placeholder }: QuestionsProps & { placeholder: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 className="text-sm font-semibold">Questions for the authors</h3>
+      {questions.map((q, i) => (
+        <div key={`${q.about}-${i}`} className="flex flex-col gap-1">
+          <Label htmlFor={`question-${i}`} className="text-sm leading-snug font-normal">
+            {q.about && <span className="font-mono text-xs">{q.about}</span>} {q.text}
+          </Label>
+          <Textarea
+            id={`question-${i}`}
+            placeholder={placeholder}
+            value={answers[i] ?? ''}
+            onChange={(e) => onAnswers(Object.assign([...answers], { [i]: e.target.value }))}
+            className="min-h-12"
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The intake's checkpoint: answer what you can about the audience. The approve button is in the footer. */
+export function IntakeForm(props: QuestionsProps) {
+  if (!props.questions.length) return null;
+  return (
+    <div className="flex flex-col gap-5 border-t pt-5">
+      <AuthorQuestions {...props} placeholder="Optional. Leave empty to keep the intake's reading." />
+    </div>
+  );
+}
+
+/** The brief's checkpoint: answer what you can and pick the outputs. The approve button is in the footer. */
+export function BriefForm({
+  outputs,
+  onOutputs,
+  ...questions
+}: QuestionsProps & {
   outputs: Outputs;
   onOutputs: (outputs: Outputs) => void;
 }) {
   return (
     <div className="flex flex-col gap-5 border-t pt-5">
-      {questions.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">Questions for the authors</h3>
-          {questions.map((q, i) => (
-            <div key={`${q.about}-${i}`} className="flex flex-col gap-1">
-              <Label htmlFor={`question-${i}`} className="text-sm leading-snug font-normal">
-                {q.about && <span className="font-mono text-xs">{q.about}</span>} {q.text}
-              </Label>
-              <Textarea
-                id={`question-${i}`}
-                placeholder="Optional. Leave empty to keep it open for the authors."
-                value={answers[i] ?? ''}
-                onChange={(e) => onAnswers(Object.assign([...answers], { [i]: e.target.value }))}
-                className="min-h-12"
-              />
-            </div>
-          ))}
-        </div>
+      {questions.questions.length > 0 && (
+        <AuthorQuestions {...questions} placeholder="Optional. Leave empty to keep it open for the authors." />
       )}
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">What to write</h3>

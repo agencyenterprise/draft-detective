@@ -32,10 +32,14 @@ export const WANTS = '\nI want ';
 /** How a request to write the outputs a stopped turn left out ends. */
 export const FINISH_OUTPUTS = ' as well, from the approved brief.';
 
+/** The start of the message that approves the intake, whatever answers follow. */
+export const INTAKE_APPROVED = 'The intake is right. Approved';
+
 /** The messages the buttons send. Fixed, so the page can tell from history what was approved. */
 export const MESSAGES = {
   start: 'Please bring this report up to date.',
-  approveIntake: 'The intake is right. Approved.',
+  /** The intake approved with no answers; `intakeMessage` adds them. */
+  approveIntake: `${INTAKE_APPROVED}.`,
   approvePlan: 'The plan is approved. Yes, I consent to running web search on this document. Start the research.',
   approveOutputs: 'Approved.',
   /** After a stop during research: the items with no note, and again those the plan changed since, then the brief. */
@@ -168,6 +172,7 @@ export const VERDICT_KINDS: Record<string, VerdictKind> = {
   'needs correction': 'caution',
   contradicted: 'caution',
   'alternative arguments': 'caution',
+  'audience changed': 'caution',
   'contrary recommendations': 'caution',
   discontinued: 'caution',
   'not adopted': 'caution',
@@ -213,9 +218,9 @@ export interface AuthorQuestion {
   text: string;
 }
 
-/** The brief's "Questions for the authors", one per numbered item. */
-export function authorQuestions(brief: string | undefined): AuthorQuestion[] {
-  const section = brief?.match(/^## Questions for the authors\s*\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1];
+/** A step's "Questions for the authors" (the intake's or the brief's), one per numbered item. */
+export function authorQuestions(markdown: string | undefined): AuthorQuestion[] {
+  const section = markdown?.match(/^## Questions for the authors\s*\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1];
   if (!section) return [];
   return [...section.matchAll(/^\d+\.\s+(?:\*\*([^*]+?)\.?\*\*\s*)?(.+)$/gm)].map(([, about, text]) => ({
     about: (about ?? '').trim(),
@@ -228,15 +233,35 @@ export function questionKey(question: AuthorQuestion): string {
   return `${question.about}|${question.text}`;
 }
 
-/** The message that approves the brief, with the person's answers and chosen outputs. */
-export function outputsMessage(outputs: Outputs, answers: string[], questions: AuthorQuestion[]): string {
-  const picked = [outputs.addendum && 'the addendum', outputs.changePlan && 'the change plan'].filter(Boolean);
-  // Each answer keeps its question's number and wording: two questions can be about the same claim.
+/**
+ * The person's answers, each under its question's number and wording (two
+ * questions can be about the same item); empty when nothing was answered.
+ */
+function answeredQuestions(answers: string[], questions: AuthorQuestion[]): string {
   const answered = questions
     .map((q, i) => ({ q, n: i + 1, answer: (answers[i] ?? '').trim() }))
     .filter(({ answer }) => answer);
-  const answerText = answered.length
-    ? `My answers to the questions for the authors:\n${answered.map(({ q, n, answer }) => `${n}. ${q.about ? `${q.about}: ` : ''}${q.text}\n   Answer: ${answer}`).join('\n')}\nLeave any other question open.`
+  if (!answered.length) return '';
+  const lines = answered.map(
+    ({ q, n, answer }) => `${n}. ${q.about ? `${q.about}: ` : ''}${q.text}\n   Answer: ${answer}`,
+  );
+  return `My answers to the questions for the authors:\n${lines.join('\n')}`;
+}
+
+/** The message that approves the intake, with the person's answers to its questions, if any. */
+export function intakeMessage(answers: string[], questions: AuthorQuestion[]): string {
+  const answered = answeredQuestions(answers, questions);
+  return answered
+    ? `${MESSAGES.approveIntake} ${answered}\nKeep your reading for any other question.`
+    : MESSAGES.approveIntake;
+}
+
+/** The message that approves the brief, with the person's answers and chosen outputs. */
+export function outputsMessage(outputs: Outputs, answers: string[], questions: AuthorQuestion[]): string {
+  const picked = [outputs.addendum && 'the addendum', outputs.changePlan && 'the change plan'].filter(Boolean);
+  const answered = answeredQuestions(answers, questions);
+  const answerText = answered
+    ? `${answered}\nLeave any other question open.`
     : 'Leave the questions for the authors open.';
   return `${BRIEF_APPROVED}. ${answerText}${WANTS}${picked.join(' and ')}.`;
 }

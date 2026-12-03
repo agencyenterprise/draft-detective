@@ -29,7 +29,8 @@ describe("the skill's templates", () => {
     expect(verdictOf(template('research'))).toBe('<verdict>');
   });
 
-  it('give the questions for the authors', () => {
+  it('give the questions for the authors, on the intake and on the brief', () => {
+    expect(authorQuestions(template('intake')).map((q) => q.about)).toEqual(['Audience']);
     expect(authorQuestions(template('research-brief')).map((q) => q.about)).toEqual(['C2']);
   });
 

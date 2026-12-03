@@ -66,7 +66,8 @@ per recommendation, fact, data source and argument check of the approved plan \
 (claims aren't researched), all in the same response so they run in parallel, \
 and give each the item with what it rests on and supports (for an argument \
 check, with what the plan says the report concedes about its premise: \
-researchers can't read the report), the report's title, \
+researchers can't read the report; for a recommendation or a check on one, \
+the plan's audience), the report's title, \
 the cutoff that applies to the item (see the plan's time window), the plan's \
 source guidance and the path for its notes \
 (`{LIVE_REPORT_DIR}/research/<item id>.md`). Past about 20 items, give items \
