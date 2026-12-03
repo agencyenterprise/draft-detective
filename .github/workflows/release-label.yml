@@ -11,10 +11,11 @@ name: Release label
 # pull request's label names. These names are the ones both read, so changing
 # one here means changing it there too.
 #
-# pull_request_target, not pull_request: Dependabot and fork pull requests get a
-# read-only GITHUB_TOKEN under pull_request, so the default label could not be
-# applied. This job never checks out the pull request's code, which is what
-# makes pull_request_target safe here.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target in
+# public repositories by default, and allowing it would let every workflow use
+# it. The cost: Dependabot and fork pull requests get a read-only GITHUB_TOKEN,
+# so they are not defaulted. The check still fails on them until someone adds a
+# label by hand.
 #
 # Defaulting and checking live in one job on purpose. A label applied with
 # GITHUB_TOKEN does not re-trigger `on: labeled`, so a separate labeller would
@@ -23,7 +24,7 @@ name: Release label
 # API rather than the event payload, so it sees what was just applied.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, labeled, unlabeled, synchronize]
 
 jobs:
@@ -35,13 +36,14 @@ jobs:
       # Only on open. Re-applying on every event would make a label impossible
       # to remove: dropping `release:patch` to replace it would just add it back.
       # Pull requests between this repository's dev and main are labelled by
-      # release-pr.yml and release.yml, so they are left alone here. A fork's
-      # branch named dev or main is an ordinary contribution and gets the default.
+      # release-pr.yml and release.yml, so they are left alone here.
+      # Dependabot and fork pull requests are skipped: their token is read-only.
       - name: Default new pull requests to release:patch
         if: >-
           (github.event.action == 'opened' || github.event.action == 'reopened')
-          && !(github.event.pull_request.head.repo.full_name == github.repository
-               && (github.head_ref == 'dev' || github.head_ref == 'main'))
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && github.actor != 'dependabot[bot]'
+          && github.head_ref != 'dev' && github.head_ref != 'main'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
