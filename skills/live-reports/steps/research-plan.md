@@ -4,7 +4,11 @@ Before any searching, agree with the user on what to look for and where. The pla
 
 ## Map the report
 
-Read the report through the framework in `SKILL.md`: recommendations rest on claims, claims rest on facts, and facts rest on data or on a cited source, each linked by an argument or an inference. Map the parts the update depends on, from the top down. The plan is a catalog linked both ways: every item says what it rests on and what it supports, by id.
+Read the report through the framework in `SKILL.md`: recommendations rest on claims and address an audience, claims rest on facts, and facts rest on data or on a cited source, each linked by an argument or an inference. Map the parts the update depends on, from the top down. The plan is a catalog linked both ways: every item says what it rests on and what it supports, by id.
+
+### Audience
+
+Who the report is for, as the intake describes it, in a few sentences. Where the user answered the intake's questions, use their answers and say so.
 
 ### Recommendations
 
@@ -20,7 +24,7 @@ Give each claim an id, `C1`, `C2`….
 
 ### The argument: "Because"
 
-Every recommendation and claim says, in one sentence, why it follows from what it rests on. This is the argument the brief tests changes against, so make it specific: a definition ("a household counts as cost-burdened when rent takes more than 30 percent of income"), an assumption ("survey answers reflect what people actually do"), a goal ("the agency wants to shorten wait times"), or a line of reasoning.
+Every recommendation and claim says, in one sentence, why it follows from what it rests on. This is the argument the brief tests changes against, so make it specific: a definition ("a household counts as cost-burdened when rent takes more than 30 percent of income"), an assumption ("survey answers reflect what people actually do"), a goal ("the agency wants to shorten wait times"), or a line of reasoning. A recommendation's "Because" can name the audience's goal when that is what links its claims to it.
 
 Mark where it comes from:
 
@@ -63,6 +67,8 @@ Facts can stand while an argument changes: a new fact can bear on its premise, o
 - new facts since the cutoff that bear on that premise (a new law changes a recommendation's goal; a new study tests an assumption);
 - alternative arguments published since, on the same question: a different definition, assumption or goal, and the conclusion it leads to.
 
+A recommendation's check also looks at its audience: whether a change of administration, priorities or responsibilities since the cutoff changes what the audience would want or could do.
+
 Give each check an id, `A1`, `A2`…, and name what it tests: "A1 (on C2's premise that survey answers reflect what people actually do)". Then quote what the report itself already concedes about that premise, with where: its limitations, its qualifiers, a "theoretical" or "not validated". Researchers don't read the report, so this is how they tell an argument the report already answers from a new one. Write "nothing conceded" when the report concedes nothing. Don't plan searches for new topics the report never touched: every check aims at an argument in the report.
 
 ## Where to search
@@ -93,6 +99,10 @@ What will be researched, and where, before any searching starts.
 
 Published after <publication date>. <If the data ends earlier: for D… and the facts derived from them, anything after <data-through date> counts as new.>
 
+## Audience
+
+<Who the report is for and what they are after, in a few sentences.>
+
 ## Recommendations
 
 What the report says should be done. Researched: adopted, effective, recommended differently since.
@@ -120,7 +130,7 @@ What the report claims. Not searched: the brief judges them from their facts and
 
 ## Argument checks
 
-- **A1 (on <R… or C…>'s premise that <the premise>).** <What would bear on it: new facts, alternative arguments.> The report concedes: "<its own caveat or qualifier>" (<section>) | nothing conceded.
+- **A1 (on <R… or C…>'s premise that <the premise>).** <What would bear on it: new facts, alternative arguments, and for a recommendation, changes to its audience.> The report concedes: "<its own caveat or qualifier>" (<section>) | nothing conceded.
 - …
 
 ## Where to search
@@ -136,7 +146,7 @@ What the report claims. Not searched: the brief judges them from their facts and
 - <candidate facts, data or checks left out, if any>
 ```
 
-Leave out a section that has nothing in it, such as Data for a report built on literature alone, or Recommendations for a report that makes none.
+Leave out a section that has nothing in it, such as Data for a report built on literature alone, or Recommendations and Audience for a report that makes no recommendations.
 
 Then tell the user how many items will be researched and what that will take: each item means several minutes of searching and reading and dozens of searches, so the time and cost grow with every item, even when items run in parallel. Ask them to add, drop or change recommendations, claims, facts, data, argument checks or sources before you start searching.
 

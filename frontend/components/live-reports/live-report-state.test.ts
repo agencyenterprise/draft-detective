@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   authorQuestions,
   fileLinkOf,
+  INTAKE_APPROVED,
+  intakeMessage,
+  MESSAGES,
   verdictKind,
   outputsMessage,
   researchItems,
@@ -11,7 +14,11 @@ import {
 
 const file = (name: string, content = '') => ({ name, content });
 
-const PLAN = `## Recommendations
+const PLAN = `## Audience
+
+The city's planning department, which wants an occupied downtown (read from the text).
+
+## Recommendations
 
 - **R1 (Summary).** Fund office conversions. Rests on C1. Because: the city wants downtown occupied (inferred).
 
@@ -131,6 +138,23 @@ describe('authorQuestions', () => {
 
   it('is empty when the brief has none', () => {
     expect(authorQuestions('## What changed\n\nNothing.')).toEqual([]);
+  });
+});
+
+describe('intakeMessage', () => {
+  const questions = authorQuestions(
+    '## Questions for the authors\n\n1. **Audience.** Is the planning department the audience?\n2. **Audience.** What can it fund?',
+  );
+
+  it('is the plain approval when nothing was answered', () => {
+    expect(intakeMessage(['', ' '], questions)).toBe(MESSAGES.approveIntake);
+  });
+
+  it('passes on the answers given, still reading as an approval of the intake', () => {
+    const message = intakeMessage(['', 'Only planning grants.'], questions);
+    expect(message.startsWith(INTAKE_APPROVED)).toBe(true);
+    expect(message).toContain('2. Audience: What can it fund?\n   Answer: Only planning grants.');
+    expect(message).not.toContain('1. Audience');
   });
 });
 

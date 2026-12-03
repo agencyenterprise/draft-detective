@@ -121,6 +121,7 @@ export function useLiveReport(threadId: string | null) {
   const lastReply = conversation.at(-1)?.from === 'agent' ? conversation.at(-1)?.text : undefined;
   const fileList = files.data ?? [];
   const research = researchItems(fileContent(fileList, FILE_OF.plan), fileList);
+  const step = stepOf(fileList, sent);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveReportKey(threadId) });
 
@@ -162,9 +163,9 @@ export function useLiveReport(threadId: string | null) {
     researchDone: research.length > 0 && research.every((item) => item.verdict),
     /** Outputs asked for on the brief and not written; none while the agent works. */
     missing: working ? [] : missingOutputs(fileList, conversation),
-    /** The brief's questions for the authors. */
-    questions: authorQuestions(fileContent(fileList, FILE_OF.brief)),
-    step: stepOf(fileList, sent),
+    /** The questions for the authors the current step asks: the intake's, then the brief's. */
+    questions: authorQuestions(fileContent(fileList, step === 'intake' ? FILE_OF.intake : FILE_OF.brief)),
+    step,
     send: (message: string) => send(message),
     refresh,
     async stop() {

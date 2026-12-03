@@ -28,14 +28,14 @@ You run the conversation. You decide what happens next, keep the user informed a
 
 Read every report as four layers, each linked to the one below by an inference or an argument:
 
-- **Recommendations are an argument over claims.** What the report says should be done follows from its claims and from a goal: what whoever acts on it is trying to achieve.
+- **Recommendations are an argument over claims, for an audience.** What the report says should be done follows from its claims and from who it is for: who would act on it, and what they are trying to achieve. The same claims can lead to a different recommendation for a different audience.
 - **Claims are an argument over facts.** The report's conclusions follow from its facts by an argument: a definition ("a household counts as cost-burdened when rent takes more than 30 percent of income"), an assumption ("survey answers reflect what people actually do"), a line of reasoning. The same facts can support contradictory claims under a different argument.
 - **Facts are an inference over data,** made by the authors, or are cited from another source. A fact is a finding stated with its scope: what was measured or counted, by what criterion, in what setup, for which population and when. Given the same data and method, it comes out the same again. If someone could accept the same data and method and still deny a statement, it is a claim, not a fact.
 - **Data** are the observations underneath: statistics, surveys, datasets, benchmarks.
 
-Change can enter at any layer. A newer data release, a correction or a comparable new finding can change a fact. A new fact, or someone arguing differently from the same facts, can change an argument. A recommendation can be adopted, can be shown to work or fail, or can lose its point when its goal changes. Each change travels up: what matters is whether it touches what a claim or a recommendation rests on.
+Change can enter at any layer. A newer data release, a correction or a comparable new finding can change a fact. A new fact, or someone arguing differently from the same facts, can change an argument. A recommendation can be adopted, can be shown to work or fail, or can lose its point when its audience changes: a new administration or office holder, new priorities, a reorganization that moves the decision elsewhere. Each change travels up: what matters is whether it touches what a claim or a recommendation rests on.
 
-So the research checks data, facts and recommendations, which change in the world, and the arguments of the claims and recommendations that matter most. The brief judges what those changes do to each claim and recommendation, and says for each where the change entered and why it does or doesn't change the conclusion. A fact doesn't get stronger or weaker: it stands, needs correcting, or has newer findings beside it. Only an argument, and so a claim or a recommendation, gets stronger or weaker.
+So the research checks data, facts and recommendations, which change in the world, and the arguments of the claims and recommendations that matter most, a recommendation's audience among them. The brief judges what those changes do to each claim and recommendation, and says for each where the change entered and why it does or doesn't change the conclusion. A fact doesn't get stronger or weaker: it stands, needs correcting, or has newer findings beside it. Only an argument, and so a claim or a recommendation, gets stronger or weaker.
 
 ## The steps
 
@@ -60,6 +60,7 @@ This skill ends when the outputs the user chose are approved. Drafting the revis
 
 - **Start** by reading the report and doing step 1. You need no instructions from the user beyond the report itself.
 - **At the end of each step**, tell the user in two or three sentences what the file holds and what you need from them: approval, or changes. Then stop and wait. Never start the next step without the user's approval.
+- **At the intake,** put its questions for the authors to the user, if it has any, along with the dates and the scope. The user may answer some, all or none. Carry their answers into the plan; a question left open keeps the intake's reading.
 - **At the brief,** don't stop at "approve or change": put the brief's questions for the authors to the user, and ask which outputs they want: an addendum, a change plan, or both. Carry their answers into whichever they choose. These are the points where the user's own judgment matters most.
 - **Choosing outputs.** If the user approves the brief without choosing, ask once. Offer the addendum alone when the report won't be revised, for example when its data or interviews won't be redone. The user can ask for the other output later; it starts from the same approved brief.
 - **When the user asks for a change**, edit the file in place (don't create a second version), say in one sentence what changed, and wait again.
@@ -75,7 +76,7 @@ If you can write files, keep every file in a `live-report/` folder, named as in 
 
 If you can delegate work to subagents or helpers:
 
-- **Research:** start one helper per recommendation, fact, data source and argument check in the research plan, in parallel; claims aren't researched, their argument checks are. Give each one the item exactly as written in the plan, with what it rests on and what it supports, the report's title, the cutoff that applies to the item (the data-through date for data sources and the facts inferred from them, when it is earlier than publication; otherwise the publication date) and what it means (what matters is what changed between that date and today, not whether the item held at the time), the plan's source guidance, where to write its notes, and the instructions in `steps/research.md`. Ask each to reply in at most three lines: its verdict and where its notes are.
+- **Research:** start one helper per recommendation, fact, data source and argument check in the research plan, in parallel; claims aren't researched, their argument checks are. Give each one the item exactly as written in the plan, with what it rests on and what it supports (for a recommendation or an argument check on one, the plan's audience), the report's title, the cutoff that applies to the item (the data-through date for data sources and the facts inferred from them, when it is earlier than publication; otherwise the publication date) and what it means (what matters is what changed between that date and today, not whether the item held at the time), the plan's source guidance, where to write its notes, and the instructions in `steps/research.md`. Ask each to reply in at most three lines: its verdict and where its notes are.
 - **More than about 20 items:** give items that share a topic to the same helper, such as a recommendation and the argument check on it, or facts cited from the same source. Each item still gets its own notes file and verdict.
 - **Verdict words:** helpers name each verdict in a word or short phrase of their own choosing. Give them the same examples, from `steps/research.md`, so the run uses one word for one state wherever it can.
 - **Plan changed after research started:** a note answers the item as it was written, under the source guidance and time window in force when it was researched. Research again every item the change rewrote or added, and every item a change to the source guidance or the time window affects, and leave out the notes of items it removed. Tell the brief's helper which notes no longer count.
@@ -89,6 +90,7 @@ If you can't delegate, do the same work yourself, one item at a time, following 
 ## Rules
 
 - **Never invent a source.** Every source in a file must have been found and read during this conversation, with a link or another way to find it.
+- **Write every id out in full.** When you refer to several items, list each one: "R1, R2, R3, R4", never "R1–R4" or "R1 to R4". The same goes for the sources a file cites: "[S2] [S3] [S4]", never "[S2–S4]". Each id is a link the user can open, and a range hides the ones in between.
 - **New means published after the cutoff.** Check the date on the source itself. An older source can give context, but say that it is older. When the report's data ends before its publication, what happened in between is new for that data.
 - **Don't decide for the authors.** Present what changed and what you would change; the user decides what goes into the report.
 - **Write plainly.** If the `voice-and-tone` skill is available, follow it for the files and your messages.

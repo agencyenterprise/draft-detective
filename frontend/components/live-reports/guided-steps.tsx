@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import {
   FILE_OF,
   fileContent,
+  intakeMessage,
   OUTPUT_FILES,
   outputsMessage,
   questionKey,
@@ -20,7 +21,7 @@ import { planCatalog, sourceList } from './references';
 import { stepNotes } from './run-step';
 import { StepActions } from './step-actions';
 import { StepBody } from './step-body';
-import { BriefForm, Doc } from './step-parts';
+import { BriefForm, Doc, IntakeForm } from './step-parts';
 import type { LiveReport } from './use-live-report';
 
 const TITLES: Record<Step, string> = {
@@ -34,7 +35,7 @@ const TITLES: Record<Step, string> = {
 
 const HINTS: Record<Step, string> = {
   upload: 'Start from a published report.',
-  intake: 'Check the dates and the scope.',
+  intake: 'Check the dates, the scope and the audience.',
   plan: 'What will be researched, and where.',
   research: 'One helper per item, in parallel.',
   brief: 'What changed, and what it does to each claim.',
@@ -46,8 +47,8 @@ const DESCRIPTIONS: Record<Step, string> = {
   upload:
     'Start from a published report, as a PDF or DOCX. The agent reads it and works through the steps with you; nothing goes to the web until you approve the research plan.',
   intake:
-    'What the report is and what the update covers: its title, authors, publication date, the date its data ends, and which sections are in scope. The dates set the cutoff for what counts as new.',
-  plan: "What will be researched before any searching starts: the report's recommendations, the claims they rest on and why, the facts and data under those, the arguments worth checking, and the sources to use. Each recommendation, fact, data source and argument check gets a researcher.",
+    "What the report is and what the update covers: its title, authors, publication date, the date its data ends, which sections are in scope, and who acts on its recommendations. The dates set the cutoff for what counts as new. Where the report doesn't say who its audience is, answer what you can.",
+  plan: "What will be researched before any searching starts: the report's audience, its recommendations, the claims they rest on and why, the facts and data under those, the arguments worth checking, and the sources to use. Each recommendation, fact, data source and argument check gets a researcher.",
   research:
     'One researcher per item of the plan, searching the web in parallel. Each writes a note with a verdict, how sure it is, and the sources behind it. Open an item to read its note.',
   brief:
@@ -177,8 +178,9 @@ function StepHeading({ title, hint }: { title: string; hint: string }) {
 }
 
 /**
- * The brief's answers and output choice. Held by GuidedSteps so they survive
- * looking at another step, and read by the footer's approve button.
+ * The answers to the current step's questions (the intake's or the brief's) and
+ * the brief's output choice. Held by GuidedSteps so they survive looking at
+ * another step, and read by the footer's approve button.
  */
 interface BriefDraft {
   /** By question (`questionKey`), so a revised brief's questions don't inherit another's answer. */
@@ -217,6 +219,7 @@ function CurrentStep({ report, draft, onStart, onFileLink }: CurrentStepProps) {
         {step === 'upload' && !report.conversation.length && report.error && (
           <p className="text-destructive text-sm">{report.error}</p>
         )}
+        {step === 'intake' && !working && <IntakeForm questions={questions} answers={answers} onAnswers={setAnswers} />}
         {step === 'brief' && !working && (
           <BriefForm
             questions={questions}
@@ -231,6 +234,7 @@ function CurrentStep({ report, draft, onStart, onFileLink }: CurrentStepProps) {
       {(step !== 'upload' || report.conversation.length > 0) && (
         <StepActions
           report={report}
+          onApproveIntake={() => report.send(intakeMessage(answers, questions))}
           onApproveBrief={noOutput ? undefined : () => report.send(outputsMessage(outputs, answers, questions))}
           outputs={outputs}
         />

@@ -34,7 +34,7 @@ Facts the authors derived will often be "not independently verified": nothing co
 On two counts, from its note, its claims' judgments and its argument check:
 
 - **Support:** stronger, the same or weaker, from what happened to the claims it rests on and to its argument.
-- **Relevance:** more, the same or less, from whether it was adopted, whether its goal still applies, and what happened since.
+- **Relevance:** more, the same or less, from whether it was adopted, whether it still fits its audience, and what happened since. When its argument check found the audience changed, say what changed.
 
 Then say what the note found: who adopted it and when, any evidence on whether it worked, and other organizations' contrary recommendations, with whether they argue differently from the same facts or rest on different facts.
 
@@ -58,7 +58,7 @@ Keep everything above the questions for the authors to about 800 words. The note
 - **Where sources disagree.** For each contradicted fact and each alternative argument found, one or two sentences: who says what, since when, and which claim or recommendation it bears on, with a source for each side. Don't pick a side. Only real disagreements go here: comparable findings that differ, or arguments that reach another conclusion on the same question. A source that repeats a caveat the report already makes doesn't disagree with it. A later source reporting that things have moved on is a change and goes under "Claims affected"; sources that measure differently go there too, with the difference named. Leave the section out when there's nothing to put in it.
 - **Claims that stand.** One line listing them by id, with one source for each, unless a claim needs a word of explanation.
 - **Background.** At most one line: developments the notes found that touch no item of the plan. Leave it out when there are none.
-- **Questions for the authors.** Two to four questions that only the authors can answer, each in one or two sentences and tied to an id: whether a claim judged "authors' call" still holds, whether an inferred premise is what they meant, what reasoning leads to a recommendation whose "Because" is not explicit, whether two figures on different measures say the same thing, whether to rerun their analysis on newer data, what the research may have missed. Make each one answerable: name the evidence it rests on. Don't ask what the notes already settle.
+- **Questions for the authors.** Two to four questions that only the authors can answer, each in one or two sentences and tied to an id: whether a claim judged "authors' call" still holds, whether an inferred premise is what they meant, what reasoning leads to a recommendation whose "Because" is not explicit, whether two figures on different measures say the same thing, whether to rerun their analysis on newer data, whether a recommendation still fits an audience that changed, what the research may have missed. Don't ask again what the user answered at the intake. Make each one answerable: name the evidence it rests on. Don't ask what the notes already settle.
 - **Nothing new found.** One line per item that found nothing new, with what was searched, so the user can judge whether to dig deeper.
 - **Sources.** One numbered list, `[S1]`, `[S2]`…, of the sources the brief cites, without duplicates, with full citations and links. Mark sources published before the cutoff as context. Sources the brief doesn't cite stay in the notes.
 
@@ -68,6 +68,7 @@ Keep everything above the questions for the authors to about 800 words. The note
 - Judging a claim or a recommendation is reasoning, not research: base it on the notes, and make the reasoning visible in a sentence.
 - When a note couldn't open a primary source, say so in a clause where it matters.
 - Keep the ids next to each recommendation, claim, fact, data source and check (`R1`, `C2`, `F3`, `D1`, `A1`), so the user can ask about any of them.
+- Write every id and every source out in full: "C6, C7, C8", never "C6–C8"; "[S2] [S3] [S4]", never "[S2–S4]". Each one is a link the user can open, and a range hides the ones in between.
 - Where confidence is low, say so; don't smooth it over.
 - When a newer figure is on a different measure from the report's (another scale, benchmark version or setup), say so in a clause and don't state the size of the change. State its direction only when the note shows it on comparable terms: a series that overlaps both measures, a published calibration, or independent evidence. Otherwise say the direction is unknown.
 - If the `voice-and-tone` skill is available, follow it.

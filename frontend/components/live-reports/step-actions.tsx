@@ -5,6 +5,7 @@ import { Check, Square } from 'lucide-react';
 import {
   BRIEF_APPROVED,
   finishOutputsMessage,
+  INTAKE_APPROVED,
   MESSAGES,
   outputNames,
   SEARCH_DISCLOSURE,
@@ -19,7 +20,7 @@ import type { LiveReport } from './use-live-report';
 function workingLabel(step: Step, lastSent: string | undefined, researchDone: boolean): string {
   if (step === 'upload') return 'Reading the report and writing the intake…';
   if (step === 'intake') {
-    if (lastSent === MESSAGES.approveIntake) return 'Writing the research plan…';
+    if (lastSent?.startsWith(INTAKE_APPROVED)) return 'Writing the research plan…';
     return lastSent === MESSAGES.start ? 'Writing the intake…' : 'Updating the intake…';
   }
   if (step === 'research') {
@@ -33,6 +34,8 @@ function workingLabel(step: Step, lastSent: string | undefined, researchDone: bo
 
 interface StepActionsProps {
   report: LiveReport;
+  /** Approves the intake with the person's answers to its questions. */
+  onApproveIntake: () => void;
   /** Approves the brief with the person's answers and output choice; absent while no output is chosen. */
   onApproveBrief?: () => void;
   /** The outputs chosen on the brief. */
@@ -48,7 +51,7 @@ function approveBriefLabel({ addendum, changePlan }: Outputs): string {
 }
 
 /** The action bar under the current step: its buttons, the refine box, and what the agent is doing. */
-export function StepActions({ report, onApproveBrief, outputs }: StepActionsProps) {
+export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }: StepActionsProps) {
   const { step, working } = report;
   const { lastSent, researchDone } = report;
   const items = report.research.length;
@@ -71,7 +74,7 @@ export function StepActions({ report, onApproveBrief, outputs }: StepActionsProp
             <Button onClick={() => report.send(MESSAGES.resumeResearch)}>Resume the research</Button>
           )}
           {step === 'intake' && (
-            <Button disabled={working} onClick={() => report.send(MESSAGES.approveIntake)}>
+            <Button disabled={working} onClick={onApproveIntake}>
               Approve and continue
             </Button>
           )}
