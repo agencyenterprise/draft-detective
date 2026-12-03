@@ -7,6 +7,7 @@ the skill loads and the addendum still references those specifics, without
 invoking the LLM.
 """
 
+import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -15,6 +16,7 @@ from langchain_core.messages import AIMessage
 from lib.agents.about_this_validators import (
     AUTHORS_ENV_GUIDANCE,
     PREFACE_ENV_GUIDANCE,
+    AboutThisValidatorAgent,
     AuthorsValidatorAgent,
     PrefaceValidatorAgent,
 )
@@ -44,6 +46,24 @@ def test_agent_composes_skill_with_env_guidance(skill: str, env_guidance: str):
     composed = body + env_guidance
     assert composed.startswith(body)
     assert composed.endswith(env_guidance)
+
+
+# A rule count in the backend text, such as "all four rules" or "the 6 rules".
+_RULE_COUNT = re.compile(
+    r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+    r"\s+(?:\w+\s+)?rules?\b",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize("agent_type", [PrefaceValidatorAgent, AuthorsValidatorAgent])
+def test_backend_text_leaves_the_rule_count_to_the_skill(
+    agent_type: type[AboutThisValidatorAgent],
+):
+    # A deployment that customizes the skill's rule list must not get a prompt
+    # that still names the old count: the skill is the only source of the rules.
+    for text in (agent_type.env_guidance, agent_type.request):
+        assert not _RULE_COUNT.search(text), text
 
 
 @pytest.mark.asyncio
