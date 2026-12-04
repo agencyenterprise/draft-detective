@@ -21,7 +21,7 @@ import {
   blockWash,
 } from './passage-highlight';
 import { issueEdits } from './proposed-edit';
-import { DOCUMENT_SCHEMA, rehypeDocumentStyles } from './document-elements';
+import { DOCUMENT_SCHEMA, rehypeDocumentStyles } from './document-schema';
 import { TableRow } from './table-row';
 import React, { Ref, createContext, useContext, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import ReactMarkdown, { type ExtraProps } from 'react-markdown';

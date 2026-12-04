@@ -15,7 +15,7 @@ function render(markdown: string): HTMLElement {
   return container;
 }
 
-describe('the elements a document may render', () => {
+describe('what a document may render', () => {
   it.each([
     ['base', '<base href="https://attacker.example/">'],
     ['meta', '<meta http-equiv="refresh" content="0;url=https://attacker.example/">'],
