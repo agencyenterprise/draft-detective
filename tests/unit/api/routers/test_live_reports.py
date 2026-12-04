@@ -1,4 +1,4 @@
-"""The /live-reports files endpoint, with the database and checkpointer stubbed out."""
+"""The /live-reports files and cost endpoints, with the database and checkpointer stubbed out."""
 
 import uuid
 from datetime import UTC, datetime
@@ -83,3 +83,43 @@ def test_a_chat_thread_is_not_a_live_report() -> None:
 
     assert response.status_code == 404
     listed.assert_not_awaited()
+
+
+def test_the_cost_prices_every_recorded_model_call() -> None:
+    record = {"model_name": "gpt-5.6-terra", "input_tokens": 1000, "output_tokens": 100}
+    values = {"llm_usage": {"resp_1": record, "resp_2": record}}
+    with (
+        patch.object(
+            live_reports.chat_thread_service,
+            "get_thread",
+            AsyncMock(return_value=_thread(ChatThreadKind.LIVE_REPORT)),
+        ),
+        patch.object(
+            live_reports, "load_thread_values", AsyncMock(return_value=values)
+        ) as loaded,
+    ):
+        response = _client().get(f"/api/live-reports/{THREAD_ID}/cost")
+
+    assert response.status_code == 200
+    cost = response.json()
+    assert cost["request_count"] == 2
+    assert cost["total_input_tokens"] == 2000
+    assert float(cost["total_cost_usd"]) > 0
+    loaded.assert_awaited_once_with(
+        str(THREAD_ID), reader=live_report_agent.live_report_reader
+    )
+
+
+def test_a_report_that_recorded_no_calls_has_no_cost() -> None:
+    with (
+        patch.object(
+            live_reports.chat_thread_service,
+            "get_thread",
+            AsyncMock(return_value=_thread(ChatThreadKind.LIVE_REPORT)),
+        ),
+        patch.object(live_reports, "load_thread_values", AsyncMock(return_value={})),
+    ):
+        response = _client().get(f"/api/live-reports/{THREAD_ID}/cost")
+
+    assert response.status_code == 200
+    assert response.json() is None

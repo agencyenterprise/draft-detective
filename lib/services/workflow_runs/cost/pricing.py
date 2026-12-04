@@ -127,7 +127,7 @@ def _cache_read_cost(
 def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
     # `genai-prices` counts cache reads as part of `input_tokens`, the way the
     # providers report them. `UsageRecord` holds the two disjoint (see
-    # `extractor._extract_record`), so they are added back together here.
+    # `extractor.usage_record`), so they are added back together here.
     input_total = record.input_tokens + record.cache_read_tokens
 
     priced = _price(
