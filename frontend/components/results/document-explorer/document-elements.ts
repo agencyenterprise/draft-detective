@@ -59,14 +59,26 @@ const CLASS =
 const STYLE_PROPERTY =
   /^(color|background-color|text-align|vertical-align|font-(weight|style|family|size)|width|height|display|math-(depth|style)|(padding|border)(-(top|right|bottom|left))?(-(width|style|color))?)$/;
 
-function style(value: string): string | undefined {
+/**
+ * Temml's negative space (`\!`, `\kern-0.2em`): a small negative left margin on an
+ * `mrow`, which pulls the next symbol closer and never moves a box across the page.
+ */
+const NEGATIVE_SPACE = /^-(\d*\.)?\d+(em|ex)$/;
+
+function allowedDeclaration(tagName: string, property: string, setting: string): boolean {
+  if (property === 'margin-left') {
+    return tagName === 'mrow' && NEGATIVE_SPACE.test(setting) && parseFloat(setting) >= -2;
+  }
+  return STYLE_PROPERTY.test(property) && !/url\(|image|var\(|expression/.test(setting);
+}
+
+function style(tagName: string, value: string): string | undefined {
   // Split on semicolons, which a comment or an escape can hide or fake: neither is
   // something Temml writes, so a style carrying one is left out whole.
   if (value.includes('/*') || value.includes('\\')) return undefined;
   const declarations = value.split(';').filter((declaration) => {
     const [property, ...rest] = declaration.split(':');
-    const setting = rest.join(':').trim().toLowerCase();
-    return STYLE_PROPERTY.test(property.trim().toLowerCase()) && !/url\(|image|var\(|expression/.test(setting);
+    return allowedDeclaration(tagName, property.trim().toLowerCase(), rest.join(':').trim().toLowerCase());
   });
   return declarations.length ? declarations.join(';') : undefined;
 }
@@ -80,7 +92,8 @@ function attributes(node: Element): Properties {
   const classes = Array.isArray(node.properties.className) ? node.properties.className : [];
   const known = classes.filter((name) => CLASS.test(String(name)));
   if (known.length) kept.className = known;
-  const declarations = typeof node.properties.style === 'string' ? style(node.properties.style) : undefined;
+  const declarations =
+    typeof node.properties.style === 'string' ? style(node.tagName, node.properties.style) : undefined;
   if (declarations) kept.style = declarations;
   // GFM renders a task list item's box as a disabled checkbox; nothing else may be clicked.
   if (node.tagName === 'input') kept.disabled = true;

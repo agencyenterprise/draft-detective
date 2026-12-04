@@ -75,6 +75,19 @@ describe('the elements a document may render', () => {
     expect(page.textContent).toContain('Hi');
   });
 
+  it("keeps math's negative space", () => {
+    const page = render('$$\na\\!b\n$$');
+
+    expect(page.querySelector('mrow[style]')?.getAttribute('style')).toMatch(/^margin-left:\s*-[\d.]+em$/);
+  });
+
+  it.each([
+    ['on another element', '<div style="margin-left:-1em">x</div>'],
+    ['when it is large', '<math><mrow style="margin-left:-50em"><mi>x</mi></mrow></math>'],
+  ])('leaves out a negative margin %s', (_, html) => {
+    expect(render(html).querySelector('[style]')).toBeNull();
+  });
+
   it('keeps a checkbox only as GFM renders one: disabled', () => {
     const page = render('<input type="checkbox" checked> <input type="text" autofocus>');
 
