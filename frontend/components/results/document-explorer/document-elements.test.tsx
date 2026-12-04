@@ -53,6 +53,18 @@ describe('the elements a document may render', () => {
     expect(box?.getAttribute('style')).toBe('color:red');
   });
 
+  it('leaves a link only on an anchor, where the URL check runs', () => {
+    const page = render('<math href="https://attacker.example/"><mi>x</mi></math>');
+
+    expect(page.querySelector('math')?.hasAttribute('href')).toBe(false);
+  });
+
+  it('keeps the style math sets on itself', () => {
+    const page = render('$$\n\\color{red}{x}\n$$');
+
+    expect(page.querySelector('math [style]')?.getAttribute('style')).toContain('color');
+  });
+
   it('keeps a checkbox only as GFM renders one: disabled', () => {
     const page = render('<input type="checkbox" checked> <input type="text" autofocus>');
 

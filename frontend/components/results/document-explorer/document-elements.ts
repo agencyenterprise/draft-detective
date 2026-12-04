@@ -48,9 +48,12 @@ const ELEMENT_ATTRIBUTES: Record<string, string[]> = {
   input: ['type', 'checked'],
 };
 
-/** The classes markdown, GFM and Temml set. The app's own (Tailwind) classes never pass. */
+/**
+ * The classes markdown, GFM and Temml set. Of the app's own Tailwind classes only
+ * `sr-only` passes, which GFM puts on the footnotes' heading: it hides, never covers.
+ */
 const CLASS =
-  /^(language-[\w-]+|tml-[\w-]+|temml-error|sr-only|footnotes|data-footnote-backref|(contains-)?task-list(-item)?)$/;
+  /^(language-[\w-]+|tml-[\w-]+|temml-error|upstrike|downstrike|sout|mathcal|sr-only|footnotes|data-footnote-backref|(contains-)?task-list(-item)?)$/;
 
 /** Style declarations that change how text looks, never where its box sits. */
 const STYLE_PROPERTY =
