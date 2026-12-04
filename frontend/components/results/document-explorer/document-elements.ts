@@ -60,6 +60,9 @@ const STYLE_PROPERTY =
   /^(color|background-color|text-align|vertical-align|font-(weight|style|family|size)|width|height|display|math-(depth|style)|(padding|border)(-(top|right|bottom|left))?(-(width|style|color))?)$/;
 
 function style(value: string): string | undefined {
+  // Split on semicolons, which a comment or an escape can hide or fake: neither is
+  // something Temml writes, so a style carrying one is left out whole.
+  if (value.includes('/*') || value.includes('\\')) return undefined;
   const declarations = value.split(';').filter((declaration) => {
     const [property, ...rest] = declaration.split(':');
     const setting = rest.join(':').trim().toLowerCase();

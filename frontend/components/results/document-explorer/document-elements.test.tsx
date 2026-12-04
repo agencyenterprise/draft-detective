@@ -65,6 +65,16 @@ describe('the elements a document may render', () => {
     expect(page.querySelector('math [style]')?.getAttribute('style')).toContain('color');
   });
 
+  it.each([
+    ['a comment', 'color:red/* a; b */'],
+    ['an escape', 'posi\\74ion:fixed;color:red'],
+  ])('leaves out a style that hides its declarations in %s', (_, declarations) => {
+    const page = render(`<span style="${declarations}">Hi</span>`);
+
+    expect(page.querySelector('span')?.hasAttribute('style')).toBe(false);
+    expect(page.textContent).toContain('Hi');
+  });
+
   it('keeps a checkbox only as GFM renders one: disabled', () => {
     const page = render('<input type="checkbox" checked> <input type="text" autofocus>');
 
