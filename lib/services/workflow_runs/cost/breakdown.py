@@ -11,6 +11,9 @@ class UsageRecord(BaseModel):
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    # The part of `cache_write_tokens` written to Anthropic's 1-hour cache, which
+    # costs more than its 5-minute one.
+    cache_write_1h_tokens: int = 0
 
 
 class ModelCostBreakdown(BaseModel):
