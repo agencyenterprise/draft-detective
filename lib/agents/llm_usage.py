@@ -3,22 +3,28 @@
 A thread's messages hold only the orchestrator's model calls: a subagent runs its
 own graph, and only its final reply reaches the parent. So the usage of each call
 is recorded in a state key of its own, ``llm_usage``, keyed by the call's message
-id. deepagents hands a subagent the parent's state and returns the keys the
-subagent changed, so a subagent running this middleware carries its own calls back
-up. Merging by id keeps a record counted once, though every subagent also returns
-the parent's records it was handed.
+id. deepagents returns the keys a subagent changed to its parent, so a subagent
+running this middleware carries its own calls back up.
+
+The key is kept small in the checkpoints, which store a new version of a channel
+at every step. It is a delta channel, so a step stores only the records it adds
+rather than the whole dict again (the messages use the same). And it is left out
+of a subagent's input, so a subagent starts with no records and hands back only
+its own, rather than a copy of the parent's.
 
 ``thread_cost`` prices what was recorded with the same pricing as workflow runs.
-A thread whose history began before calls were recorded has no cost, rather than
-the cost of its recent turns: its orchestrator's messages show calls with usage
-and no record.
+A thread begun before calls were recorded has no cost, rather than the cost of its
+recent turns: its first orchestrator call that reported usage has no record.
 """
 
+from collections.abc import Sequence
 from typing import Annotated, Any, NotRequired
 from uuid import uuid4
 
 from langchain.agents.middleware import AgentMiddleware, AgentState
+from langchain.agents.middleware.types import OmitFromInput
 from langchain_core.messages import AIMessage
+from langgraph.channels.delta import DeltaChannel
 from langgraph.runtime import Runtime
 
 from lib.services.workflow_runs.cost.breakdown import CostBreakdown, UsageRecord
@@ -28,16 +34,30 @@ from lib.services.workflow_runs.cost.pricing import compute_cost
 LLM_USAGE_KEY = "llm_usage"
 
 
-def merge_usage(
-    held: dict[str, dict[str, Any]] | None, update: dict[str, dict[str, Any]] | None
-) -> dict[str, dict[str, Any]]:
-    """The records of both, one per model call."""
+Records = dict[str, dict[str, Any]]
 
-    return {**(held or {}), **(update or {})}
+
+def merge_usage(held: Records | None, updates: Sequence[Records | None]) -> Records:
+    """The records held and those of each update, one per model call.
+
+    Records are only ever added, keyed by message id, so merging a batch of
+    updates at once gives the same as merging them one by one, as a delta
+    channel requires.
+    """
+
+    merged = dict(held or {})
+    for update in updates:
+        merged.update(update or {})
+    return merged
 
 
 class UsageState(AgentState[Any]):
-    llm_usage: NotRequired[Annotated[dict[str, dict[str, Any]], merge_usage]]
+    # OmitFromInput must come before the channel, or langgraph loses the reducer.
+    llm_usage: NotRequired[
+        Annotated[
+            Records, OmitFromInput, DeltaChannel(merge_usage, snapshot_frequency=50)
+        ]
+    ]
 
 
 def usage_update(state: dict[str, Any]) -> dict[str, Any] | None:
@@ -68,8 +88,8 @@ class LlmUsageMiddleware(AgentMiddleware[Any, Any, Any]):
 
 
 def thread_cost(values: dict[str, Any]) -> CostBreakdown | None:
-    """The cost of every model call in a thread; None when it recorded none, or when
-    some of its calls went unrecorded (a thread from before calls were recorded)."""
+    """The cost of every model call recorded in a thread; None when it recorded
+    none, or when it began before calls were recorded."""
 
     usage = values.get(LLM_USAGE_KEY) or {}
     if not usage or _has_unrecorded_calls(values.get("messages") or [], usage):
@@ -78,9 +98,15 @@ def thread_cost(values: dict[str, Any]) -> CostBreakdown | None:
 
 
 def _has_unrecorded_calls(messages: list[Any], usage: dict[str, Any]) -> bool:
-    """Whether an orchestrator call that reported usage has no record of it."""
+    """Whether the thread's first orchestrator call that reported usage has no
+    record: a thread begun before calls were recorded.
 
-    return any(
-        isinstance(m, AIMessage) and usage_record(m) is not None and m.id not in usage
-        for m in messages
+    Only the first call decides. A later call can lose its record when a turn
+    stops between the model's step and the one that records it (a cancel, a
+    restart); that call goes uncounted, but the rest of the cost still shows.
+    """
+
+    first = next(
+        (m for m in messages if isinstance(m, AIMessage) and usage_record(m)), None
     )
+    return first is not None and first.id not in usage

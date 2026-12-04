@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from deepagents.middleware.subagents import SubAgent
+from langchain.agents.middleware import AgentMiddleware
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -13,6 +14,7 @@ from lib.agents.deep_agent_setup import agent_input, build_deep_agent
 from lib.agents.llm_usage import (
     LLM_USAGE_KEY,
     LlmUsageMiddleware,
+    UsageState,
     merge_usage,
     thread_cost,
     usage_update,
@@ -24,6 +26,22 @@ MODEL = "gpt-5.6-terra"
 class FakeModel(GenericFakeChatModel):
     def bind_tools(self, tools: Any, **kwargs: Any) -> "FakeModel":
         return self
+
+
+class HandedRecords(AgentMiddleware[Any, Any, Any]):
+    """Notes which usage records a subagent was handed when it started."""
+
+    state_schema = UsageState
+
+    def __init__(self, seen: list[set[str]]) -> None:
+        super().__init__()
+        self.seen = seen
+
+    def before_agent(self, state: Any, runtime: Any) -> None:
+        self.seen.append(set(state.get(LLM_USAGE_KEY) or {}))
+
+    async def abefore_agent(self, state: Any, runtime: Any) -> None:
+        self.before_agent(state, runtime)
 
 
 def _call(
@@ -62,13 +80,13 @@ def test_nothing_is_recorded_without_a_model_call_that_reports_usage() -> None:
     assert usage_update({"messages": [AIMessage("no usage", id="r")]}) is None
 
 
-def test_records_handed_back_by_a_subagent_are_counted_once() -> None:
+def test_merging_a_batch_of_records_equals_merging_them_one_by_one() -> None:
     held = {"p1": {"n": 1}}
-    # A subagent returns the parent's records it was handed, plus its own.
-    assert merge_usage(held, {"p1": {"n": 1}, "s1": {"n": 2}}) == {
-        "p1": {"n": 1},
-        "s1": {"n": 2},
-    }
+    first, second = {"s1": {"n": 2}}, {"s2": {"n": 3}, "p1": {"n": 1}}
+    assert merge_usage(merge_usage(held, [first]), [second]) == merge_usage(
+        held, [first, second]
+    )
+    assert set(merge_usage(held, [first, second])) == {"p1", "s1", "s2"}
 
 
 def test_a_thread_that_recorded_nothing_has_no_cost() -> None:
@@ -77,9 +95,15 @@ def test_a_thread_that_recorded_nothing_has_no_cost() -> None:
 
 def test_a_thread_whose_every_call_was_recorded_is_priced() -> None:
     calls = [_call("resp_1"), _call("resp_2")]
-    values = {"messages": [HumanMessage("go"), *calls]}
+    values: dict[str, Any] = {"messages": [HumanMessage("go"), *calls]}
     for call in calls:
-        values = {**values, **_merged(values, usage_update({"messages": [call]}))}
+        update = usage_update({"messages": [call]}) or {}
+        values = {
+            **values,
+            LLM_USAGE_KEY: merge_usage(
+                values.get(LLM_USAGE_KEY), [update[LLM_USAGE_KEY]]
+            ),
+        }
     cost = thread_cost(values)
     assert cost is not None
     assert cost.request_count == 2
@@ -95,12 +119,20 @@ def test_a_thread_begun_before_calls_were_recorded_has_no_cost() -> None:
     assert thread_cost(values) is None
 
 
-def _merged(values: dict[str, Any], update: dict[str, Any] | None) -> dict[str, Any]:
-    return {
-        LLM_USAGE_KEY: merge_usage(
-            values.get(LLM_USAGE_KEY), (update or {}).get(LLM_USAGE_KEY)
-        )
+def test_a_later_call_that_lost_its_record_leaves_the_rest_of_the_cost() -> None:
+    # A turn stopped between the model's step and the one that records it.
+    first, lost, last = _call("resp_1"), _call("resp_lost"), _call("resp_3")
+    records = {
+        **(usage_update({"messages": [first]}) or {})[LLM_USAGE_KEY],
+        **(usage_update({"messages": [last]}) or {})[LLM_USAGE_KEY],
     }
+    values = {
+        "messages": [HumanMessage("go"), first, lost, last],
+        LLM_USAGE_KEY: records,
+    }
+    cost = thread_cost(values)
+    assert cost is not None
+    assert cost.request_count == 2
 
 
 @pytest.mark.asyncio
@@ -112,6 +144,7 @@ async def test_parallel_subagents_carry_their_calls_back_to_the_thread() -> None
     parent = FakeModel(
         messages=iter([_call("p1", tool_calls=calls), _call("p2", "ok")])
     )
+    handed: list[set[str]] = []
     subagents: list[SubAgent] = [
         {
             "name": name,
@@ -119,7 +152,7 @@ async def test_parallel_subagents_carry_their_calls_back_to_the_thread() -> None
             "system_prompt": "Reply.",
             "model": FakeModel(messages=iter([_call(f"s-{name}", "done")])),
             "tools": [],
-            "middleware": [LlmUsageMiddleware()],
+            "middleware": [HandedRecords(handed), LlmUsageMiddleware()],
         }
         for name in ("first", "second")
     ]
@@ -141,3 +174,5 @@ async def test_parallel_subagents_carry_their_calls_back_to_the_thread() -> None
     assert cost.request_count == 4
     assert cost.total_input_tokens == 4000
     assert cost.total_cost_usd > 0
+    # Each subagent started without the parent's records, so it handed back only its own.
+    assert handed == [set(), set()]
