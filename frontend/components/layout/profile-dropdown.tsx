@@ -6,6 +6,7 @@ import { useUserMe } from '@/lib/hooks/use-user-me';
 import { Menu, MenuButton, MenuItem, MenuItems, MenuSection, MenuSeparator } from '@headlessui/react';
 import { ChevronDown } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Switch } from '../ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 
@@ -13,10 +14,13 @@ const userNavigation = [
   { name: 'Settings', href: '/account' },
   { name: 'MCP Server', href: '/connect' },
   { name: 'Help improve accuracy', href: '/annotate' },
-  // An explicit destination: without one, Auth.js returns to whatever the last sign-in
-  // asked for, which after a Word add-in sign-in on this domain is the add-in's page.
-  { name: 'Sign out', href: '/api/auth/signout?callbackUrl=%2F' },
 ];
+// A plain <a>, not <Link>: it's an Auth.js route handler, not a page. An explicit destination:
+// without one, Auth.js returns to whatever the last sign-in asked for, which after a Word add-in
+// sign-in on this domain is the add-in's page.
+const SIGN_OUT_HREF = '/api/auth/signout?callbackUrl=%2F';
+const MENU_LINK_CLASS =
+  'block px-4 py-2 text-sm text-popover-foreground data-focus:bg-accent data-focus:outline-hidden';
 const adminNavigation = [
   { name: 'Usage Dashboard', href: '/dashboard' },
   { name: 'Manage Users', href: '/users' },
@@ -103,14 +107,18 @@ export function ProfileDropdown({ user }: ProfileDropdownProps) {
         <MenuSeparator className="my-1 h-px bg-border" />
         {userNavigation.map((item) => (
           <MenuItem key={item.name}>
-            <a
-              href={item.href}
-              className="block px-4 py-2 text-sm text-popover-foreground data-focus:bg-accent data-focus:outline-hidden"
-            >
+            <Link href={item.href} className={MENU_LINK_CLASS}>
               {item.name}
-            </a>
+            </Link>
           </MenuItem>
         ))}
+        <MenuItem>
+          {/* The rule reads app/api/auth/[...nextauth]/route.ts as a page; it's a route handler. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href={SIGN_OUT_HREF} className={MENU_LINK_CLASS}>
+            Sign out
+          </a>
+        </MenuItem>
         {userMe?.role === UserRole.Admin && (
           <>
             <MenuSeparator className="my-1 h-px bg-border" />
@@ -121,12 +129,9 @@ export function ProfileDropdown({ user }: ProfileDropdownProps) {
               </div>
               {adminNavigation.map((item) => (
                 <MenuItem key={item.name}>
-                  <a
-                    href={item.href}
-                    className="block px-4 py-2 text-sm text-popover-foreground data-focus:bg-accent data-focus:outline-hidden"
-                  >
+                  <Link href={item.href} className={MENU_LINK_CLASS}>
                     {item.name}
-                  </a>
+                  </Link>
                 </MenuItem>
               ))}
             </MenuSection>
