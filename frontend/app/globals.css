@@ -165,6 +165,14 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Tailwind's preflight zeroes every element's padding and margin, and MathML
+     lays itself out with them: a table cell's padding is the gap between the
+     rows of a matrix or an aligned block. Without it the rows collapse onto each
+     other, so hand the math elements back to the browser's own stylesheet. */
+  math * {
+    padding: revert;
+    margin: revert;
+  }
 }
 
 /**
