@@ -21,7 +21,7 @@ import {
   blockWash,
 } from './passage-highlight';
 import { issueEdits } from './proposed-edit';
-import { DOCUMENT_SCHEMA, rehypeDocumentStyles } from './document-schema';
+import { DOCUMENT_SCHEMA, MATH_OPTIONS } from './document-schema';
 import { TableRow } from './table-row';
 import React, { Ref, createContext, useContext, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import ReactMarkdown, { type ExtraProps } from 'react-markdown';
@@ -246,11 +246,11 @@ function blockFactory(Tag: string, spacing: string, className: string, isContain
 }
 
 export const REMARK_PLUGINS: PluggableList = [remarkGfm, [remarkMath, { singleDollarTextMath: false }]];
+// Sanitized before math is rendered, so a document's own HTML never passes for Temml's.
 export const REHYPE_PLUGINS: PluggableList = [
-  rehypeMathML,
   [rehypeRaw, { tagfilter: true }],
   [rehypeSanitize, DOCUMENT_SCHEMA],
-  rehypeDocumentStyles,
+  [rehypeMathML, MATH_OPTIONS],
 ];
 
 /** Exported with the plugins and width so other views can render a document the way this one does. */

@@ -43,76 +43,64 @@ describe('what a document may render', () => {
     const page = render(
       [
         '<div id="overlay" class="fixed inset-0 z-50" data-line-start="1" popover',
-        'style="position:fixed;inset:0;background:url(https://attacker.example/bg.png);color:red">',
+        'style="position:fixed;inset:0;background:url(https://attacker.example/bg.png)">',
         'Your session expired.</div>',
       ].join(' '),
     );
 
     const box = page.querySelector('div');
-    expect(box?.getAttributeNames().sort()).toEqual(['id', 'style']);
-    expect(box?.getAttribute('style')).toBe('color:red');
+    expect(box?.getAttributeNames()).toEqual(['id']);
     // Prefixed, so it cannot stand in for an element of the app's own.
     expect(box?.id).toBe('user-content-overlay');
   });
 
-  it('leaves a link only on an anchor, where the URL check runs', () => {
-    const page = render('<math href="https://attacker.example/"><mi>x</mi></math>');
+  it("leaves out MathML a document writes itself, even when it copies Temml's", () => {
+    const page = render(
+      [
+        'Before.',
+        '',
+        '<math><mpadded style="position:relative"><mtext style="position:absolute;right:0;bottom:0">',
+        '<mpadded style="display:block;width:100vw;height:100vh;background-color:white">Sign in again</mpadded>',
+        '</mtext></mpadded></math>',
+      ].join('\n'),
+    );
 
-    expect(page.querySelector('math')?.hasAttribute('href')).toBe(false);
+    expect(page.querySelector('math, [style]')).toBeNull();
+    expect(page.textContent).toContain('Sign in again');
   });
 
-  it('keeps the style math sets on itself', () => {
-    const page = render('$$\n\\color{red}{x}\n$$');
+  it('keeps the styles Temml writes: colour, negative space and overlaps', () => {
+    const page = render(
+      '$$\n\\textcolor{red}{x} + a\\!b + \\sum_{\\mathclap{i}} x + a\\mathllap{b} + \\cancelto{0}{x}\n$$',
+    );
 
-    expect(page.querySelector('math [style]')?.getAttribute('style')).toContain('color');
-  });
-
-  it.each([
-    ['a comment', 'color:red/* a; b */'],
-    ['an escape', 'posi\\74ion:fixed;color:red'],
-  ])('leaves out a style that hides its declarations in %s', (_, declarations) => {
-    const page = render(`<span style="${declarations}">Hi</span>`);
-
-    expect(page.querySelector('span')?.hasAttribute('style')).toBe(false);
-    expect(page.textContent).toContain('Hi');
-  });
-
-  it("keeps math's negative space", () => {
-    const page = render('$$\na\\!b\n$$');
-
-    expect(page.querySelector('mrow[style]')?.getAttribute('style')).toMatch(/^margin-left:\s*-[\d.]+em$/);
-  });
-
-  it('keeps how math overlaps a symbol: \\mathclap, \\mathllap and \\cancelto', () => {
-    const page = render('$$\n\\sum_{\\mathclap{i}} x + a\\mathllap{b} + \\cancelto{0}{x}\n$$');
-
-    const styles = [...page.querySelectorAll('[style]')].map((element) => element.getAttribute('style'));
+    const styles = [...page.querySelectorAll('math [style]')].map((element) => element.getAttribute('style'));
     expect(styles).toEqual(
       expect.arrayContaining([
+        expect.stringContaining('color'),
+        expect.stringMatching(/margin-left:-[\d.]+em/),
         'display:flex;justify-content:center',
-        'position:relative',
         'position:absolute;right:0;bottom:0',
-        expect.stringContaining('left:0.1em'),
       ]),
     );
   });
 
-  it.each([
-    ['outside a pinned math box', '<math><mi style="position:absolute;right:0;bottom:0">x</mi></math>'],
-    ['on an element that is not math', '<div style="position:relative">x</div>'],
-    [
-      'inside a pinned math box, anywhere but its corner',
-      '<math><mpadded style="position:relative"><mi style="position:absolute;right:-50em">x</mi></mpadded></math>',
-    ],
-  ])('leaves out positioning %s', (_, html) => {
-    expect(render(html).querySelector('[style*="position:absolute"], div[style]')).toBeNull();
+  it('caps the size a formula asks for, so none can grow over the page', () => {
+    const page = render('$$\n\\mathllap{\\rule{500em}{500em}}\n$$');
+
+    const sizes = [...page.querySelectorAll('math [width], math [height]')].flatMap((element) =>
+      ['width', 'height'].map((name) => element.getAttribute(name) ?? ''),
+    );
+    for (const size of sizes.filter((value) => value.endsWith('em'))) {
+      expect(parseFloat(size)).toBeLessThanOrEqual(10);
+    }
+    expect(sizes.join(' ')).not.toContain('500');
   });
 
-  it.each([
-    ['on another element', '<div style="margin-left:-1em">x</div>'],
-    ['when it is large', '<math><mrow style="margin-left:-50em"><mi>x</mi></mrow></math>'],
-  ])('leaves out a negative margin %s', (_, html) => {
-    expect(render(html).querySelector('[style]')).toBeNull();
+  it('renders the commands that would reach outside a formula as plain text', () => {
+    const page = render('$$\n\\href{https://attacker.example/}{x} \\htmlStyle{position:fixed}{y}\n$$');
+
+    expect(page.querySelector('[href], [style*="fixed"]')).toBeNull();
   });
 
   it('keeps an input only as GFM renders one: a disabled checkbox', () => {
