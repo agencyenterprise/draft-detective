@@ -28,8 +28,9 @@ export function WorkflowRunCost({ cost, className }: WorkflowRunCostProps) {
   const inputTokens = cost.total_input_tokens ?? 0;
   const outputTokens = cost.total_output_tokens ?? 0;
   const cacheReadTokens = cost.total_cache_read_tokens ?? 0;
+  const cacheWriteTokens = cost.total_cache_write_tokens ?? 0;
   const byModel = cost.by_model ?? {};
-  const totalTokens = inputTokens + outputTokens + cacheReadTokens;
+  const totalTokens = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens;
   const requestCount = cost.request_count ?? 0;
   const avgCost = requestCount > 0 ? total / requestCount : 0;
 
@@ -56,6 +57,9 @@ export function WorkflowRunCost({ cost, className }: WorkflowRunCostProps) {
               <CostRow label="Output" tokens={outputTokens} cost={cost.output_cost_usd ?? 0} />
               {cacheReadTokens > 0 && (
                 <CostRow label="Cache read" tokens={cacheReadTokens} cost={cost.cache_read_cost_usd ?? 0} />
+              )}
+              {cacheWriteTokens > 0 && (
+                <CostRow label="Cache write" tokens={cacheWriteTokens} cost={cost.cache_write_cost_usd ?? 0} />
               )}
 
               {requestCount > 1 && (

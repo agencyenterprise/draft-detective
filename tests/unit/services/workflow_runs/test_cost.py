@@ -23,18 +23,23 @@ def _ai_message(
     input_tokens: int = 0,
     output_tokens: int = 0,
     cache_read: int = 0,
+    cache_write: int = 0,
     model: str = CLAUDE_MODEL,
 ) -> AIMessage:
-    # On Anthropic, usage_metadata.input_tokens *includes* cache reads, so the
-    # test fixture mirrors that.
+    # usage_metadata.input_tokens *includes* cache reads and writes (Anthropic
+    # and OpenAI alike), so the test fixture mirrors that.
+    prompt = input_tokens + cache_read + cache_write
     return AIMessage(
         content="",
         response_metadata={"model_name": model},
         usage_metadata={
-            "input_tokens": input_tokens + cache_read,
+            "input_tokens": prompt,
             "output_tokens": output_tokens,
-            "total_tokens": input_tokens + cache_read + output_tokens,
-            "input_token_details": {"cache_read": cache_read},
+            "total_tokens": prompt + output_tokens,
+            "input_token_details": {
+                "cache_read": cache_read,
+                "cache_creation": cache_write,
+            },
         },
     )
 
@@ -130,6 +135,18 @@ def test_separates_cache_read_from_input():
     assert r.cache_read_tokens == 500
 
 
+def test_separates_cache_writes_from_input():
+    msg = _ai_message(
+        input_tokens=3, output_tokens=20, cache_read=4_985, cache_write=7_705
+    )
+    (r,) = walk_state_for_usage({"messages": [msg]})
+    assert (r.input_tokens, r.cache_read_tokens, r.cache_write_tokens) == (
+        3,
+        4_985,
+        7_705,
+    )
+
+
 # --- pricing -------------------------------------------------------------
 #
 # Rates come from the `genai-prices` dataset bundled in the package, so these
@@ -159,19 +176,39 @@ def test_compute_cost_known_model():
 
 
 def test_component_costs_sum_to_the_total():
-    """The UI itemises input/output/cache read, so the parts must make the whole."""
+    """The UI itemises input, output and cache reads and writes, so the parts
+    must make the whole."""
     breakdown = compute_cost(
-        [_record(input_tokens=40_000, output_tokens=5_000, cache_read_tokens=300_000)]
+        [
+            _record(
+                input_tokens=40_000,
+                output_tokens=5_000,
+                cache_read_tokens=300_000,
+                cache_write_tokens=60_000,
+            )
+        ]
     )
     assert breakdown is not None
     assert (
         breakdown.input_cost_usd
         + breakdown.output_cost_usd
         + breakdown.cache_read_cost_usd
+        + breakdown.cache_write_cost_usd
         == breakdown.total_cost_usd
     )
     assert breakdown.input_cost_usd > 0
     assert breakdown.cache_read_cost_usd > 0
+    assert breakdown.cache_write_cost_usd > 0
+    assert breakdown.total_cache_write_tokens == 60_000
+
+
+def test_cache_writes_cost_more_than_plain_input():
+    # OpenAI's GPT-5.6 models, like Anthropic's, charge a premium to write the cache.
+    writes = compute_cost([_record(input_tokens=0, cache_write_tokens=100_000)])
+    uncached = compute_cost([_record(input_tokens=100_000)])
+    assert writes is not None and uncached is not None
+    assert writes.total_cost_usd > uncached.total_cost_usd
+    assert writes.cache_write_cost_usd == writes.total_cost_usd
 
 
 def test_cache_reads_cost_less_than_plain_input():

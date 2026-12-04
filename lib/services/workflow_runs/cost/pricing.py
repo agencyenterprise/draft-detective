@@ -97,44 +97,54 @@ def _price(model_name: str, usage: Usage) -> PriceCalculation | None:
     return calc_price(usage, model_ref=ref, provider_id=provider)
 
 
-def _cache_read_cost(
-    model_name: str, input_total: int, cache_read_tokens: int, input_price: Decimal
+def _cached_cost(
+    model_name: str,
+    input_total: int,
+    tokens: int,
+    input_price: Decimal,
+    *,
+    writes: bool,
 ) -> Decimal:
-    """The share of `input_price` owed to cache reads.
+    """The share of `input_price` owed to cache reads, or to cache writes.
 
-    `PriceCalculation.input_price` bundles cached and uncached input, but the UI
-    itemises them. Pricing the same request size as if every input token were a
-    cache read gives the cached per-token rate. Asking at the same size is the
-    point: rates step up above a context threshold and apply to the whole
-    request, so a smaller probe would land in a cheaper tier and understate the
-    cached share.
+    `PriceCalculation.input_price` bundles uncached input, cache reads and cache
+    writes, but the UI itemises them. Pricing the same request size as if every
+    input token were a cache read (or write) gives that per-token rate. Asking at
+    the same size is the point: rates step up above a context threshold and apply
+    to the whole request, so a smaller probe would land in a cheaper tier and
+    understate the share.
     """
-    if not cache_read_tokens or not input_total:
+    if not tokens or not input_total:
         return Decimal(0)
-    if cache_read_tokens == input_total:
-        # Nothing uncached to separate out, so the input price is all cache read.
+    if tokens == input_total:
+        # Nothing else to separate out, so the input price is all of this kind.
         return input_price
 
-    all_cached = _price(
-        model_name,
-        Usage(input_tokens=input_total, cache_read_tokens=input_total),
+    probe = (
+        Usage(input_tokens=input_total, cache_write_tokens=input_total)
+        if writes
+        else Usage(input_tokens=input_total, cache_read_tokens=input_total)
     )
+    all_cached = _price(model_name, probe)
     if all_cached is None:
         return Decimal(0)
-    return all_cached.input_price / input_total * cache_read_tokens
+    return all_cached.input_price / input_total * tokens
 
 
 def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
-    # `genai-prices` counts cache reads as part of `input_tokens`, the way the
-    # providers report them. `UsageRecord` holds the two disjoint (see
+    # `genai-prices` counts cache reads and writes as part of `input_tokens`, the
+    # way the providers report them. `UsageRecord` holds the three disjoint (see
     # `extractor.usage_record`), so they are added back together here.
-    input_total = record.input_tokens + record.cache_read_tokens
+    input_total = (
+        record.input_tokens + record.cache_read_tokens + record.cache_write_tokens
+    )
 
     priced = _price(
         record.model_name,
         Usage(
             input_tokens=input_total,
             cache_read_tokens=record.cache_read_tokens,
+            cache_write_tokens=record.cache_write_tokens,
             output_tokens=record.output_tokens,
         ),
     )
@@ -142,23 +152,33 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
         # Already logged once for this model name by `_resolve`.
         return None
 
-    cache_read_cost = _cache_read_cost(
+    cache_read_cost = _cached_cost(
         record.model_name,
         input_total,
         record.cache_read_tokens,
         priced.input_price,
+        writes=False,
     )
-    input_cost = priced.input_price - cache_read_cost
+    cache_write_cost = _cached_cost(
+        record.model_name,
+        input_total,
+        record.cache_write_tokens,
+        priced.input_price,
+        writes=True,
+    )
+    input_cost = priced.input_price - cache_read_cost - cache_write_cost
     output_cost = priced.output_price
 
     return ModelCostBreakdown(
         input_tokens=record.input_tokens,
         output_tokens=record.output_tokens,
         cache_read_tokens=record.cache_read_tokens,
+        cache_write_tokens=record.cache_write_tokens,
         input_cost_usd=input_cost,
         output_cost_usd=output_cost,
         cache_read_cost_usd=cache_read_cost,
-        total_cost_usd=input_cost + output_cost + cache_read_cost,
+        cache_write_cost_usd=cache_write_cost,
+        total_cost_usd=input_cost + output_cost + cache_read_cost + cache_write_cost,
     )
 
 
@@ -166,9 +186,11 @@ def _accumulate(target: ModelCostBreakdown, addition: ModelCostBreakdown) -> Non
     target.input_tokens += addition.input_tokens
     target.output_tokens += addition.output_tokens
     target.cache_read_tokens += addition.cache_read_tokens
+    target.cache_write_tokens += addition.cache_write_tokens
     target.input_cost_usd += addition.input_cost_usd
     target.output_cost_usd += addition.output_cost_usd
     target.cache_read_cost_usd += addition.cache_read_cost_usd
+    target.cache_write_cost_usd += addition.cache_write_cost_usd
     target.total_cost_usd += addition.total_cost_usd
 
 
@@ -192,9 +214,11 @@ def compute_cost(records: Iterable[UsageRecord]) -> CostBreakdown | None:
         breakdown.total_input_tokens += per_model.input_tokens
         breakdown.total_output_tokens += per_model.output_tokens
         breakdown.total_cache_read_tokens += per_model.cache_read_tokens
+        breakdown.total_cache_write_tokens += per_model.cache_write_tokens
         breakdown.input_cost_usd += per_model.input_cost_usd
         breakdown.output_cost_usd += per_model.output_cost_usd
         breakdown.cache_read_cost_usd += per_model.cache_read_cost_usd
+        breakdown.cache_write_cost_usd += per_model.cache_write_cost_usd
         breakdown.total_cost_usd += per_model.total_cost_usd
         breakdown.request_count += 1
 

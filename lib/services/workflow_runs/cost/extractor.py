@@ -32,12 +32,14 @@ def usage_record(message: Any) -> UsageRecord | None:
 
     input_details = usage_metadata.get("input_token_details") or {}
     cache_read = int(input_details.get("cache_read", 0) or 0)
+    cache_write = int(input_details.get("cache_creation", 0) or 0)
 
-    # On Anthropic, usage_metadata.input_tokens includes cache_read + cache_creation.
-    # Subtract cache_read so it's priced at the cached rate; any cache_creation tokens
-    # remain in input_tokens and are priced as regular input.
+    # usage_metadata.input_tokens includes the prompt-cache reads and writes
+    # (cache_creation), which Anthropic and OpenAI both report. They are priced at
+    # their own rates, a write costing more than plain input, so they are taken
+    # out here and the three kept disjoint.
     raw_input = int(usage_metadata.get("input_tokens", 0) or 0)
-    input_tokens = max(raw_input - cache_read, 0)
+    input_tokens = max(raw_input - cache_read - cache_write, 0)
     output_tokens = int(usage_metadata.get("output_tokens", 0) or 0)
 
     return UsageRecord(
@@ -45,6 +47,7 @@ def usage_record(message: Any) -> UsageRecord | None:
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         cache_read_tokens=cache_read,
+        cache_write_tokens=cache_write,
     )
 
 

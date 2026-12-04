@@ -1594,6 +1594,10 @@ export type CostBreakdown = {
    */
   cache_read_cost_usd?: string;
   /**
+   * Cache Write Cost Usd
+   */
+  cache_write_cost_usd?: string;
+  /**
    * Total Input Tokens
    */
   total_input_tokens?: number;
@@ -1605,6 +1609,10 @@ export type CostBreakdown = {
    * Total Cache Read Tokens
    */
   total_cache_read_tokens?: number;
+  /**
+   * Total Cache Write Tokens
+   */
+  total_cache_write_tokens?: number;
   /**
    * Request Count
    */
@@ -3109,6 +3117,10 @@ export type ModelCostBreakdown = {
    */
   cache_read_tokens?: number;
   /**
+   * Cache Write Tokens
+   */
+  cache_write_tokens?: number;
+  /**
    * Input Cost Usd
    */
   input_cost_usd?: string;
@@ -3120,6 +3132,10 @@ export type ModelCostBreakdown = {
    * Cache Read Cost Usd
    */
   cache_read_cost_usd?: string;
+  /**
+   * Cache Write Cost Usd
+   */
+  cache_write_cost_usd?: string;
   /**
    * Total Cost Usd
    */
