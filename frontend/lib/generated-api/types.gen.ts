@@ -6446,6 +6446,40 @@ export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses = {
 export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponse =
   ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses[keyof ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses];
 
+export type GetLiveReportCostApiLiveReportsThreadIdCostGetData = {
+  body?: never;
+  path: {
+    /**
+     * Thread Id
+     */
+    thread_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{thread_id}/cost';
+};
+
+export type GetLiveReportCostApiLiveReportsThreadIdCostGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetLiveReportCostApiLiveReportsThreadIdCostGetError =
+  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors[keyof GetLiveReportCostApiLiveReportsThreadIdCostGetErrors];
+
+export type GetLiveReportCostApiLiveReportsThreadIdCostGetResponses = {
+  /**
+   * Response Get Live Report Cost Api Live Reports  Thread Id  Cost Get
+   *
+   * Successful Response
+   */
+  200: CostBreakdown | null;
+};
+
+export type GetLiveReportCostApiLiveReportsThreadIdCostGetResponse =
+  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses[keyof GetLiveReportCostApiLiveReportsThreadIdCostGetResponses];
+
 export type StartWorkflowApiWorkflowsStartPostData = {
   /**
    * Request

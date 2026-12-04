@@ -20,7 +20,7 @@ def _resolve_model_name(message: Any) -> str | None:
     return response_metadata.get("model_name") or response_metadata.get("model")
 
 
-def _extract_record(message: Any) -> UsageRecord | None:
+def usage_record(message: Any) -> UsageRecord | None:
     """Build a UsageRecord from a single message, or return None if no usage data."""
     usage_metadata = _get_attr_or_key(message, "usage_metadata")
     if not usage_metadata or not isinstance(usage_metadata, dict):
@@ -72,14 +72,14 @@ def _walk(node: Any, records: list[UsageRecord], _seen: set) -> None:
 
     # Live BaseMessage
     if isinstance(node, BaseMessage):
-        record = _extract_record(node)
+        record = usage_record(node)
         if record is not None:
             records.append(record)
         return
 
     # Serialized message dict (has usage_metadata key)
     if isinstance(node, dict) and "usage_metadata" in node:
-        record = _extract_record(node)
+        record = usage_record(node)
         if record is not None:
             records.append(record)
         # Don't return — keep walking in case there are nested message lists too
