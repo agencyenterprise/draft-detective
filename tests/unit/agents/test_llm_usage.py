@@ -75,6 +75,34 @@ def test_a_thread_that_recorded_nothing_has_no_cost() -> None:
     assert thread_cost({}) is None
 
 
+def test_a_thread_whose_every_call_was_recorded_is_priced() -> None:
+    calls = [_call("resp_1"), _call("resp_2")]
+    values = {"messages": [HumanMessage("go"), *calls]}
+    for call in calls:
+        values = {**values, **_merged(values, usage_update({"messages": [call]}))}
+    cost = thread_cost(values)
+    assert cost is not None
+    assert cost.request_count == 2
+
+
+def test_a_thread_begun_before_calls_were_recorded_has_no_cost() -> None:
+    # An older report continued later: its first call has usage but no record.
+    old, new = _call("resp_old"), _call("resp_new")
+    values = {
+        "messages": [HumanMessage("go"), old, HumanMessage("again"), new],
+        **(usage_update({"messages": [new]}) or {}),
+    }
+    assert thread_cost(values) is None
+
+
+def _merged(values: dict[str, Any], update: dict[str, Any] | None) -> dict[str, Any]:
+    return {
+        LLM_USAGE_KEY: merge_usage(
+            values.get(LLM_USAGE_KEY), (update or {}).get(LLM_USAGE_KEY)
+        )
+    }
+
+
 @pytest.mark.asyncio
 async def test_parallel_subagents_carry_their_calls_back_to_the_thread() -> None:
     calls = [

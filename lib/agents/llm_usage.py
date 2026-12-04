@@ -9,6 +9,9 @@ up. Merging by id keeps a record counted once, though every subagent also return
 the parent's records it was handed.
 
 ``thread_cost`` prices what was recorded with the same pricing as workflow runs.
+A thread whose history began before calls were recorded has no cost, rather than
+the cost of its recent turns: its orchestrator's messages show calls with usage
+and no record.
 """
 
 from typing import Annotated, Any, NotRequired
@@ -65,7 +68,19 @@ class LlmUsageMiddleware(AgentMiddleware[Any, Any, Any]):
 
 
 def thread_cost(values: dict[str, Any]) -> CostBreakdown | None:
-    """The cost of every model call a thread recorded; None when it recorded none."""
+    """The cost of every model call in a thread; None when it recorded none, or when
+    some of its calls went unrecorded (a thread from before calls were recorded)."""
 
     usage = values.get(LLM_USAGE_KEY) or {}
+    if not usage or _has_unrecorded_calls(values.get("messages") or [], usage):
+        return None
     return compute_cost([UsageRecord.model_validate(r) for r in usage.values()])
+
+
+def _has_unrecorded_calls(messages: list[Any], usage: dict[str, Any]) -> bool:
+    """Whether an orchestrator call that reported usage has no record of it."""
+
+    return any(
+        isinstance(m, AIMessage) and usage_record(m) is not None and m.id not in usage
+        for m in messages
+    )
