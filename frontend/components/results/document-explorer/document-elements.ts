@@ -34,7 +34,12 @@ const MATHML_ATTRIBUTES: AttributeList = [
   ...['linethickness', 'linebreak', 'notation', 'voffset', 'width', 'height', 'depth'],
   ...['columnalign', 'rowalign', 'columnspacing', 'rowspacing', 'columnlines', 'rowlines'],
   'encoding',
-  ['className', /^tml-[\w-]+$/, 'upstrike', 'downstrike', 'sout', 'mathcal'],
+  // Temml's own classes. None is a Tailwind class, so none can restyle the page.
+  [
+    'className',
+    /^(tml|ff|chr|wbk|longdiv|phasor)-[\w-]+$/,
+    ...['menclose', 'circle-pad', 'textcircle', 'wbk-acc', 'upstrike', 'downstrike', 'sout', 'mathcal'],
+  ],
 ];
 
 export const DOCUMENT_SCHEMA: Schema = {
@@ -63,44 +68,59 @@ export const DOCUMENT_SCHEMA: Schema = {
 
 /** Style declarations that change how text looks, never where its box sits. */
 const STYLE_PROPERTY =
-  /^(color|background-color|text-align|vertical-align|font-(weight|style|family|size)|width|height|display|math-(depth|style)|(padding|border)(-(top|right|bottom|left))?(-(width|style|color))?)$/;
+  /^(color|background-color|text-align|vertical-align|justify-content|font-(weight|style|family|size)|width|height|display|math-(depth|style)|(padding|border)(-(top|right|bottom|left))?(-(width|style|color))?)$/;
+
+const MATHML_TAGS = new Set(MATHML);
 
 /**
- * Temml's negative space (`\!`, `\kern-0.2em`): a small negative left margin on an
- * `mrow`, which pulls the next symbol closer and never moves a box across the page.
+ * The positioning Temml writes, each only where it writes it, so it moves a symbol
+ * within its formula and never a box across the page:
+ * - negative space (`\!`, `\kern-0.2em`): a small negative left margin on an `mrow`;
+ * - `\cancelto`'s arrow: a small `left` on an `mrow`;
+ * - `\mathllap`: `position:relative` on a MathML element, and, directly inside such an
+ *   `mpadded`, exactly `position:absolute;right:0;bottom:0`, pinned to its corner.
  */
-const NEGATIVE_SPACE = /^-(\d*\.)?\d+(em|ex)$/;
+const PINNED = 'position:absolute;right:0;bottom:0';
+const SMALL_EM = /^-?(\d*\.)?\d+(em|ex)$/;
+
+function smallEm(setting: string, low: number, high: number): boolean {
+  return SMALL_EM.test(setting) && parseFloat(setting) >= low && parseFloat(setting) <= high;
+}
 
 function allowedDeclaration(tagName: string, property: string, setting: string): boolean {
-  if (property === 'margin-left') {
-    return tagName === 'mrow' && NEGATIVE_SPACE.test(setting) && parseFloat(setting) >= -2;
-  }
+  if (property === 'margin-left') return tagName === 'mrow' && smallEm(setting, -2, -0.000001);
+  if (property === 'left') return tagName === 'mrow' && smallEm(setting, 0, 1);
+  if (property === 'position') return MATHML_TAGS.has(tagName) && setting === 'relative';
   return STYLE_PROPERTY.test(property) && !/url\(|image|var\(|expression/.test(setting);
 }
 
-function style(tagName: string, value: string): string | undefined {
+function style(tagName: string, value: string, inRelativePad: boolean): string | undefined {
   // Split on semicolons, which a comment or an escape can hide or fake: neither is
   // something Temml writes, so a style carrying one is left out whole.
   if (value.includes('/*') || value.includes('\\')) return undefined;
+  if (inRelativePad && MATHML_TAGS.has(tagName) && value.replace(/[\s;]+$|\s/g, '') === PINNED) return PINNED;
   const declarations = value.split(';').filter((declaration) => {
     const [property, ...rest] = declaration.split(':');
-    return allowedDeclaration(tagName, property.trim().toLowerCase(), rest.join(':').trim().toLowerCase());
+    const setting = rest.join(':').trim().toLowerCase();
+    return allowedDeclaration(tagName, property.trim().toLowerCase(), setting);
   });
   return declarations.length ? declarations.join(';') : undefined;
 }
 
-function restyle(node: Element): void {
+function restyle(node: Element, inRelativePad: boolean): void {
   if (node.properties.style === undefined) return;
-  const kept = typeof node.properties.style === 'string' ? style(node.tagName, node.properties.style) : undefined;
+  const value = node.properties.style;
+  const kept = typeof value === 'string' ? style(node.tagName, value, inRelativePad) : undefined;
   if (kept) node.properties.style = kept;
   else delete node.properties.style;
 }
 
-function filterStyles(children: RootContent[]): void {
+function filterStyles(children: RootContent[], inRelativePad = false): void {
   for (const child of children) {
     if (child.type !== 'element') continue;
-    restyle(child);
-    filterStyles(child.children);
+    restyle(child, inRelativePad);
+    const relativePad = child.tagName === 'mpadded' && child.properties.style === 'position:relative';
+    filterStyles(child.children, relativePad);
   }
 }
 

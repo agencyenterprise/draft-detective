@@ -83,6 +83,31 @@ describe('the elements a document may render', () => {
     expect(page.querySelector('mrow[style]')?.getAttribute('style')).toMatch(/^margin-left:\s*-[\d.]+em$/);
   });
 
+  it('keeps how math overlaps a symbol: \\mathclap, \\mathllap and \\cancelto', () => {
+    const page = render('$$\n\\sum_{\\mathclap{i}} x + a\\mathllap{b} + \\cancelto{0}{x}\n$$');
+
+    const styles = [...page.querySelectorAll('[style]')].map((element) => element.getAttribute('style'));
+    expect(styles).toEqual(
+      expect.arrayContaining([
+        'display:flex;justify-content:center',
+        'position:relative',
+        'position:absolute;right:0;bottom:0',
+        expect.stringContaining('left:0.1em'),
+      ]),
+    );
+  });
+
+  it.each([
+    ['outside a pinned math box', '<math><mi style="position:absolute;right:0;bottom:0">x</mi></math>'],
+    ['on an element that is not math', '<div style="position:relative">x</div>'],
+    [
+      'inside a pinned math box, anywhere but its corner',
+      '<math><mpadded style="position:relative"><mi style="position:absolute;right:-50em">x</mi></mpadded></math>',
+    ],
+  ])('leaves out positioning %s', (_, html) => {
+    expect(render(html).querySelector('[style*="position:absolute"], div[style]')).toBeNull();
+  });
+
   it.each([
     ['on another element', '<div style="margin-left:-1em">x</div>'],
     ['when it is large', '<math><mrow style="margin-left:-50em"><mi>x</mi></mrow></math>'],
