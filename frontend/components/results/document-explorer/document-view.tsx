@@ -21,12 +21,13 @@ import {
   blockWash,
 } from './passage-highlight';
 import { issueEdits } from './proposed-edit';
-import { rehypeDocumentElements } from './document-elements';
+import { DOCUMENT_SCHEMA, rehypeDocumentStyles } from './document-elements';
 import { TableRow } from './table-row';
 import React, { Ref, createContext, useContext, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import rehypeMathML from '@daiji256/rehype-mathml';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import type { PluggableList } from 'unified';
@@ -245,7 +246,12 @@ function blockFactory(Tag: string, spacing: string, className: string, isContain
 }
 
 export const REMARK_PLUGINS: PluggableList = [remarkGfm, [remarkMath, { singleDollarTextMath: false }]];
-export const REHYPE_PLUGINS: PluggableList = [rehypeMathML, [rehypeRaw, { tagfilter: true }], rehypeDocumentElements];
+export const REHYPE_PLUGINS: PluggableList = [
+  rehypeMathML,
+  [rehypeRaw, { tagfilter: true }],
+  [rehypeSanitize, DOCUMENT_SCHEMA],
+  rehypeDocumentStyles,
+];
 
 /** Exported with the plugins and width so other views can render a document the way this one does. */
 export const BLOCK_COMPONENTS = {

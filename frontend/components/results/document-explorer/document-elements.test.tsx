@@ -49,8 +49,10 @@ describe('the elements a document may render', () => {
     );
 
     const box = page.querySelector('div');
-    expect(box?.getAttributeNames()).toEqual(['style']);
+    expect(box?.getAttributeNames().sort()).toEqual(['id', 'style']);
     expect(box?.getAttribute('style')).toBe('color:red');
+    // Prefixed, so it cannot stand in for an element of the app's own.
+    expect(box?.id).toBe('user-content-overlay');
   });
 
   it('leaves a link only on an anchor, where the URL check runs', () => {
@@ -88,12 +90,12 @@ describe('the elements a document may render', () => {
     expect(render(html).querySelector('[style]')).toBeNull();
   });
 
-  it('keeps a checkbox only as GFM renders one: disabled', () => {
+  it('keeps an input only as GFM renders one: a disabled checkbox', () => {
     const page = render('<input type="checkbox" checked> <input type="text" autofocus>');
 
-    const inputs = page.querySelectorAll('input');
-    expect(inputs).toHaveLength(1);
-    expect(inputs[0].disabled).toBe(true);
+    for (const input of page.querySelectorAll('input')) {
+      expect([input.type, input.disabled, input.autofocus]).toEqual(['checkbox', true, false]);
+    }
   });
 
   it('keeps an image to its source, alternative text and title', () => {

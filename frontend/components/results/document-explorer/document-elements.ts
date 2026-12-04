@@ -1,4 +1,5 @@
-import type { Element, ElementContent, Properties, Root, RootContent } from 'hast';
+import type { Element, Root, RootContent } from 'hast';
+import { defaultSchema, type Options as Schema } from 'rehype-sanitize';
 
 /**
  * What a document may render. A document's raw HTML is rendered (`rehype-raw`), and the
@@ -7,53 +8,58 @@ import type { Element, ElementContent, Properties, Root, RootContent } from 'has
  * shared with admins. Some HTML acts on the whole page, not only its own box: a `<base>`
  * moves every relative URL, the app's own script chunks included, to another host, a
  * `<meta http-equiv="refresh">` navigates away, and a `style` or one of the app's own
- * classes can lay a fake prompt over the page. So only what formats text is kept:
- * markdown's own elements, GFM's, the MathML that math renders to, and the inline HTML
- * a converted document carries, each with the attributes those need.
+ * classes can lay a fake prompt over the page.
+ *
+ * So the tree goes through `rehype-sanitize` with GitHub's schema, which keeps markdown's
+ * and GFM's own elements and unwraps anything else, extended with what this app renders
+ * on top: the MathML Temml writes, a few more inline elements a converted document
+ * carries, and the image sources `DocumentImage` reads. `style` passes the schema only to
+ * be filtered declaration by declaration in `rehypeDocumentStyles`, run right after.
  */
-const DOCUMENT_ELEMENTS = new Set([
-  // Markdown and GFM.
-  ...['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'code', 'hr', 'br'],
-  ...['ul', 'ol', 'li', 'em', 'strong', 'del', 'a', 'img', 'sup', 'section'],
-  ...['table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col'],
-  // Inline and block HTML a document carries.
-  ...['span', 'div', 'sub', 'b', 'i', 'u', 's', 'strike', 'mark', 'small', 'big', 'ins'],
-  ...['abbr', 'cite', 'q', 'dfn', 'kbd', 'samp', 'var', 'time', 'tt', 'center', 'font'],
-  ...['dl', 'dt', 'dd', 'figure', 'figcaption', 'details', 'summary', 'address', 'wbr'],
-  // MathML.
+
+const MATHML = [
   ...['math', 'semantics', 'annotation', 'mrow', 'mi', 'mo', 'mn', 'ms', 'mtext', 'mspace'],
   ...['msup', 'msub', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'mover', 'munder', 'munderover'],
   ...['mtable', 'mtr', 'mtd', 'mlabeledtr', 'mstyle', 'mpadded', 'mphantom', 'menclose'],
   ...['merror', 'mmultiscripts', 'mprescripts', 'none'],
-]);
+];
 
-/** Attributes any kept element may carry, by their hast property names. */
-const ATTRIBUTES = new Set([
-  ...['title', 'lang', 'dir', 'align', 'colSpan', 'rowSpan', 'start', 'reversed', 'open'],
-  ...['ariaLabel', 'ariaDescribedBy', 'ariaHidden', 'dataFootnotes', 'dataFootnoteRef'],
-  'dataFootnoteBackref',
-  // MathML's presentation attributes, as Temml sets them.
+type AttributeList = NonNullable<Schema['attributes']>[string];
+
+/** MathML's presentation attributes, as Temml sets them, and its classes. */
+const MATHML_ATTRIBUTES: AttributeList = [
   ...['display', 'displaystyle', 'scriptlevel', 'mathvariant', 'mathsize', 'mathcolor'],
   ...['mathbackground', 'stretchy', 'fence', 'separator', 'lspace', 'rspace', 'form'],
   ...['minsize', 'maxsize', 'symmetric', 'largeop', 'movablelimits', 'accent', 'accentunder'],
   ...['linethickness', 'linebreak', 'notation', 'voffset', 'width', 'height', 'depth'],
   ...['columnalign', 'rowalign', 'columnspacing', 'rowspacing', 'columnlines', 'rowlines'],
   'encoding',
-]);
+  ['className', /^tml-[\w-]+$/, 'upstrike', 'downstrike', 'sout', 'mathcal'],
+];
 
-/** Attributes only some elements carry; their URLs still go through `urlTransform`. */
-const ELEMENT_ATTRIBUTES: Record<string, string[]> = {
-  a: ['href'],
-  img: ['src', 'alt'],
-  input: ['type', 'checked'],
+export const DOCUMENT_SCHEMA: Schema = {
+  ...defaultSchema,
+  tagNames: [
+    ...(defaultSchema.tagNames ?? []),
+    ...['u', 'mark', 'small', 'abbr', 'cite', 'dfn', 'caption', 'colgroup', 'col'],
+    ...['figure', 'figcaption', 'wbr'],
+    ...MATHML,
+  ],
+  attributes: {
+    ...defaultSchema.attributes,
+    ...Object.fromEntries(MATHML.map((tag) => [tag, MATHML_ATTRIBUTES])),
+    img: [...(defaultSchema.attributes?.img ?? []), 'alt', 'title'],
+    span: [['className', 'temml-error']],
+    '*': [...(defaultSchema.attributes?.['*'] ?? []), 'style'],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    // An extracted image's reference, which `documentUrlTransform` turns into its
+    // download path, and the inline images an annotation example carries.
+    src: [...(defaultSchema.protocols?.src ?? []), 'draftdetective', 'data'],
+  },
+  strip: ['script', 'style'],
 };
-
-/**
- * The classes markdown, GFM and Temml set. Of the app's own Tailwind classes only
- * `sr-only` passes, which GFM puts on the footnotes' heading: it hides, never covers.
- */
-const CLASS =
-  /^(language-[\w-]+|tml-[\w-]+|temml-error|upstrike|downstrike|sout|mathcal|sr-only|footnotes|data-footnote-backref|(contains-)?task-list(-item)?)$/;
 
 /** Style declarations that change how text looks, never where its box sits. */
 const STYLE_PROPERTY =
@@ -83,45 +89,22 @@ function style(tagName: string, value: string): string | undefined {
   return declarations.length ? declarations.join(';') : undefined;
 }
 
-function attributes(node: Element): Properties {
-  const allowed = new Set(ELEMENT_ATTRIBUTES[node.tagName] ?? []);
-  const kept: Properties = {};
-  for (const [name, value] of Object.entries(node.properties)) {
-    if (ATTRIBUTES.has(name) || allowed.has(name)) kept[name] = value;
+function restyle(node: Element): void {
+  if (node.properties.style === undefined) return;
+  const kept = typeof node.properties.style === 'string' ? style(node.tagName, node.properties.style) : undefined;
+  if (kept) node.properties.style = kept;
+  else delete node.properties.style;
+}
+
+function filterStyles(children: RootContent[]): void {
+  for (const child of children) {
+    if (child.type !== 'element') continue;
+    restyle(child);
+    filterStyles(child.children);
   }
-  const classes = Array.isArray(node.properties.className) ? node.properties.className : [];
-  const known = classes.filter((name) => CLASS.test(String(name)));
-  if (known.length) kept.className = known;
-  const declarations =
-    typeof node.properties.style === 'string' ? style(node.tagName, node.properties.style) : undefined;
-  if (declarations) kept.style = declarations;
-  // GFM renders a task list item's box as a disabled checkbox; nothing else may be clicked.
-  if (node.tagName === 'input') kept.disabled = true;
-  return kept;
 }
 
-function kept(node: Element): boolean {
-  if (node.tagName === 'input') return String(node.properties.type).toLowerCase() === 'checkbox';
-  return DOCUMENT_ELEMENTS.has(node.tagName);
-}
-
-function filtered(children: RootContent[]): RootContent[] {
-  return children.flatMap((child) => {
-    if (child.type !== 'element') return [child];
-    const inner = filtered(child.children);
-    if (kept(child)) {
-      child.children = inner as ElementContent[];
-      child.properties = attributes(child);
-      return [child];
-    }
-    // Unwrapped rather than dropped, so the text of an element left out still reads.
-    return inner;
-  });
-}
-
-/** Unwraps every element, and drops every attribute, a document should not render. Runs after `rehype-raw`. */
-export function rehypeDocumentElements() {
-  return (tree: Root) => {
-    tree.children = filtered(tree.children);
-  };
+/** Keeps only the style declarations that format text. Runs after `rehype-sanitize`. */
+export function rehypeDocumentStyles() {
+  return (tree: Root) => filterStyles(tree.children);
 }
