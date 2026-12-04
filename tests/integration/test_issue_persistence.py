@@ -56,7 +56,7 @@ def _doc_issue(
 
 
 class Seeded:
-    """A user, a revision-2 project, and a run per workflow and revision."""
+    """A user and two revision-2 projects; each persist runs a fresh workflow run."""
 
     def __init__(self) -> None:
         self.user = User(
@@ -68,15 +68,31 @@ class Seeded:
         )
         self.project = self._project()
         self.other_project = self._project()
-        self.runs: dict[tuple[uuid.UUID, WorkflowRunType, int], WorkflowRun] = {}
 
     def _project(self) -> Project:
         return Project(
             id=uuid.uuid4(), user_id=self.user.id, current_revision=2, title="p"
         )
 
-    def run(self, revision: int = 1) -> WorkflowRun:
-        return self.runs[(self.project.id, CHECK, revision)]
+    async def new_run(
+        self,
+        workflow_type: WorkflowRunType = CHECK,
+        revision: int = 1,
+        project: Project | None = None,
+    ) -> WorkflowRun:
+        """A completed run with its own id, as every real rerun gets."""
+        run = WorkflowRun(
+            id=uuid.uuid4(),
+            project_id=(project or self.project).id,
+            type=workflow_type,
+            langgraph_thread_id=str(uuid.uuid4()),
+            status=WorkflowRunStatus.COMPLETED,
+            revision=revision,
+        )
+        async with get_async_db_session() as session:
+            session.add(run)
+            await session.commit()
+        return run
 
     async def persist(
         self,
@@ -87,8 +103,9 @@ class Seeded:
     ) -> list[Issue]:
         """Persist a run's findings; a bare title becomes a finding of that run."""
         project = project or self.project
+        run = await self.new_run(workflow_type, revision, project)
         return await persist_workflow_issues(
-            workflow_run_id=self.runs[(project.id, workflow_type, revision)].id,
+            workflow_run_id=run.id,
             project_id=project.id,
             workflow_type=workflow_type,
             issues=[
@@ -113,36 +130,23 @@ class Seeded:
 async def seeded() -> AsyncIterator[Seeded]:
     data = Seeded()
     projects = [data.project, data.other_project]
-    for project in projects:
-        for workflow_type in (CHECK, OTHER_CHECK):
-            for revision in (1, 2):
-                data.runs[(project.id, workflow_type, revision)] = WorkflowRun(
-                    id=uuid.uuid4(),
-                    project_id=project.id,
-                    type=workflow_type,
-                    langgraph_thread_id=str(uuid.uuid4()),
-                    status=WorkflowRunStatus.COMPLETED,
-                    revision=revision,
-                )
-
-    async with get_async_db_session() as session:
-        session.add(data.user)
-        await session.commit()
-    async with get_async_db_session() as session:
-        session.add_all(projects)
-        await session.commit()
-    async with get_async_db_session() as session:
-        session.add_all(data.runs.values())
-        await session.commit()
-
-    yield data
-
-    # Deleting the projects cascades to their runs and issues.
-    project_ids = [project.id for project in projects]
-    async with get_async_db_session() as session:
-        await session.execute(delete(Project).where(col(Project.id).in_(project_ids)))
-        await session.execute(delete(User).where(col(User.id) == data.user.id))
-        await session.commit()
+    try:
+        async with get_async_db_session() as session:
+            session.add(data.user)
+            await session.commit()
+        async with get_async_db_session() as session:
+            session.add_all(projects)
+            await session.commit()
+        yield data
+    finally:
+        # Deleting the projects cascades to their runs and issues.
+        project_ids = [project.id for project in projects]
+        async with get_async_db_session() as session:
+            await session.execute(
+                delete(Project).where(col(Project.id).in_(project_ids))
+            )
+            await session.execute(delete(User).where(col(User.id) == data.user.id))
+            await session.commit()
 
 
 @pytest.mark.asyncio
@@ -218,7 +222,7 @@ async def test_a_persisted_issue_carries_its_run_and_finding(seeded: Seeded) -> 
         start_line=4,
         end_line=7,
     )
-    run = seeded.run(revision=2)
+    run = await seeded.new_run(revision=2)
 
     await persist_workflow_issues(
         workflow_run_id=run.id,
