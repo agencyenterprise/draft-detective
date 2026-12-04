@@ -39,6 +39,36 @@ describe('the elements a document may render', () => {
     expect(page.textContent).toContain('Sign in');
   });
 
+  it('leaves out what would lay a kept element over the page', () => {
+    const page = render(
+      [
+        '<div id="overlay" class="fixed inset-0 z-50" data-line-start="1" popover',
+        'style="position:fixed;inset:0;background:url(https://attacker.example/bg.png);color:red">',
+        'Your session expired.</div>',
+      ].join(' '),
+    );
+
+    const box = page.querySelector('div');
+    expect(box?.getAttributeNames()).toEqual(['style']);
+    expect(box?.getAttribute('style')).toBe('color:red');
+  });
+
+  it('keeps a checkbox only as GFM renders one: disabled', () => {
+    const page = render('<input type="checkbox" checked> <input type="text" autofocus>');
+
+    const inputs = page.querySelectorAll('input');
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0].disabled).toBe(true);
+  });
+
+  it('keeps an image to its source, alternative text and title', () => {
+    const page = render(
+      '<img src="https://example.com/a.png" alt="A chart" title="Fig 1" srcset="x 2x" class="fixed">',
+    );
+
+    expect(page.querySelector('img')?.getAttributeNames().sort()).toEqual(['alt', 'src', 'title']);
+  });
+
   it('keeps what a document is made of: markdown, tables, raw inline HTML, task lists and math', () => {
     const page = render(
       [

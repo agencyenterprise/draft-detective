@@ -1,14 +1,15 @@
-import type { Element, ElementContent, Root, RootContent } from 'hast';
+import type { Element, ElementContent, Properties, Root, RootContent } from 'hast';
 
 /**
- * The elements a document may render. A document's raw HTML is rendered (`rehype-raw`),
- * and the text comes from whoever wrote the file, so anyone who shares a project can put
- * HTML in front of the people who open it: a share-link viewer, or an admin reading a
- * project shared with admins. Some elements act on the whole page, not only their own
- * box: a `<base>` moves every relative URL, the app's own script chunks included, to
- * another host, and a `<meta http-equiv="refresh">` navigates away. So only elements
- * that format text are kept: markdown's own, GFM's, the MathML that math renders to,
- * and the inline HTML a converted document carries.
+ * What a document may render. A document's raw HTML is rendered (`rehype-raw`), and the
+ * text comes from whoever wrote the file, so anyone who shares a project can put HTML in
+ * front of the people who open it: a share-link viewer, or an admin reading a project
+ * shared with admins. Some HTML acts on the whole page, not only its own box: a `<base>`
+ * moves every relative URL, the app's own script chunks included, to another host, a
+ * `<meta http-equiv="refresh">` navigates away, and a `style` or one of the app's own
+ * classes can lay a fake prompt over the page. So only what formats text is kept:
+ * markdown's own elements, GFM's, the MathML that math renders to, and the inline HTML
+ * a converted document carries, each with the attributes those need.
  */
 const DOCUMENT_ELEMENTS = new Set([
   // Markdown and GFM.
@@ -26,9 +27,62 @@ const DOCUMENT_ELEMENTS = new Set([
   ...['merror', 'mmultiscripts', 'mprescripts', 'none'],
 ]);
 
+/** Attributes any kept element may carry, by their hast property names. */
+const ATTRIBUTES = new Set([
+  ...['title', 'lang', 'dir', 'align', 'colSpan', 'rowSpan', 'start', 'reversed', 'open'],
+  ...['ariaLabel', 'ariaDescribedBy', 'ariaHidden', 'dataFootnotes', 'dataFootnoteRef'],
+  'dataFootnoteBackref',
+  // MathML's presentation attributes, as Temml sets them.
+  ...['display', 'displaystyle', 'scriptlevel', 'mathvariant', 'mathsize', 'mathcolor'],
+  ...['mathbackground', 'stretchy', 'fence', 'separator', 'lspace', 'rspace', 'form'],
+  ...['minsize', 'maxsize', 'symmetric', 'largeop', 'movablelimits', 'accent', 'accentunder'],
+  ...['linethickness', 'linebreak', 'notation', 'voffset', 'width', 'height', 'depth'],
+  ...['columnalign', 'rowalign', 'columnspacing', 'rowspacing', 'columnlines', 'rowlines'],
+  'encoding',
+]);
+
+/** Attributes only some elements carry; their URLs still go through `urlTransform`. */
+const ELEMENT_ATTRIBUTES: Record<string, string[]> = {
+  a: ['href'],
+  img: ['src', 'alt'],
+  input: ['type', 'checked'],
+};
+
+/** The classes markdown, GFM and Temml set. The app's own (Tailwind) classes never pass. */
+const CLASS =
+  /^(language-[\w-]+|tml-[\w-]+|temml-error|sr-only|footnotes|data-footnote-backref|(contains-)?task-list(-item)?)$/;
+
+/** Style declarations that change how text looks, never where its box sits. */
+const STYLE_PROPERTY =
+  /^(color|background-color|text-align|vertical-align|font-(weight|style|family|size)|width|height|display|math-(depth|style)|(padding|border)(-(top|right|bottom|left))?(-(width|style|color))?)$/;
+
+function style(value: string): string | undefined {
+  const declarations = value.split(';').filter((declaration) => {
+    const [property, ...rest] = declaration.split(':');
+    const setting = rest.join(':').trim().toLowerCase();
+    return STYLE_PROPERTY.test(property.trim().toLowerCase()) && !/url\(|image|var\(|expression/.test(setting);
+  });
+  return declarations.length ? declarations.join(';') : undefined;
+}
+
+function attributes(node: Element): Properties {
+  const allowed = new Set(ELEMENT_ATTRIBUTES[node.tagName] ?? []);
+  const kept: Properties = {};
+  for (const [name, value] of Object.entries(node.properties)) {
+    if (ATTRIBUTES.has(name) || allowed.has(name)) kept[name] = value;
+  }
+  const classes = Array.isArray(node.properties.className) ? node.properties.className : [];
+  const known = classes.filter((name) => CLASS.test(String(name)));
+  if (known.length) kept.className = known;
+  const declarations = typeof node.properties.style === 'string' ? style(node.properties.style) : undefined;
+  if (declarations) kept.style = declarations;
+  // GFM renders a task list item's box as a disabled checkbox; nothing else may be clicked.
+  if (node.tagName === 'input') kept.disabled = true;
+  return kept;
+}
+
 function kept(node: Element): boolean {
-  // GFM renders a task list item's box as a disabled checkbox.
-  if (node.tagName === 'input') return node.properties.type === 'checkbox';
+  if (node.tagName === 'input') return String(node.properties.type).toLowerCase() === 'checkbox';
   return DOCUMENT_ELEMENTS.has(node.tagName);
 }
 
@@ -38,6 +92,7 @@ function filtered(children: RootContent[]): RootContent[] {
     const inner = filtered(child.children);
     if (kept(child)) {
       child.children = inner as ElementContent[];
+      child.properties = attributes(child);
       return [child];
     }
     // Unwrapped rather than dropped, so the text of an element left out still reads.
@@ -45,7 +100,7 @@ function filtered(children: RootContent[]): RootContent[] {
   });
 }
 
-/** Unwraps every element a document should not render. Runs after `rehype-raw`. */
+/** Unwraps every element, and drops every attribute, a document should not render. Runs after `rehype-raw`. */
 export function rehypeDocumentElements() {
   return (tree: Root) => {
     tree.children = filtered(tree.children);
