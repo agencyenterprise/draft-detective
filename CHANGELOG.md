@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.11.0] - 2026-12-04
+
+Added
+- Added live report cost totals that update while reports run and include orchestrator and subagent model calls.
+- Added live report audience intake questions, audience-fit assessment, and an “Audience changed” caution verdict.
+
+Changed
+- Updated run cost calculations to separately price prompt-cache writes and show them in cost breakdowns.
+- Updated About This (GER) validators to check every rule in their instructions rather than a fixed number of rules.
+- Standardized error-toast handling for annotation saves and Alpha features preference updates.
+- Updated frontend packages within their current major versions, including Next and ESLint configuration.
+
+Fixed
+- Fixed display math spacing in the document explorer and issue text.
+- Fixed concurrent conversion failures when multiple projects convert the same legacy `.doc` file.
+- Fixed empty or whitespace-only OpenAI API keys being stored as usable keys.
+- Fixed live report recommendation references so each item ID is written individually and can become clickable.
+- Fixed the Release label workflow failing on pull requests.
+- Fixed a test file-artifacts mock crash after skill scripts create `__pycache__` directories.
+
+Security
+- Sanitized HTML rendered from uploaded documents to prevent document content from taking over the viewer’s page or running scripts with their session.
+- Prevented nested ZIP archives in uploads from exhausting server memory during document conversion.
+- Updated DOMPurify to address reported advisories.
+
+
 ## [v2.10.0] - 2026-12-02
 
 ### Added
