@@ -24,7 +24,6 @@ from lib.models.workflow_run import (
     WorkflowRunStatus,
     WorkflowRunType,
 )
-from lib.services.file_artifacts_service.mock import MockFileArtifactsService
 from lib.services.workflow_runs import reaper
 from lib.services.workflow_runs.service import (
     fail_workflow_run,
@@ -40,6 +39,9 @@ from lib.workflows.reference_downloader.state import (
 )
 from lib.workflows.runner import run_workflow
 from tests.integration.workflow_runs.reaped_run_support import initial_state
+from tests.unit.services.file_artifacts_service.mock_file_artifacts_service import (
+    MockFileArtifactsService,
+)
 
 
 class _Steps:

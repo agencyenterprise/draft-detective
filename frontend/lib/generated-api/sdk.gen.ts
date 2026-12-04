@@ -117,6 +117,9 @@ import type {
   GetFeedbackApiFeedbackGetData,
   GetFeedbackApiFeedbackGetErrors,
   GetFeedbackApiFeedbackGetResponses,
+  GetLiveReportCostApiLiveReportsThreadIdCostGetData,
+  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
+  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetData,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetErrors,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetResponses,
@@ -876,6 +879,32 @@ export const listLiveReportFilesApiLiveReportsThreadIdFilesGet = <ThrowOnError e
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/live-reports/{thread_id}/files',
+    ...options,
+  });
+
+/**
+ * Get Live Report Cost
+ *
+ * What the report's model calls have cost so far, the orchestrator's and every
+ * subagent's; none for a report from before calls were recorded.
+ */
+export const getLiveReportCostApiLiveReportsThreadIdCostGet = <ThrowOnError extends boolean = true>(
+  options: Options<GetLiveReportCostApiLiveReportsThreadIdCostGetData, ThrowOnError>,
+): RequestResult<
+  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
+  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
+    GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{thread_id}/cost',
     ...options,
   });
 

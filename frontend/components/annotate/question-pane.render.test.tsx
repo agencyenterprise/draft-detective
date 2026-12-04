@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
+import { toast } from 'sonner';
+import { ApiError } from '@/lib/api-error';
 import { submitAnnotationApiAnnotationsItemsItemIdPut, type AnnotationQuestion } from '@/lib/generated-api';
 import { flush, renderInto, Rendered, testQueryClient, withQueryClient } from '@/lib/test-render';
 import { QuestionPane } from './question-pane';
@@ -27,6 +29,7 @@ let onNext: ReturnType<typeof vi.fn<() => void>>;
 
 beforeEach(async () => {
   submit.mockReset();
+  vi.mocked(toast.error).mockClear();
   onNext = vi.fn<() => void>();
   rendered = await renderInto(
     withQueryClient(
@@ -89,6 +92,31 @@ describe('QuestionPane', () => {
     expect(nextButton().disabled).toBe(true);
   });
 
+  it("says the answer did not save, with the server's reason when it gives one", async () => {
+    submit.mockRejectedValueOnce(new ApiError(500));
+    await choose('Yes, flag it');
+    submit.mockRejectedValueOnce(new ApiError(403, 'This set is closed'));
+    await choose('Yes, flag it');
+
+    expect(vi.mocked(toast.error).mock.calls).toEqual([['Could not save your answer'], ['This set is closed']]);
+  });
+
+  it('says the comment did not save, and stays on the item', async () => {
+    submit.mockResolvedValueOnce({ item_id: 'item-1', answered_by_me: 1 });
+    await choose('Yes, flag it');
+    await type(textarea(), 'Borderline.');
+
+    submit.mockRejectedValueOnce(new ApiError(500));
+    await pressEnter(textarea(), { metaKey: true });
+
+    expect(submit).toHaveBeenLastCalledWith({
+      path: { item_id: 'item-1' },
+      body: { answers: { should_flag: 'yes' }, comment: 'Borderline.' },
+    });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not save your comment');
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
   it('does not advance on Enter while a changed answer is still saving', async () => {
     submit.mockResolvedValueOnce({ item_id: 'item-1', answered_by_me: 1 });
     await choose('Yes, flag it');
@@ -112,6 +140,15 @@ function textarea(): HTMLTextAreaElement {
   const element = rendered.container.querySelector('textarea');
   if (!element) throw new Error('no comment box');
   return element;
+}
+
+/** Types into a React-controlled textarea, going around React's value tracker. */
+async function type(element: HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await flush();
 }
 
 async function pressEnter(target: EventTarget, modifiers: KeyboardEventInit = {}) {

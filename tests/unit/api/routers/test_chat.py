@@ -9,6 +9,7 @@ attachment extraction fails.
 
 import io
 import uuid
+import zipfile
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -448,6 +449,15 @@ class TestExtract:
         Document().save(buffer)
         response = _client().post(
             "/api/chat/extract", files={"file": ("blank.docx", buffer.getvalue())}
+        )
+        assert response.status_code == 422
+
+    def test_a_zip_that_is_not_a_word_document_is_reported(self) -> None:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as package:
+            package.writestr("note.txt", "hello")
+        response = _client().post(
+            "/api/chat/extract", files={"file": ("notes.docx", buffer.getvalue())}
         )
         assert response.status_code == 422
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { WorkflowRunCost } from '@/components/workflows/workflow-run-cost';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -29,6 +30,7 @@ export function LiveReportsView({ threadId }: { threadId: string | null }) {
         <Button variant="outline" size="sm" onClick={() => open(null)}>
           <Plus className="size-4" /> New live report
         </Button>
+        {threadId && <WorkflowRunCost cost={report.cost} className="text-muted-foreground text-sm" />}
         {threadId && <ConversationSheet messages={report.messages} running={report.working} />}
       </header>
 

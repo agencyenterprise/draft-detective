@@ -3,9 +3,11 @@
 import pytest
 
 from lib.models.bibliography_item import BibliographyItem
-from lib.services.file_artifacts_service.mock import MockFileArtifactsService
 from lib.workflows.reference_downloader.nodes.fetch_references import (
     _load_unmatched_references,
+)
+from tests.unit.services.file_artifacts_service.mock_file_artifacts_service import (
+    MockFileArtifactsService,
 )
 
 

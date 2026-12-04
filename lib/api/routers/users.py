@@ -85,6 +85,9 @@ async def set_api_key(
     user: User = Depends(get_current_user),
 ) -> UserResponse:
     """Validate and store an OpenAI API key for the current user."""
+    # A blank key would make the preflight fall back to the server's key and pass.
+    if not request.openai_api_key.strip():
+        raise HTTPException(status_code=422, detail="The OpenAI API key is empty.")
     preflight = PreflightValidationService()
     result = await preflight.validate(
         PreflightRequest(openai_api_key=request.openai_api_key)

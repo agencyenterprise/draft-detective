@@ -6,14 +6,12 @@ import { Markdown } from '@/components/shared/markdown';
 import { useAnnotationShortcuts } from '@/components/annotate/use-annotation-shortcuts';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { getErrorMessage } from '@/lib/api-error';
 import type { AnnotationPassage, AnnotationQuestion } from '@/lib/generated-api';
 import { useSubmitAnnotation } from '@/lib/hooks/use-annotations';
 import { RAIL_ITEM_ACTIVE, RAIL_ITEM_IDLE } from '@/lib/rail-style';
 import { cn } from '@/lib/utils';
 import { Check, Loader2 } from 'lucide-react';
 import { KeyboardEvent, useState } from 'react';
-import { toast } from 'sonner';
 
 interface QuestionPaneProps {
   itemId: string;
@@ -40,37 +38,34 @@ export function QuestionPane({ itemId, passage, questions, guidance, shownAt, on
   const [savedAnswers, setSavedAnswers] = useState<Record<string, string> | null>(null);
   const saved = savedAnswers !== null;
   const [comment, setComment] = useState('');
-  const submit = useSubmitAnnotation();
+  // Two mutations so each failure names what did not save; either one saving
+  // holds the pane, as a single mutation did.
+  const saveAnswer = useSubmitAnnotation('Could not save your answer');
+  const saveComment = useSubmitAnnotation('Could not save your comment');
+  const saving = saveAnswer.isPending || saveComment.isPending;
 
   const choose = (key: string, value: string) => {
     const next = { ...answers, [key]: value };
     setAnswers(next);
     if (!questions.every((q) => next[q.key])) return;
-    submit.mutate(
+    saveAnswer.mutate(
       { itemId, submission: { answers: next, time_spent_ms: saved ? undefined : Date.now() - shownAt } },
-      {
-        onSuccess: () => setSavedAnswers(next),
-        onError: (error) => {
-          setAnswers(savedAnswers ?? {});
-          toast.error(getErrorMessage(error, 'Could not save your answer'));
-        },
-      },
+      { onSuccess: () => setSavedAnswers(next), onError: () => setAnswers(savedAnswers ?? {}) },
     );
   };
 
   // Same condition as the Next button, so no shortcut can move on while a
   // changed answer is still saving: once the pane unmounts, a failure there
-  // could no longer be reported or rolled back.
-  const canAdvance = saved && !submit.isPending;
+  // could no longer be rolled back.
+  const canAdvance = saved && !saving;
 
   const next = async () => {
     if (!canAdvance) return;
     if (comment.trim()) {
       try {
-        await submit.mutateAsync({ itemId, submission: { answers, comment } });
-      } catch (error) {
-        toast.error(getErrorMessage(error, 'Could not save your comment'));
-        return;
+        await saveComment.mutateAsync({ itemId, submission: { answers, comment } });
+      } catch {
+        return; // The mutation toasts the failure.
       }
     }
     onNext();
@@ -80,7 +75,7 @@ export function QuestionPane({ itemId, passage, questions, guidance, shownAt, on
   // each render, so it always sees the current answers and comment.
   useAnnotationShortcuts((key) => {
     const option = questions[0]?.options.find((o) => o.shortcut === key);
-    if (option && !submit.isPending) {
+    if (option && !saving) {
       choose(questions[0].key, option.value);
       return true;
     }
@@ -118,7 +113,7 @@ export function QuestionPane({ itemId, passage, questions, guidance, shownAt, on
                     key={option.value}
                     role="radio"
                     aria-checked={on}
-                    disabled={submit.isPending}
+                    disabled={saving}
                     onClick={() => choose(question.key, option.value)}
                     className={cn(
                       '-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors disabled:cursor-wait',
@@ -171,7 +166,7 @@ export function QuestionPane({ itemId, passage, questions, guidance, shownAt, on
               Skip <Kbd>S</Kbd>
             </Button>
           )}
-          {submit.isPending && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+          {saving && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
           <Button size="xs" className="ml-auto" disabled={!canAdvance} onClick={() => void next()}>
             {comment.trim() ? 'Save and next' : 'Next example'}
             <Kbd>{comment.trim() ? '⌘↵' : '↵'}</Kbd>

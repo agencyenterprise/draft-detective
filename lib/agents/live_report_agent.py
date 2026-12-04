@@ -32,7 +32,9 @@ from lib.agents.deep_agent_setup import (
     build_deep_agent,
     build_llm,
     conversation_run_config,
+    general_purpose_subagent,
 )
+from lib.agents.llm_usage import LlmUsageMiddleware
 from lib.agents.research_guard import ResearchGuardMiddleware
 from lib.config.llm_models import LLMModel, gpt_5_6_sol_model, web_search_tool
 from lib.services.chat.thread_state import READER_API_KEY
@@ -40,6 +42,9 @@ from lib.skills import skill_backend_files
 
 # Where the skill's files go in the thread's filesystem; the viewer reads them here.
 LIVE_REPORT_DIR = "/live-report"
+
+# Where the mounted skills live in the thread's filesystem.
+SKILLS_DIR = "/skills/"
 
 # The skills a live report mounts: the flow itself, and how to write.
 LIVE_REPORT_SKILLS = frozenset({"live-reports", "voice-and-tone"})
@@ -66,7 +71,8 @@ per recommendation, fact, data source and argument check of the approved plan \
 (claims aren't researched), all in the same response so they run in parallel, \
 and give each the item with what it rests on and supports (for an argument \
 check, with what the plan says the report concedes about its premise: \
-researchers can't read the report), the report's title, \
+researchers can't read the report; for a recommendation or a check on one, \
+the plan's audience), the report's title, \
 the cutoff that applies to the item (see the plan's time window), the plan's \
 source guidance and the path for its notes \
 (`{LIVE_REPORT_DIR}/research/<item id>.md`). Past about 20 items, give items \
@@ -142,9 +148,13 @@ SYNTHESIZER_PERMISSIONS = [
 
 
 def live_report_subagents(model: LLMModel) -> list[SubAgent]:
-    """The helpers the orchestrator delegates to; only the researcher can search."""
+    """The helpers the orchestrator delegates to; only the researcher can search.
+    Each records its model calls' usage, which comes back to the thread's state for
+    the report's cost (see ``llm_usage``). The general-purpose subagent is declared
+    here too, so it records its calls as well: the one ``build_deep_agent`` would
+    add doesn't."""
 
-    return [
+    specs: list[SubAgent] = [
         {
             "name": "researcher",
             "description": (
@@ -170,6 +180,11 @@ def live_report_subagents(model: LLMModel) -> list[SubAgent]:
             "tools": [],
             "permissions": SYNTHESIZER_PERMISSIONS,
         },
+        general_purpose_subagent(skills=[SKILLS_DIR]),
+    ]
+    return [
+        {**spec, "middleware": [*spec.get("middleware", []), LlmUsageMiddleware()]}
+        for spec in specs
     ]
 
 
@@ -181,9 +196,12 @@ def build_live_report_agent(
     return build_deep_agent(
         model=build_llm(model, api_key, reasoning=CHAT_REASONING, output_version="v1"),
         tools=[],
-        middleware=[ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research")],
+        middleware=[
+            ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research"),
+            LlmUsageMiddleware(),
+        ],
         subagents=live_report_subagents(model),
-        skills=["/skills/"],
+        skills=[SKILLS_DIR],
         system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer,
     )

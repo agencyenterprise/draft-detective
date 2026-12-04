@@ -1,9 +1,9 @@
 """What the /live-reports page needs beyond /chat's endpoints.
 
 A live report is a ``chat_threads`` row of kind ``live_report``: it is created,
-listed, streamed and read back through ``/api/chat``. The one thing /chat has no
-endpoint for is the files the orchestrator writes for the user to review, the
-skill's step files under ``/live-report/``.
+listed, streamed and read back through ``/api/chat``. What /chat has no endpoint
+for is the files the orchestrator writes for the user to review, the skill's step
+files under ``/live-report/``, and what the report's model calls have cost so far.
 """
 
 import uuid
@@ -12,12 +12,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from lib.agents.live_report_agent import LIVE_REPORT_DIR
+from lib.agents.llm_usage import thread_cost
 from lib.agents.thread_agents import thread_agent
 from lib.api.auth import get_current_user
-from lib.models.chat_thread import ChatThreadKind
+from lib.models.chat_thread import ChatThread, ChatThreadKind
 from lib.models.user import User
 from lib.services import chat_thread_service
-from lib.services.chat.thread_state import list_thread_files
+from lib.services.chat.thread_state import list_thread_files, load_thread_values
+from lib.services.workflow_runs.cost.breakdown import CostBreakdown
 
 router = APIRouter(prefix="/api/live-reports", tags=["live-reports"])
 
@@ -44,13 +46,7 @@ async def list_live_report_files(
     page uses to show the research's progress.
     """
 
-    thread = await chat_thread_service.get_thread(
-        thread_id=thread_id, user=current_user
-    )
-    if thread.kind != ChatThreadKind.LIVE_REPORT:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Live report not found"
-        )
+    thread = await _live_report(thread_id, current_user)
     files = await list_thread_files(
         str(thread_id),
         LIVE_REPORT_DIR,
@@ -65,3 +61,27 @@ async def list_live_report_files(
         )
         for path, file in files.items()
     ]
+
+
+@router.get("/{thread_id}/cost", response_model=CostBreakdown | None)
+async def get_live_report_cost(
+    thread_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+) -> CostBreakdown | None:
+    """What the report's model calls have cost so far, the orchestrator's and every
+    subagent's; none for a report from before calls were recorded."""
+
+    thread = await _live_report(thread_id, current_user)
+    values = await load_thread_values(
+        str(thread_id), reader=thread_agent(thread.kind).reader
+    )
+    return thread_cost(values)
+
+
+async def _live_report(thread_id: uuid.UUID, user: User) -> ChatThread:
+    thread = await chat_thread_service.get_thread(thread_id=thread_id, user=user)
+    if thread.kind != ChatThreadKind.LIVE_REPORT:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Live report not found"
+        )
+    return thread

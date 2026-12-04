@@ -7,6 +7,7 @@
 import {
   BRIEF_APPROVED,
   FILE_OF,
+  INTAKE_APPROVED,
   FINISH_OUTPUTS,
   MESSAGES,
   OUTPUT_FILES,
@@ -83,7 +84,7 @@ export function stepOf(files: RunFile[], sent: string[]): Step {
 /** The step a message the person sent moves the run to, if it is one of the buttons'. */
 function stepAfter(sent: string, step: Step): Step {
   if (sent === MESSAGES.start || sent === MESSAGES.retryIntake) return 'intake';
-  if (sent === MESSAGES.approveIntake) return 'plan';
+  if (sent.startsWith(INTAKE_APPROVED)) return 'plan';
   // Research and the brief are one turn: its reply is the brief's.
   if (RESEARCH_GO.includes(sent)) return 'brief';
   if (sent.startsWith(BRIEF_APPROVED)) return 'outputs';

@@ -27,6 +27,7 @@ from lib.agents.live_report_agent import (
     live_report_run_config,
     researcher_prompt,
 )
+from lib.agents.llm_usage import LlmUsageMiddleware
 from lib.agents.thread_agents import thread_agent
 from lib.models.chat_thread import ChatThreadKind
 from lib.skills import _SKILLS_DIR, INTERACTIVE_ONLY_START
@@ -61,9 +62,15 @@ class TestBuild:
 
     def test_only_the_researcher_searches(self) -> None:
         subagents = {s["name"]: s for s in _build()["subagents"]}
-        assert set(subagents) == {"researcher", "synthesizer"}
+        assert set(subagents) == {"researcher", "synthesizer", "general-purpose"}
         assert subagents["researcher"]["tools"] == [{"type": "web_search"}]
         assert subagents["synthesizer"]["tools"] == []
+
+    def test_every_subagent_records_its_model_calls_for_the_cost(self) -> None:
+        # The general-purpose one included: build_deep_agent's own would not record.
+        for spec in _build()["subagents"]:
+            kinds = [type(m) for m in spec["middleware"]]
+            assert kinds.count(LlmUsageMiddleware) == 1, spec["name"]
 
     def test_the_input_mounts_only_this_flows_skills_with_consent_kept(self) -> None:
         message = HumanMessage(content="Update this report")

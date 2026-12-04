@@ -16,11 +16,13 @@ from langgraph.graph import StateGraph
 from langgraph.types import Overwrite, Send
 
 from lib.models.workflow_run import WorkflowRunType
-from lib.services.file_artifacts_service.mock import MockFileArtifactsService
 from lib.workflows.context import ContextSchema
 from lib.workflows.models import BaseWorkflowState
 from lib.workflows.runner import run_workflow
 from lib.workflows.state_updates import apply_node_update
+from tests.unit.services.file_artifacts_service.mock_file_artifacts_service import (
+    MockFileArtifactsService,
+)
 
 
 class FanOutState(BaseWorkflowState):

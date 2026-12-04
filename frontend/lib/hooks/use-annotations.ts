@@ -6,7 +6,8 @@ import {
   submitAnnotationApiAnnotationsItemsItemIdPut,
   type AnnotationSubmission,
 } from '@/lib/generated-api';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useToastMutation } from '@/lib/hooks/use-toast-mutation';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 
 const ANNOTATION_SETS_QUERY_KEY = ['annotations', 'sets'] as const;
 
@@ -41,11 +42,13 @@ export function useNextAnnotationTask(slug: string, skip: string[], round: numbe
   });
 }
 
-export function useSubmitAnnotation() {
+/** Saves an annotation, toasting the server's reason, or `errorMessage`, when it fails. */
+export function useSubmitAnnotation(errorMessage: string) {
   const queryClient = useQueryClient();
-  return useMutation({
+  return useToastMutation({
     mutationFn: ({ itemId, submission }: { itemId: string; submission: AnnotationSubmission }) =>
       submitAnnotationApiAnnotationsItemsItemIdPut({ path: { item_id: itemId }, body: submission }),
+    errorMessage,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ANNOTATION_SETS_QUERY_KEY }),
   });
 }

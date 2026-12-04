@@ -43,6 +43,7 @@ from lib.services.chat.detached_turn import TurnAlreadyRunning, start_turn
 from lib.services.chat.events import detached_event
 from lib.services.chat.extract import (
     EmptyDocumentError,
+    UnreadableDocumentError,
     UnsupportedDocumentError,
     extract_markdown,
 )
@@ -437,7 +438,7 @@ async def extract_attachment_text(
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(error)
         ) from error
-    except EmptyDocumentError as error:
+    except (EmptyDocumentError, UnreadableDocumentError) as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)
         ) from error

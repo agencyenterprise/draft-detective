@@ -17,7 +17,6 @@ from uuid import uuid4
 import pytest
 
 from lib.models.workflow_run import WorkflowRunFailureReason, WorkflowRunType
-from lib.services.file_artifacts_service.mock import MockFileArtifactsService
 from lib.workflows.context import ContextSchema
 from lib.workflows.models import (
     BaseWorkflowState,
@@ -30,6 +29,9 @@ from lib.workflows.runner import (
     run_workflow_with_dependency_check,
 )
 from lib.workflows.workflow_types import WorkflowState
+from tests.unit.services.file_artifacts_service.mock_file_artifacts_service import (
+    MockFileArtifactsService,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers

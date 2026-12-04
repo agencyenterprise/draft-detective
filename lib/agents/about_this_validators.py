@@ -53,7 +53,7 @@ Report findings following the conventions in the issues skill (`/skills/issues/S
 
 PREFACE_ENV_GUIDANCE = _env_guidance(
     'call `report_issue` once per failed rule (or for the single "section not found" issue), with the exact title and severity given above',
-    "a PASS/FAIL checklist of the six rules with a brief note each, and a summary paragraph",
+    "a PASS/FAIL checklist of the rules with a brief note each, and a summary paragraph",
 )
 
 AUTHORS_ENV_GUIDANCE = _env_guidance(
@@ -124,7 +124,8 @@ class PrefaceValidatorAgent(AboutThisValidatorAgent):
     env_guidance = PREFACE_ENV_GUIDANCE
     request = (
         "Please read the document and validate the preface / "
-        "introduction section against all six rules. Deliver "
+        "introduction section against every rule in your "
+        "instructions. Deliver "
         "issues through the tools and the report through the file."
     )
 
@@ -138,6 +139,6 @@ class AuthorsValidatorAgent(AboutThisValidatorAgent):
     env_guidance = AUTHORS_ENV_GUIDANCE
     request = (
         "Please read the document and validate every author "
-        "biography against all four rules. Deliver issues "
-        "through the tools and the report through the file."
+        "biography against every rule in your instructions. "
+        "Deliver issues through the tools and the report through the file."
     )

@@ -8,6 +8,7 @@ import {
   cancelChatTurnApiChatThreadsThreadIdCancelPost,
   createThreadApiChatThreadsPost,
   extractAttachmentTextApiChatExtractPost,
+  getLiveReportCostApiLiveReportsThreadIdCostGet,
   getThreadApiChatThreadsThreadIdGet,
   listLiveReportFilesApiLiveReportsThreadIdFilesGet,
 } from '@/lib/generated-api';
@@ -90,7 +91,7 @@ export function useLiveReport(threadId: string | null) {
       // cancelled first (refetching alone would reuse it while there's no data yet).
       // Never the thread's own key: refetching it from inside its fetch would loop.
       if (wasRunning !== false && !next.is_running) {
-        for (const part of ['files', 'messages']) {
+        for (const part of ['files', 'messages', 'cost']) {
           const key = [...liveReportKey(threadId), part];
           void queryClient.cancelQueries({ queryKey: key }).then(() => queryClient.refetchQueries({ queryKey: key }));
         }
@@ -109,6 +110,13 @@ export function useLiveReport(threadId: string | null) {
     enabled,
     refetchInterval: poll,
   });
+  // What the model calls have cost so far, the subagents' included: it grows as the agent works.
+  const cost = useQuery({
+    queryKey: [...liveReportKey(threadId), 'cost'],
+    queryFn: () => getLiveReportCostApiLiveReportsThreadIdCostGet({ path: { thread_id: threadId! } }),
+    enabled,
+    refetchInterval: poll,
+  });
   const messages = useQuery({
     queryKey: [...liveReportKey(threadId), 'messages'],
     queryFn: () => fetchThreadMessages(threadId!),
@@ -121,6 +129,7 @@ export function useLiveReport(threadId: string | null) {
   const lastReply = conversation.at(-1)?.from === 'agent' ? conversation.at(-1)?.text : undefined;
   const fileList = files.data ?? [];
   const research = researchItems(fileContent(fileList, FILE_OF.plan), fileList);
+  const step = stepOf(fileList, sent);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveReportKey(threadId) });
 
@@ -157,14 +166,16 @@ export function useLiveReport(threadId: string | null) {
     /** The last message the person (a button) sent. */
     lastSent: sent.at(-1),
     lastReply,
+    /** What the report's model calls have cost so far; null for a report from before costs were recorded. */
+    cost: cost.data ?? null,
     /** The plan's researched items, each with its note's verdict once written. */
     research,
     researchDone: research.length > 0 && research.every((item) => item.verdict),
     /** Outputs asked for on the brief and not written; none while the agent works. */
     missing: working ? [] : missingOutputs(fileList, conversation),
-    /** The brief's questions for the authors. */
-    questions: authorQuestions(fileContent(fileList, FILE_OF.brief)),
-    step: stepOf(fileList, sent),
+    /** The questions for the authors the current step asks: the intake's, then the brief's. */
+    questions: authorQuestions(fileContent(fileList, step === 'intake' ? FILE_OF.intake : FILE_OF.brief)),
+    step,
     send: (message: string) => send(message),
     refresh,
     async stop() {
