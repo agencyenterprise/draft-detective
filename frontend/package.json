@@ -110,7 +110,7 @@
   },
   "pnpm": {
     "overrides": {
-      "@mohtasham/md-to-docx>sharp": "^0.35.5",
+      "@mohtasham/md-to-docx>sharp": "^0.35.6",
       "cross-spawn@>=7.0.0 <7.1.0": "7.1.2",
       "js-yaml@>=4.0.0 <4.3.2": "4.3.2",
       "vite@>=8.3.0 <8.3.3": "8.3.4"
