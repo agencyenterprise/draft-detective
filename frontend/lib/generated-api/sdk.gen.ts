@@ -62,6 +62,8 @@ import type {
   DismissApiMicrosoftWordHandoffsHandoffIdDismissedPostData,
   DismissApiMicrosoftWordHandoffsHandoffIdDismissedPostErrors,
   DismissApiMicrosoftWordHandoffsHandoffIdDismissedPostResponses,
+  DownloadAllLogsApiAdminLogsDownloadAllGetData,
+  DownloadAllLogsApiAdminLogsDownloadAllGetResponses,
   DownloadAllProjectFilesApiProjectProjectIdFilesDownloadAllGetData,
   DownloadAllProjectFilesApiProjectProjectIdFilesDownloadAllGetErrors,
   DownloadAllProjectFilesApiProjectProjectIdFilesDownloadAllGetResponses,
@@ -1351,6 +1353,21 @@ export const listLogsApiAdminLogsGet = <ThrowOnError extends boolean = true>(
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/admin/logs',
+    ...options,
+  });
+
+/**
+ * Download All Logs
+ *
+ * Download every log file in one zip. Logs can be large, so the zip goes to a temp file, not memory.
+ */
+export const downloadAllLogsApiAdminLogsDownloadAllGet = <ThrowOnError extends boolean = true>(
+  options?: Options<DownloadAllLogsApiAdminLogsDownloadAllGetData, ThrowOnError>,
+): RequestResult<DownloadAllLogsApiAdminLogsDownloadAllGetResponses, unknown, ThrowOnError, 'data'> =>
+  (options?.client ?? client).get<DownloadAllLogsApiAdminLogsDownloadAllGetResponses, unknown, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/admin/logs/download-all',
     ...options,
   });
 

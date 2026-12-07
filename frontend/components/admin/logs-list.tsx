@@ -4,13 +4,18 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getErrorMessage } from '@/lib/api-error';
-import { downloadLogApiAdminLogsDownloadFilenameGet, listLogsApiAdminLogsGet, LogFileInfo } from '@/lib/generated-api';
-import { downloadFile } from '@/lib/file-download';
+import {
+  downloadAllLogsApiAdminLogsDownloadAllGet,
+  downloadLogApiAdminLogsDownloadFilenameGet,
+  listLogsApiAdminLogsGet,
+  LogFileInfo,
+} from '@/lib/generated-api';
+import { downloadFile, type FileResponse, saveFileResponse } from '@/lib/file-download';
 import { useToastMutation } from '@/lib/hooks/use-toast-mutation';
 import { formatBytes } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Download, Loader2 } from 'lucide-react';
+import { Download, FileArchive, Loader2 } from 'lucide-react';
 
 export function LogsList() {
   const {
@@ -33,14 +38,35 @@ export function LogsList() {
   });
   const downloading = download.isPending ? download.variables?.filename : null;
 
+  const downloadAll = useToastMutation({
+    mutationFn: async () => {
+      const file = (await downloadAllLogsApiAdminLogsDownloadAllGet({
+        responseStyle: 'fields',
+      })) as unknown as FileResponse;
+      saveFileResponse(file, 'logs.zip');
+    },
+    errorMessage: 'Failed to download log files',
+  });
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Application Logs</CardTitle>
-        <CardDescription className="mt-1">
-          Daily rotating log files. The current day&apos;s log is <code>app.log</code>; older logs are suffixed with
-          their date.
-        </CardDescription>
+      <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <div>
+          <CardTitle>Application Logs</CardTitle>
+          <CardDescription className="mt-1">
+            Daily rotating log files. The current day&apos;s log is <code>app.log</code>; older logs are suffixed with
+            their date.
+          </CardDescription>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => downloadAll.mutate()}
+          disabled={!logFiles?.length || downloadAll.isPending}
+        >
+          {downloadAll.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileArchive className="h-4 w-4" />}
+          Download all
+        </Button>
       </CardHeader>
       <CardContent>
         {isLoading ? (

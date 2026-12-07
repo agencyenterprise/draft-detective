@@ -2,12 +2,17 @@
 Admin endpoints for listing and downloading daily log files.
 """
 
-from datetime import datetime
+import os
+import tempfile
+import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.types import Receive, Scope, Send
 
 from lib.api.auth import require_admin
 from lib.config.env import config as env_config
@@ -30,8 +35,15 @@ def _list_log_files() -> list[Path]:
     log_dir = _get_log_dir()
     if not log_dir.exists():
         return []
+    resolved_dir = log_dir.resolve()
     return sorted(
-        (f for f in log_dir.iterdir() if f.is_file() and f.name.startswith("app.log")),
+        (
+            f
+            for f in log_dir.iterdir()
+            if f.is_file()
+            and f.name.startswith("app.log")
+            and f.resolve().is_relative_to(resolved_dir)
+        ),
         key=lambda f: f.stat().st_mtime,
         reverse=True,
     )
@@ -60,6 +72,52 @@ async def list_logs(_admin: User = Depends(require_admin)) -> list[LogFileInfo]:
         )
         for f in files
     ]
+
+
+def _write_logs_zip(files: list[Path]) -> Path:
+    """Compress *files* into a temporary zip on disk and return its path; the caller deletes it."""
+    fd, zip_path = tempfile.mkstemp(suffix=".zip")
+    try:
+        with (
+            os.fdopen(fd, "wb") as out,
+            zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive,
+        ):
+            for f in files:
+                try:
+                    archive.write(f, arcname=f.name)
+                except FileNotFoundError:
+                    continue  # rotated away since it was listed
+    except BaseException:
+        Path(zip_path).unlink(missing_ok=True)
+        raise
+    return Path(zip_path)
+
+
+class _TempFileResponse(FileResponse):
+    """A FileResponse that deletes its file once sent, even when the client disconnects mid-download.
+
+    A background task wouldn't do: Starlette runs it only after a send that succeeds.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            Path(self.path).unlink(missing_ok=True)
+
+
+@router.get("/download-all")
+async def download_all_logs(_admin: User = Depends(require_admin)) -> FileResponse:
+    """Download every log file in one zip. Logs can be large, so the zip goes to a temp file, not memory."""
+    files = _list_log_files()
+    if not files:
+        raise HTTPException(status_code=404, detail="No log files found")
+    zip_path = await run_in_threadpool(_write_logs_zip, files)
+    return _TempFileResponse(
+        path=str(zip_path),
+        media_type="application/zip",
+        filename=f"logs-{datetime.now(UTC):%Y-%m-%d}.zip",
+    )
 
 
 @router.get("/download/{filename}")
