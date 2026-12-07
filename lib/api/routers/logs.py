@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from starlette.background import BackgroundTask
+from starlette.types import Receive, Scope, Send
 
 from lib.api.auth import require_admin
 from lib.config.env import config as env_config
@@ -93,6 +93,19 @@ def _write_logs_zip(files: list[Path]) -> Path:
     return Path(zip_path)
 
 
+class _TempFileResponse(FileResponse):
+    """A FileResponse that deletes its file once sent, even when the client disconnects mid-download.
+
+    A background task wouldn't do: Starlette runs it only after a send that succeeds.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            Path(self.path).unlink(missing_ok=True)
+
+
 @router.get("/download-all")
 async def download_all_logs(_admin: User = Depends(require_admin)) -> FileResponse:
     """Download every log file in one zip. Logs can be large, so the zip goes to a temp file, not memory."""
@@ -100,11 +113,10 @@ async def download_all_logs(_admin: User = Depends(require_admin)) -> FileRespon
     if not files:
         raise HTTPException(status_code=404, detail="No log files found")
     zip_path = await run_in_threadpool(_write_logs_zip, files)
-    return FileResponse(
+    return _TempFileResponse(
         path=str(zip_path),
         media_type="application/zip",
         filename=f"logs-{datetime.now(UTC):%Y-%m-%d}.zip",
-        background=BackgroundTask(zip_path.unlink, missing_ok=True),
     )
 
 

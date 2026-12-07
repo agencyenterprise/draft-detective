@@ -32,6 +32,17 @@ def _patch_log_dir(tmp_path: Path):
     )
 
 
+_HTTP_GET_SCOPE = {"type": "http", "method": "GET", "headers": []}
+
+
+async def _no_receive():
+    return {"type": "http.disconnect"}
+
+
+async def _discard_send(message):
+    pass
+
+
 def _make_log_dir(tmp_path: Path) -> Path:
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
@@ -292,8 +303,24 @@ async def test_download_all_logs_zips_every_log_file(tmp_path):
         assert sorted(archive.namelist()) == ["app.log", "app.log.2024-01-01"]
         assert archive.read("app.log.2024-01-01") == b"rotated\n"
 
-    assert response.background is not None
-    await response.background()
+    await response(_HTTP_GET_SCOPE, _no_receive, _discard_send)
+    assert not Path(response.path).exists()
+
+
+@pytest.mark.asyncio
+async def test_download_all_logs_deletes_the_zip_when_the_client_disconnects(tmp_path):
+    """An aborted download still removes the temp zip."""
+    log_dir = _make_log_dir(tmp_path)
+    (log_dir / "app.log").write_text("today\n")
+
+    with _patch_log_dir(tmp_path):
+        response = await download_all_logs()
+
+    async def failing_send(message):
+        raise OSError("client went away")
+
+    with pytest.raises(OSError):
+        await response(_HTTP_GET_SCOPE, _no_receive, failing_send)
     assert not Path(response.path).exists()
 
 
