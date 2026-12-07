@@ -1,6 +1,8 @@
 """Unit tests for the admin logs router."""
 
+import tempfile
 import time
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +13,8 @@ from fastapi.responses import FileResponse
 from lib.api.routers.logs import (
     _list_log_files,
     _resolve_safe_path,
+    _write_logs_zip,
+    download_all_logs,
     download_log,
     list_logs,
 )
@@ -26,6 +30,17 @@ def _patch_log_dir(tmp_path: Path):
         "lib.api.routers.logs.env_config.FILE_UPLOADS_MOUNT_PATH",
         str(tmp_path),
     )
+
+
+_HTTP_GET_SCOPE = {"type": "http", "method": "GET", "headers": []}
+
+
+async def _no_receive():
+    return {"type": "http.disconnect"}
+
+
+async def _discard_send(message):
+    pass
 
 
 def _make_log_dir(tmp_path: Path) -> Path:
@@ -261,3 +276,109 @@ async def test_download_log_nonexistent_raises_404(tmp_path):
             await download_log(filename="app.log.2099-01-01")
 
     assert exc_info.value.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# download_all_logs endpoint
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_download_all_logs_zips_every_log_file(tmp_path):
+    """The zip holds every app.log* file under its own name, and nothing else."""
+    log_dir = _make_log_dir(tmp_path)
+    (log_dir / "app.log").write_text("today\n")
+    (log_dir / "app.log.2024-01-01").write_text("rotated\n")
+    (log_dir / "error.log").write_text("not a log we serve\n")
+
+    with _patch_log_dir(tmp_path):
+        response = await download_all_logs()
+
+    assert isinstance(response, FileResponse)
+    assert response.media_type == "application/zip"
+    assert response.headers["content-disposition"].startswith(
+        'attachment; filename="logs-'
+    )
+    with zipfile.ZipFile(response.path) as archive:
+        assert sorted(archive.namelist()) == ["app.log", "app.log.2024-01-01"]
+        assert archive.read("app.log.2024-01-01") == b"rotated\n"
+
+    await response(_HTTP_GET_SCOPE, _no_receive, _discard_send)
+    assert not Path(response.path).exists()
+
+
+@pytest.mark.asyncio
+async def test_download_all_logs_deletes_the_zip_when_the_client_disconnects(tmp_path):
+    """An aborted download still removes the temp zip."""
+    log_dir = _make_log_dir(tmp_path)
+    (log_dir / "app.log").write_text("today\n")
+
+    with _patch_log_dir(tmp_path):
+        response = await download_all_logs()
+
+    async def failing_send(message):
+        raise OSError("client went away")
+
+    with pytest.raises(OSError):
+        await response(_HTTP_GET_SCOPE, _no_receive, failing_send)
+    assert not Path(response.path).exists()
+
+
+@pytest.mark.asyncio
+async def test_download_all_logs_without_files_raises_404(tmp_path):
+    """No log files means nothing to zip: 404, not an empty archive."""
+    _make_log_dir(tmp_path)
+
+    with _patch_log_dir(tmp_path):
+        with pytest.raises(HTTPException) as exc_info:
+            await download_all_logs()
+
+    assert exc_info.value.status_code == 404
+
+
+def test_write_logs_zip_skips_a_file_rotated_away(tmp_path):
+    """A file renamed by the midnight rotation after listing is left out, not a 500."""
+    present = tmp_path / "app.log.2024-01-01"
+    present.write_text("kept\n")
+
+    zip_path = _write_logs_zip([tmp_path / "app.log", present])
+
+    with zipfile.ZipFile(zip_path) as archive:
+        assert archive.namelist() == ["app.log.2024-01-01"]
+    zip_path.unlink()
+
+
+def test_write_logs_zip_deletes_the_partial_zip_on_failure(tmp_path):
+    """A failed write leaves no temp zip behind."""
+    log_file = tmp_path / "app.log"
+    log_file.write_text("x")
+    created: list[str] = []
+    real_mkstemp = tempfile.mkstemp
+
+    def tracking_mkstemp(*args, **kwargs):
+        fd, path = real_mkstemp(*args, dir=tmp_path, **kwargs)
+        created.append(path)
+        return fd, path
+
+    with (
+        patch("lib.api.routers.logs.tempfile.mkstemp", tracking_mkstemp),
+        patch("zipfile.ZipFile.write", side_effect=OSError("disk full")),
+        pytest.raises(OSError),
+    ):
+        _write_logs_zip([log_file])
+
+    assert created and not Path(created[0]).exists()
+
+
+def test_list_log_files_skips_symlinks_out_of_the_log_dir(tmp_path):
+    """An app.log* symlink to a file outside the log dir is neither listed nor zipped."""
+    log_dir = _make_log_dir(tmp_path)
+    (log_dir / "app.log").write_text("real")
+    secret = tmp_path / "secret.txt"
+    secret.write_text("sensitive")
+    (log_dir / "app.log.evil").symlink_to(secret)
+
+    with _patch_log_dir(tmp_path):
+        result = _list_log_files()
+
+    assert [f.name for f in result] == ["app.log"]
