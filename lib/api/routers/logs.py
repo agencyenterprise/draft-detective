@@ -35,8 +35,15 @@ def _list_log_files() -> list[Path]:
     log_dir = _get_log_dir()
     if not log_dir.exists():
         return []
+    resolved_dir = log_dir.resolve()
     return sorted(
-        (f for f in log_dir.iterdir() if f.is_file() and f.name.startswith("app.log")),
+        (
+            f
+            for f in log_dir.iterdir()
+            if f.is_file()
+            and f.name.startswith("app.log")
+            and f.resolve().is_relative_to(resolved_dir)
+        ),
         key=lambda f: f.stat().st_mtime,
         reverse=True,
     )

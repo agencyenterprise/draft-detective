@@ -341,3 +341,17 @@ def test_write_logs_zip_deletes_the_partial_zip_on_failure(tmp_path):
         _write_logs_zip([log_file])
 
     assert created and not Path(created[0]).exists()
+
+
+def test_list_log_files_skips_symlinks_out_of_the_log_dir(tmp_path):
+    """An app.log* symlink to a file outside the log dir is neither listed nor zipped."""
+    log_dir = _make_log_dir(tmp_path)
+    (log_dir / "app.log").write_text("real")
+    secret = tmp_path / "secret.txt"
+    secret.write_text("sensitive")
+    (log_dir / "app.log.evil").symlink_to(secret)
+
+    with _patch_log_dir(tmp_path):
+        result = _list_log_files()
+
+    assert [f.name for f in result] == ["app.log"]
