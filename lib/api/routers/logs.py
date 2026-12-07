@@ -2,12 +2,17 @@
 Admin endpoints for listing and downloading daily log files.
 """
 
-from datetime import datetime
+import os
+import tempfile
+import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from lib.api.auth import require_admin
 from lib.config.env import config as env_config
@@ -60,6 +65,33 @@ async def list_logs(_admin: User = Depends(require_admin)) -> list[LogFileInfo]:
         )
         for f in files
     ]
+
+
+def _write_logs_zip(files: list[Path]) -> Path:
+    """Compress *files* into a temporary zip on disk and return its path; the caller deletes it."""
+    fd, zip_path = tempfile.mkstemp(suffix=".zip")
+    with (
+        os.fdopen(fd, "wb") as out,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive,
+    ):
+        for f in files:
+            archive.write(f, arcname=f.name)
+    return Path(zip_path)
+
+
+@router.get("/download-all")
+async def download_all_logs(_admin: User = Depends(require_admin)) -> FileResponse:
+    """Download every log file in one zip. Logs can be large, so the zip goes to a temp file, not memory."""
+    files = _list_log_files()
+    if not files:
+        raise HTTPException(status_code=404, detail="No log files found")
+    zip_path = await run_in_threadpool(_write_logs_zip, files)
+    return FileResponse(
+        path=str(zip_path),
+        media_type="application/zip",
+        filename=f"logs-{datetime.now(UTC):%Y-%m-%d}.zip",
+        background=BackgroundTask(zip_path.unlink, missing_ok=True),
+    )
 
 
 @router.get("/download/{filename}")

@@ -1,6 +1,7 @@
 """Unit tests for the admin logs router."""
 
 import time
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +12,7 @@ from fastapi.responses import FileResponse
 from lib.api.routers.logs import (
     _list_log_files,
     _resolve_safe_path,
+    download_all_logs,
     download_log,
     list_logs,
 )
@@ -259,5 +261,47 @@ async def test_download_log_nonexistent_raises_404(tmp_path):
     with _patch_log_dir(tmp_path):
         with pytest.raises(HTTPException) as exc_info:
             await download_log(filename="app.log.2099-01-01")
+
+    assert exc_info.value.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# download_all_logs endpoint
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_download_all_logs_zips_every_log_file(tmp_path):
+    """The zip holds every app.log* file under its own name, and nothing else."""
+    log_dir = _make_log_dir(tmp_path)
+    (log_dir / "app.log").write_text("today\n")
+    (log_dir / "app.log.2024-01-01").write_text("rotated\n")
+    (log_dir / "error.log").write_text("not a log we serve\n")
+
+    with _patch_log_dir(tmp_path):
+        response = await download_all_logs()
+
+    assert isinstance(response, FileResponse)
+    assert response.media_type == "application/zip"
+    assert response.headers["content-disposition"].startswith(
+        'attachment; filename="logs-'
+    )
+    with zipfile.ZipFile(response.path) as archive:
+        assert sorted(archive.namelist()) == ["app.log", "app.log.2024-01-01"]
+        assert archive.read("app.log.2024-01-01") == b"rotated\n"
+
+    assert response.background is not None
+    await response.background()
+    assert not Path(response.path).exists()
+
+
+@pytest.mark.asyncio
+async def test_download_all_logs_without_files_raises_404(tmp_path):
+    """No log files means nothing to zip: 404, not an empty archive."""
+    _make_log_dir(tmp_path)
+
+    with _patch_log_dir(tmp_path):
+        with pytest.raises(HTTPException) as exc_info:
+            await download_all_logs()
 
     assert exc_info.value.status_code == 404

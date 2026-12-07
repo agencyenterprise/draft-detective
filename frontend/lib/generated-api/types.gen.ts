@@ -7085,6 +7085,20 @@ export type ListLogsApiAdminLogsGetResponses = {
 
 export type ListLogsApiAdminLogsGetResponse = ListLogsApiAdminLogsGetResponses[keyof ListLogsApiAdminLogsGetResponses];
 
+export type DownloadAllLogsApiAdminLogsDownloadAllGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/admin/logs/download-all';
+};
+
+export type DownloadAllLogsApiAdminLogsDownloadAllGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
 export type DownloadLogApiAdminLogsDownloadFilenameGetData = {
   body?: never;
   path: {
