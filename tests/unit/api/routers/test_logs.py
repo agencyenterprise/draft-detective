@@ -1,5 +1,6 @@
 """Unit tests for the admin logs router."""
 
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -12,6 +13,7 @@ from fastapi.responses import FileResponse
 from lib.api.routers.logs import (
     _list_log_files,
     _resolve_safe_path,
+    _write_logs_zip,
     download_all_logs,
     download_log,
     list_logs,
@@ -305,3 +307,37 @@ async def test_download_all_logs_without_files_raises_404(tmp_path):
             await download_all_logs()
 
     assert exc_info.value.status_code == 404
+
+
+def test_write_logs_zip_skips_a_file_rotated_away(tmp_path):
+    """A file renamed by the midnight rotation after listing is left out, not a 500."""
+    present = tmp_path / "app.log.2024-01-01"
+    present.write_text("kept\n")
+
+    zip_path = _write_logs_zip([tmp_path / "app.log", present])
+
+    with zipfile.ZipFile(zip_path) as archive:
+        assert archive.namelist() == ["app.log.2024-01-01"]
+    zip_path.unlink()
+
+
+def test_write_logs_zip_deletes_the_partial_zip_on_failure(tmp_path):
+    """A failed write leaves no temp zip behind."""
+    log_file = tmp_path / "app.log"
+    log_file.write_text("x")
+    created: list[str] = []
+    real_mkstemp = tempfile.mkstemp
+
+    def tracking_mkstemp(*args, **kwargs):
+        fd, path = real_mkstemp(*args, dir=tmp_path, **kwargs)
+        created.append(path)
+        return fd, path
+
+    with (
+        patch("lib.api.routers.logs.tempfile.mkstemp", tracking_mkstemp),
+        patch("zipfile.ZipFile.write", side_effect=OSError("disk full")),
+        pytest.raises(OSError),
+    ):
+        _write_logs_zip([log_file])
+
+    assert created and not Path(created[0]).exists()

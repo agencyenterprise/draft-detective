@@ -70,12 +70,19 @@ async def list_logs(_admin: User = Depends(require_admin)) -> list[LogFileInfo]:
 def _write_logs_zip(files: list[Path]) -> Path:
     """Compress *files* into a temporary zip on disk and return its path; the caller deletes it."""
     fd, zip_path = tempfile.mkstemp(suffix=".zip")
-    with (
-        os.fdopen(fd, "wb") as out,
-        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive,
-    ):
-        for f in files:
-            archive.write(f, arcname=f.name)
+    try:
+        with (
+            os.fdopen(fd, "wb") as out,
+            zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive,
+        ):
+            for f in files:
+                try:
+                    archive.write(f, arcname=f.name)
+                except FileNotFoundError:
+                    continue  # rotated away since it was listed
+    except BaseException:
+        Path(zip_path).unlink(missing_ok=True)
+        raise
     return Path(zip_path)
 
 
