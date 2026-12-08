@@ -2,11 +2,10 @@
 
 Provides centralized logging setup with support for rich console output
 or simple stdout/stderr handlers based on environment configuration.
-Always writes logs to daily rotating files under FILE_UPLOADS_MOUNT_PATH/logs.
+Always writes logs to daily files under FILE_UPLOADS_MOUNT_PATH/logs, one per process.
 """
 
 import logging
-import logging.handlers
 import sys
 import warnings
 from pathlib import Path
@@ -14,6 +13,7 @@ from pathlib import Path
 from rich.logging import RichHandler
 
 from lib.config.env import config as env_config
+from lib.config.log_files import DailyProcessFileHandler
 
 logger = logging.getLogger(__name__)
 
@@ -118,10 +118,11 @@ def _attach_simple_stdout_stderr_handlers(logger: logging.Logger) -> None:
 
 
 def _attach_file_handler(logger: logging.Logger) -> None:
-    """Attach a daily-rotating file handler to the logger.
+    """Attach a handler that writes this process's own daily log file.
 
-    Creates a TimedRotatingFileHandler that rotates at midnight, keeping
-    90 days of log files. The log directory is created if it does not exist.
+    The API runs several workers per pod and several pods on one shared volume,
+    so each process writes its own file and keeps 90 days of them (see
+    ``lib/config/log_files.py``). The log directory is created if it does not exist.
 
     Args:
         logger: The logger instance to attach the handler to.
@@ -129,13 +130,7 @@ def _attach_file_handler(logger: logging.Logger) -> None:
     log_dir = Path(env_config.FILE_UPLOADS_MOUNT_PATH) / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
 
-    log_file = log_dir / "app.log"
-    file_handler = logging.handlers.TimedRotatingFileHandler(
-        filename=str(log_file),
-        when="midnight",
-        backupCount=90,
-        encoding="utf-8",
-    )
+    file_handler = DailyProcessFileHandler(log_dir, retention_days=90)
     file_handler.setLevel(logging.INFO)
     file_handler.setFormatter(
         logging.Formatter(

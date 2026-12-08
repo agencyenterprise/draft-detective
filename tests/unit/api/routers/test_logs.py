@@ -1,8 +1,9 @@
 """Unit tests for the admin logs router."""
 
+import os
 import tempfile
-import time
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,10 +13,9 @@ from fastapi.responses import FileResponse
 
 from lib.api.routers.logs import (
     _list_log_files,
-    _resolve_safe_path,
     _write_logs_zip,
     download_all_logs,
-    download_log,
+    download_log_day,
     list_logs,
 )
 
@@ -49,82 +49,8 @@ def _make_log_dir(tmp_path: Path) -> Path:
     return log_dir
 
 
-# ---------------------------------------------------------------------------
-# _resolve_safe_path
-# ---------------------------------------------------------------------------
-
-
-def test_resolve_safe_path_valid_file(tmp_path):
-    """A file that exists inside the log directory is returned."""
-    log_dir = _make_log_dir(tmp_path)
-    log_file = log_dir / "app.log"
-    log_file.write_text("hello")
-
-    with _patch_log_dir(tmp_path):
-        result = _resolve_safe_path("app.log")
-
-    assert result == log_file.resolve()
-
-
-def test_resolve_safe_path_dot_dot_traversal(tmp_path):
-    """Classic ../ traversal is rejected with 400."""
-    _make_log_dir(tmp_path)
-
-    with _patch_log_dir(tmp_path):
-        with pytest.raises(HTTPException) as exc_info:
-            _resolve_safe_path("../../../etc/passwd")
-
-    assert exc_info.value.status_code == 400
-
-
-def test_resolve_safe_path_sibling_dir_bypass(tmp_path):
-    """A path escaping into a sibling directory is rejected with 400.
-
-    This is the specific case that broke the old str.startswith() check:
-    if log_dir is /uploads/logs, a candidate at /uploads/logs-evil/secret
-    would pass startswith('/uploads/logs') but is correctly rejected by
-    is_relative_to().
-    """
-    _make_log_dir(tmp_path)
-
-    # Create the sibling directory and a file inside it to ensure the path
-    # exists — the old code would only catch this via a 404 (file not found),
-    # not via the traversal guard.
-    evil_dir = tmp_path / "logs-evil"
-    evil_dir.mkdir()
-    (evil_dir / "secret").write_text("sensitive")
-
-    with _patch_log_dir(tmp_path):
-        with pytest.raises(HTTPException) as exc_info:
-            _resolve_safe_path("../logs-evil/secret")
-
-    assert exc_info.value.status_code == 400
-
-
-def test_resolve_safe_path_absolute_path_rejected(tmp_path):
-    """An absolute path as filename is rejected with 400.
-
-    Python's Path joining replaces the base when the right operand is absolute,
-    e.g. Path('/a/b') / '/c/d' == Path('/c/d'). is_relative_to() must catch this.
-    """
-    _make_log_dir(tmp_path)
-
-    with _patch_log_dir(tmp_path):
-        with pytest.raises(HTTPException) as exc_info:
-            _resolve_safe_path("/etc/passwd")
-
-    assert exc_info.value.status_code == 400
-
-
-def test_resolve_safe_path_nonexistent_file_raises_404(tmp_path):
-    """A filename that stays within the log dir but does not exist returns 404."""
-    _make_log_dir(tmp_path)
-
-    with _patch_log_dir(tmp_path):
-        with pytest.raises(HTTPException) as exc_info:
-            _resolve_safe_path("app.log.2024-01-01")
-
-    assert exc_info.value.status_code == 404
+def _set_mtime(path: Path, when: datetime) -> None:
+    os.utime(path, (when.timestamp(), when.timestamp()))
 
 
 # ---------------------------------------------------------------------------
@@ -145,44 +71,17 @@ def test_list_log_files_filters_non_app_log_files(tmp_path):
     log_dir = _make_log_dir(tmp_path)
     (log_dir / "app.log").write_text("current")
     (log_dir / "app.log.2024-01-01").write_text("rotated")
+    (log_dir / "app.log.2024-01-02.api-a.7").write_text("per process")
     (log_dir / "error.log").write_text("should be ignored")
     (log_dir / "README.txt").write_text("also ignored")
 
     with _patch_log_dir(tmp_path):
         result = _list_log_files()
 
-    names = {f.name for f in result}
-    assert "app.log" in names
-    assert "app.log.2024-01-01" in names
-    assert "error.log" not in names
-    assert "README.txt" not in names
-
-
-def test_list_log_files_sorted_newest_first(tmp_path):
-    """Files are returned sorted by modification time, newest first."""
-    log_dir = _make_log_dir(tmp_path)
-
-    oldest = log_dir / "app.log.2024-01-01"
-    oldest.write_text("old")
-    oldest.touch()
-    time.sleep(0.02)
-
-    middle = log_dir / "app.log.2024-06-01"
-    middle.write_text("middle")
-    middle.touch()
-    time.sleep(0.02)
-
-    newest = log_dir / "app.log"
-    newest.write_text("new")
-    newest.touch()
-
-    with _patch_log_dir(tmp_path):
-        result = _list_log_files()
-
     assert [f.name for f in result] == [
         "app.log",
-        "app.log.2024-06-01",
         "app.log.2024-01-01",
+        "app.log.2024-01-02.api-a.7",
     ]
 
 
@@ -203,77 +102,94 @@ async def test_list_logs_returns_empty_list(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_list_logs_returns_correct_metadata(tmp_path):
-    """Returns LogFileInfo with the correct filename, size, and mtime."""
+async def test_list_logs_groups_every_process_file_by_day_newest_first(tmp_path):
+    """One entry per day, summing the files every process wrote that day."""
     log_dir = _make_log_dir(tmp_path)
-    log_file = log_dir / "app.log"
-    log_file.write_text("log content")
+    (log_dir / "app.log.2026-12-03.api-a.7").write_text("12345")
+    (log_dir / "app.log.2026-12-03.api-b.9").write_text("123")
+    (log_dir / "app.log.2026-12-04.api-a.7").write_text("1")
+    _set_mtime(log_dir / "app.log.2026-12-03.api-a.7", datetime(2026, 12, 3, 22))
+    _set_mtime(log_dir / "app.log.2026-12-03.api-b.9", datetime(2026, 12, 3, 23, 59))
 
     with _patch_log_dir(tmp_path):
         result = await list_logs()
 
-    assert len(result) == 1
-    info = result[0]
-    assert info.filename == "app.log"
-    assert info.size_bytes == log_file.stat().st_size
-    assert info.modified_at is not None
+    assert [(d.date, d.file_count, d.size_bytes) for d in result] == [
+        ("2026-12-04", 1, 1),
+        ("2026-12-03", 2, 8),
+    ]
+    assert result[1].modified_at == datetime(2026, 12, 3, 23, 59)
 
 
 @pytest.mark.asyncio
-async def test_list_logs_multiple_files_newest_first(tmp_path):
-    """Multiple log files are listed newest first."""
+async def test_list_logs_files_from_before_per_day_names_join_their_day(tmp_path):
+    """Old rotated files go by the date in their name, the old app.log by its last write."""
     log_dir = _make_log_dir(tmp_path)
-    (log_dir / "app.log.2024-01-01").write_text("old")
-    time.sleep(0.02)
-    (log_dir / "app.log").write_text("new")
+    (log_dir / "app.log.2026-12-03").write_text("rotated")
+    (log_dir / "app.log.2026-12-03.api-a.7").write_text("new style")
+    (log_dir / "app.log").write_text("last shared file")
+    _set_mtime(log_dir / "app.log", datetime(2026, 12, 5, 10))
 
     with _patch_log_dir(tmp_path):
         result = await list_logs()
 
-    assert result[0].filename == "app.log"
-    assert result[1].filename == "app.log.2024-01-01"
+    assert [(d.date, d.file_count) for d in result] == [
+        ("2026-12-05", 1),
+        ("2026-12-03", 2),
+    ]
 
 
 # ---------------------------------------------------------------------------
-# download_log endpoint
+# download_log_day endpoint
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_download_log_returns_file_response(tmp_path):
-    """A valid log file download returns a FileResponse with correct attributes."""
+async def test_download_log_day_zips_only_that_days_files(tmp_path):
+    """The zip holds the day's files from every process, and nothing from other days."""
     log_dir = _make_log_dir(tmp_path)
-    log_file = log_dir / "app.log"
-    log_file.write_text("log line 1\nlog line 2\n")
+    (log_dir / "app.log.2026-12-03.api-a.7").write_text("a\n")
+    (log_dir / "app.log.2026-12-03.api-b.9").write_text("b\n")
+    (log_dir / "app.log.2026-12-04.api-a.7").write_text("next day\n")
 
     with _patch_log_dir(tmp_path):
-        response = await download_log(filename="app.log")
+        response = await download_log_day(day="2026-12-03")
 
-    assert isinstance(response, FileResponse)
-    assert response.media_type == "text/plain"
-    assert response.headers["content-disposition"] == 'attachment; filename="app.log"'
+    assert response.media_type == "application/zip"
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="logs-2026-12-03.zip"'
+    )
+    with zipfile.ZipFile(response.path) as archive:
+        assert sorted(archive.namelist()) == [
+            "app.log.2026-12-03.api-a.7",
+            "app.log.2026-12-03.api-b.9",
+        ]
+    await response(_HTTP_GET_SCOPE, _no_receive, _discard_send)
+    assert not Path(response.path).exists()
 
 
 @pytest.mark.asyncio
-async def test_download_log_traversal_raises_400(tmp_path):
-    """A path traversal attempt raises HTTP 400."""
+@pytest.mark.parametrize("day", ["../etc", "2026-12-3", "2026-12-03.api-a.7", ""])
+async def test_download_log_day_rejects_anything_but_a_date(tmp_path, day):
+    """Only YYYY-MM-DD is accepted: 400, before touching the file system."""
     _make_log_dir(tmp_path)
 
     with _patch_log_dir(tmp_path):
         with pytest.raises(HTTPException) as exc_info:
-            await download_log(filename="../../../etc/passwd")
+            await download_log_day(day=day)
 
     assert exc_info.value.status_code == 400
 
 
 @pytest.mark.asyncio
-async def test_download_log_nonexistent_raises_404(tmp_path):
-    """A valid-looking but absent filename raises HTTP 404."""
-    _make_log_dir(tmp_path)
+async def test_download_log_day_without_files_raises_404(tmp_path):
+    """A day with no log files is a 404, not an empty archive."""
+    log_dir = _make_log_dir(tmp_path)
+    (log_dir / "app.log.2026-12-04.api-a.7").write_text("x")
 
     with _patch_log_dir(tmp_path):
         with pytest.raises(HTTPException) as exc_info:
-            await download_log(filename="app.log.2099-01-01")
+            await download_log_day(day="2026-12-03")
 
     assert exc_info.value.status_code == 404
 
@@ -336,8 +252,8 @@ async def test_download_all_logs_without_files_raises_404(tmp_path):
     assert exc_info.value.status_code == 404
 
 
-def test_write_logs_zip_skips_a_file_rotated_away(tmp_path):
-    """A file renamed by the midnight rotation after listing is left out, not a 500."""
+def test_write_logs_zip_skips_a_file_deleted_since_listing(tmp_path):
+    """A file the retention cleanup deleted after listing is left out, not a 500."""
     present = tmp_path / "app.log.2024-01-01"
     present.write_text("kept\n")
 

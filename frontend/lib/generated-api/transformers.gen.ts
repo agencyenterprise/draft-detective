@@ -186,7 +186,7 @@ export const getAdminFeedbacksApiAdminFeedbacksGetResponseTransformer = async (
   return data;
 };
 
-const logFileInfoSchemaResponseTransformer = (data: any) => {
+const logDayInfoSchemaResponseTransformer = (data: any) => {
   data.modified_at = new Date(data.modified_at);
   return data;
 };
@@ -194,7 +194,7 @@ const logFileInfoSchemaResponseTransformer = (data: any) => {
 export const listLogsApiAdminLogsGetResponseTransformer = async (
   data: any,
 ): Promise<ListLogsApiAdminLogsGetResponse> => {
-  data = data.map((item: any) => logFileInfoSchemaResponseTransformer(item));
+  data = data.map((item: any) => logDayInfoSchemaResponseTransformer(item));
   return data;
 };
 
