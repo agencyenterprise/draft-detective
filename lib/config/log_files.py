@@ -12,12 +12,13 @@ import logging
 import os
 import re
 import socket
+import threading
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 LOG_FILE_PREFIX = "app.log"
-_UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
+_UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def log_file_name(day: date, host: str, pid: int) -> str:
@@ -30,14 +31,15 @@ def log_file_name(day: date, host: str, pid: int) -> str:
 def delete_expired_logs(log_dir: Path, retention_days: int, now: float) -> None:
     """Delete log files last written more than *retention_days* ago.
 
-    Every process runs this, so another one may delete a file first; that's fine.
+    Best effort: every process runs this, so another one may delete a file first, and a
+    file this process can't inspect or delete is left for the next run.
     """
     cutoff = now - retention_days * 86400
     for path in log_dir.glob(f"{LOG_FILE_PREFIX}*"):
         try:
             if path.is_file() and path.stat().st_mtime < cutoff:
                 path.unlink()
-        except FileNotFoundError:
+        except OSError:
             continue
 
 
@@ -53,7 +55,8 @@ class DailyProcessFileHandler(logging.FileHandler):
     The day is the record's local date, like the timestamp the formatter prints, so a
     record made just before midnight and emitted just after still goes to its own day.
     A forked child moves to a file with its own pid on its first record, so no file
-    ever gets a second writer.
+    ever gets a second writer. Expired files are deleted in a background thread, once
+    per day, so logging never waits on a scan of the shared log directory.
     """
 
     def __init__(self, log_dir: Path, retention_days: int) -> None:
@@ -62,8 +65,10 @@ class DailyProcessFileHandler(logging.FileHandler):
         self._host = socket.gethostname()
         self._pid = os.getpid()
         self._set_day(date.today())
+        self._cleaned_day: date | None = None
+        self._cleanup: threading.Thread | None = None
         super().__init__(self._path(), encoding="utf-8", delay=True)
-        delete_expired_logs(log_dir, retention_days, time.time())
+        self._clean_up_once_for(self._day, time.time())
 
     def _set_day(self, day: date) -> None:
         self._day = day
@@ -86,12 +91,23 @@ class DailyProcessFileHandler(logging.FileHandler):
 
     def _switch_file(self, created: float) -> None:
         day = datetime.fromtimestamp(created).date()
-        newer_day = day > self._day
         if self.stream is not None:
             self.stream.close()
             self.stream = None  # type: ignore[assignment]  # FileHandler reopens it on the next emit
         self._pid = os.getpid()
         self._set_day(day)
         self.baseFilename = os.path.abspath(self._path())
-        if newer_day:
-            delete_expired_logs(self._log_dir, self._retention_days, created)
+        self._clean_up_once_for(day, created)
+
+    def _clean_up_once_for(self, day: date, now: float) -> None:
+        """Start the day's cleanup, unless it ran for this day or a later one already."""
+        if self._cleaned_day is not None and day <= self._cleaned_day:
+            return
+        self._cleaned_day = day
+        self._cleanup = threading.Thread(
+            target=delete_expired_logs,
+            args=(self._log_dir, self._retention_days, now),
+            name="log-retention",
+            daemon=True,
+        )
+        self._cleanup.start()

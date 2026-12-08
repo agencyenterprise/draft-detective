@@ -44,6 +44,10 @@ def test_log_file_name_puts_the_day_first_and_cleans_the_host():
     )
 
 
+def test_log_file_name_keeps_dots_so_distinct_hosts_never_share_a_file():
+    assert log_file_name(DAY1, "api.a", 7) != log_file_name(DAY1, "api-a", 7)
+
+
 def test_records_go_to_this_process_file_for_their_day(tmp_path):
     handler = _handler(tmp_path)
     handler.handle(_record(_at(DAY1, 23), "late on day 1"))
@@ -119,9 +123,43 @@ def test_new_day_deletes_expired_logs(tmp_path):
     os.utime(expired, (old, old))
 
     handler.handle(_record(_at(DAY2, 1), "day 2"))
+    assert handler._cleanup is not None
+    handler._cleanup.join(timeout=10)
     handler.close()
 
     assert not expired.exists()
+
+
+def test_cleanup_runs_once_per_day_even_when_a_late_record_goes_back(tmp_path):
+    handler = _handler(tmp_path)
+    with patch("lib.config.log_files.delete_expired_logs") as delete:
+        handler.handle(_record(_at(DAY2, 0) + 1, "day 2"))
+        handler.handle(_record(_at(DAY2, 0) - 1, "late day 1"))
+        handler.handle(_record(_at(DAY2, 0) + 2, "day 2 again"))
+        assert handler._cleanup is not None
+        handler._cleanup.join(timeout=10)
+    handler.close()
+
+    assert delete.call_count == 1
+
+
+def test_cleanup_skips_files_it_cannot_delete(tmp_path):
+    expired = tmp_path / "app.log.2026-08-01.api-a.7"
+    deletable = tmp_path / "app.log.2026-08-02.api-a.7"
+    for path in (expired, deletable):
+        path.write_text("x")
+        os.utime(path, (0, 0))
+    real_unlink = Path.unlink
+
+    def unlink(self: Path, missing_ok: bool = False) -> None:
+        if self == expired:
+            raise PermissionError("read-only")
+        real_unlink(self, missing_ok=missing_ok)
+
+    with patch.object(Path, "unlink", unlink):
+        delete_expired_logs(tmp_path, retention_days=90, now=time.time())
+
+    assert expired.exists() and not deletable.exists()
 
 
 _WRITER = textwrap.dedent(
