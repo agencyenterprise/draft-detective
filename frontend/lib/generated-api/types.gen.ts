@@ -3043,13 +3043,17 @@ export type LocatedQuote = {
 };
 
 /**
- * LogFileInfo
+ * LogDayInfo
  */
-export type LogFileInfo = {
+export type LogDayInfo = {
   /**
-   * Filename
+   * Date
    */
-  filename: string;
+  date: string;
+  /**
+   * File Count
+   */
+  file_count: number;
   /**
    * Size Bytes
    */
@@ -7080,7 +7084,7 @@ export type ListLogsApiAdminLogsGetResponses = {
    *
    * Successful Response
    */
-  200: Array<LogFileInfo>;
+  200: Array<LogDayInfo>;
 };
 
 export type ListLogsApiAdminLogsGetResponse = ListLogsApiAdminLogsGetResponses[keyof ListLogsApiAdminLogsGetResponses];
@@ -7099,29 +7103,29 @@ export type DownloadAllLogsApiAdminLogsDownloadAllGetResponses = {
   200: unknown;
 };
 
-export type DownloadLogApiAdminLogsDownloadFilenameGetData = {
+export type DownloadLogDayApiAdminLogsDownloadDayDayGetData = {
   body?: never;
   path: {
     /**
-     * Filename
+     * Day
      */
-    filename: string;
+    day: string;
   };
   query?: never;
-  url: '/api/admin/logs/download/{filename}';
+  url: '/api/admin/logs/download-day/{day}';
 };
 
-export type DownloadLogApiAdminLogsDownloadFilenameGetErrors = {
+export type DownloadLogDayApiAdminLogsDownloadDayDayGetErrors = {
   /**
    * Validation Error
    */
   422: HttpValidationError;
 };
 
-export type DownloadLogApiAdminLogsDownloadFilenameGetError =
-  DownloadLogApiAdminLogsDownloadFilenameGetErrors[keyof DownloadLogApiAdminLogsDownloadFilenameGetErrors];
+export type DownloadLogDayApiAdminLogsDownloadDayDayGetError =
+  DownloadLogDayApiAdminLogsDownloadDayDayGetErrors[keyof DownloadLogDayApiAdminLogsDownloadDayDayGetErrors];
 
-export type DownloadLogApiAdminLogsDownloadFilenameGetResponses = {
+export type DownloadLogDayApiAdminLogsDownloadDayDayGetResponses = {
   /**
    * Successful Response
    */
