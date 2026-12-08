@@ -74,10 +74,15 @@ class DailyProcessFileHandler(logging.FileHandler):
 
     def emit(self, record: logging.LogRecord) -> None:
         # Handler.handle holds the handler's lock here, so switching files is safe.
-        in_day = self._day_starts_at <= record.created < self._next_day_at
-        if not in_day or os.getpid() != self._pid:
-            self._switch_file(record.created)
-        super().emit(record)
+        # FileHandler.emit opens the file outside its own error handling, so a full or
+        # missing volume would raise into the caller: report it like any handler error.
+        try:
+            in_day = self._day_starts_at <= record.created < self._next_day_at
+            if not in_day or os.getpid() != self._pid:
+                self._switch_file(record.created)
+            super().emit(record)
+        except Exception:
+            self.handleError(record)
 
     def _switch_file(self, created: float) -> None:
         day = datetime.fromtimestamp(created).date()

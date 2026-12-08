@@ -83,6 +83,18 @@ def test_a_forked_child_writes_its_own_file(tmp_path):
     ).read_text() == "child\n"
 
 
+def test_a_file_that_cannot_be_opened_is_reported_not_raised(tmp_path):
+    """Logging must never break the caller, even when the log volume fails."""
+    handler = _handler(tmp_path)
+    with (
+        patch.object(handler, "_open", side_effect=OSError("No space left on device")),
+        patch.object(handler, "handleError") as handle_error,
+    ):
+        handler.handle(_record(_at(DAY2, 1), "day 2"))
+
+    handle_error.assert_called_once()
+
+
 def test_delete_expired_logs_removes_only_old_log_files(tmp_path):
     now = time.time()
     old_new_style = tmp_path / "app.log.2026-08-01.api-a.7"
