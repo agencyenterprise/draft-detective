@@ -70,9 +70,9 @@ import type {
   DownloadFileApiFilesDownloadFileIdGetData,
   DownloadFileApiFilesDownloadFileIdGetErrors,
   DownloadFileApiFilesDownloadFileIdGetResponses,
-  DownloadLogApiAdminLogsDownloadFilenameGetData,
-  DownloadLogApiAdminLogsDownloadFilenameGetErrors,
-  DownloadLogApiAdminLogsDownloadFilenameGetResponses,
+  DownloadLogDayApiAdminLogsDownloadDayDayGetData,
+  DownloadLogDayApiAdminLogsDownloadDayDayGetErrors,
+  DownloadLogDayApiAdminLogsDownloadDayDayGetResponses,
   DownloadProjectDocxApiProjectsProjectIdDocxDownloadGetData,
   DownloadProjectDocxApiProjectsProjectIdDocxDownloadGetErrors,
   DownloadProjectDocxApiProjectsProjectIdDocxDownloadGetResponses,
@@ -1344,7 +1344,7 @@ export const deleteFeedbackApiFeedbackFeedbackIdDelete = <ThrowOnError extends b
 /**
  * List Logs
  *
- * Return metadata for all available log files, newest first.
+ * Return one entry per day that has log files, newest day first.
  */
 export const listLogsApiAdminLogsGet = <ThrowOnError extends boolean = true>(
   options?: Options<ListLogsApiAdminLogsGetData, ThrowOnError>,
@@ -1372,27 +1372,27 @@ export const downloadAllLogsApiAdminLogsDownloadAllGet = <ThrowOnError extends b
   });
 
 /**
- * Download Log
+ * Download Log Day
  *
- * Download a specific log file by name.
+ * Download one day's log files, from every process, in one zip.
  */
-export const downloadLogApiAdminLogsDownloadFilenameGet = <ThrowOnError extends boolean = true>(
-  options: Options<DownloadLogApiAdminLogsDownloadFilenameGetData, ThrowOnError>,
+export const downloadLogDayApiAdminLogsDownloadDayDayGet = <ThrowOnError extends boolean = true>(
+  options: Options<DownloadLogDayApiAdminLogsDownloadDayDayGetData, ThrowOnError>,
 ): RequestResult<
-  DownloadLogApiAdminLogsDownloadFilenameGetResponses,
-  DownloadLogApiAdminLogsDownloadFilenameGetErrors,
+  DownloadLogDayApiAdminLogsDownloadDayDayGetResponses,
+  DownloadLogDayApiAdminLogsDownloadDayDayGetErrors,
   ThrowOnError,
   'data'
 > =>
   (options.client ?? client).get<
-    DownloadLogApiAdminLogsDownloadFilenameGetResponses,
-    DownloadLogApiAdminLogsDownloadFilenameGetErrors,
+    DownloadLogDayApiAdminLogsDownloadDayDayGetResponses,
+    DownloadLogDayApiAdminLogsDownloadDayDayGetErrors,
     ThrowOnError,
     'data'
   >({
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/admin/logs/download/{filename}',
+    url: '/api/admin/logs/download-day/{day}',
     ...options,
   });
 

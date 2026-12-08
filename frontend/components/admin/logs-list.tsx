@@ -6,11 +6,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { getErrorMessage } from '@/lib/api-error';
 import {
   downloadAllLogsApiAdminLogsDownloadAllGet,
-  downloadLogApiAdminLogsDownloadFilenameGet,
+  downloadLogDayApiAdminLogsDownloadDayDayGet,
   listLogsApiAdminLogsGet,
-  LogFileInfo,
+  LogDayInfo,
 } from '@/lib/generated-api';
-import { downloadFile, type FileResponse, saveFileResponse } from '@/lib/file-download';
+import { type FileResponse, saveFileResponse } from '@/lib/file-download';
 import { useToastMutation } from '@/lib/hooks/use-toast-mutation';
 import { formatBytes } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
@@ -19,7 +19,7 @@ import { Download, FileArchive, Loader2 } from 'lucide-react';
 
 export function LogsList() {
   const {
-    data: logFiles,
+    data: logDays,
     isLoading,
     error,
   } = useQuery({
@@ -28,15 +28,16 @@ export function LogsList() {
   });
 
   const download = useToastMutation({
-    mutationFn: async (file: LogFileInfo) => {
-      const content = (await downloadLogApiAdminLogsDownloadFilenameGet({
-        path: { filename: file.filename },
-      })) as string;
-      downloadFile({ blob: new Blob([content], { type: 'text/plain' }), filename: file.filename });
+    mutationFn: async (day: LogDayInfo) => {
+      const file = (await downloadLogDayApiAdminLogsDownloadDayDayGet({
+        path: { day: day.date },
+        responseStyle: 'fields',
+      })) as unknown as FileResponse;
+      saveFileResponse(file, `logs-${day.date}.zip`);
     },
-    errorMessage: 'Failed to download log file',
+    errorMessage: 'Failed to download log files',
   });
-  const downloading = download.isPending ? download.variables?.filename : null;
+  const downloading = download.isPending ? download.variables?.date : null;
 
   const downloadAll = useToastMutation({
     mutationFn: async () => {
@@ -54,15 +55,14 @@ export function LogsList() {
         <div>
           <CardTitle>Application Logs</CardTitle>
           <CardDescription className="mt-1">
-            Daily rotating log files. The current day&apos;s log is <code>app.log</code>; older logs are suffixed with
-            their date.
+            One row per day. Every API process writes its own file, and a day downloads as a zip of all of them.
           </CardDescription>
         </div>
         <Button
           variant="outline"
           size="sm"
           onClick={() => downloadAll.mutate()}
-          disabled={!logFiles?.length || downloadAll.isPending}
+          disabled={!logDays?.length || downloadAll.isPending}
         >
           {downloadAll.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileArchive className="h-4 w-4" />}
           Download all
@@ -77,34 +77,36 @@ export function LogsList() {
           <div className="text-center py-8">
             <p className="text-destructive">{getErrorMessage(error, 'Failed to load log files')}</p>
           </div>
-        ) : !logFiles || logFiles.length === 0 ? (
+        ) : !logDays || logDays.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">No log files found.</div>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Filename</TableHead>
+                <TableHead>Day</TableHead>
+                <TableHead>Files</TableHead>
                 <TableHead>Size</TableHead>
-                <TableHead>Last Modified</TableHead>
+                <TableHead>Last Written</TableHead>
                 <TableHead className="text-right">Download</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {logFiles.map((file: LogFileInfo) => (
-                <TableRow key={file.filename}>
-                  <TableCell className="font-mono text-sm">{file.filename}</TableCell>
-                  <TableCell className="text-muted-foreground text-sm">{formatBytes(file.size_bytes)}</TableCell>
+              {logDays.map((day: LogDayInfo) => (
+                <TableRow key={day.date}>
+                  <TableCell className="font-mono text-sm">{day.date}</TableCell>
+                  <TableCell className="text-muted-foreground text-sm">{day.file_count}</TableCell>
+                  <TableCell className="text-muted-foreground text-sm">{formatBytes(day.size_bytes)}</TableCell>
                   <TableCell className="text-muted-foreground text-sm">
-                    {format(file.modified_at, 'MMM d, yyyy HH:mm')}
+                    {format(new Date(day.modified_at), 'MMM d, yyyy HH:mm')}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => download.mutate(file)}
-                      disabled={downloading === file.filename}
+                      onClick={() => download.mutate(day)}
+                      disabled={downloading === day.date}
                     >
-                      {downloading === file.filename ? (
+                      {downloading === day.date ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
                         <Download className="h-4 w-4" />
