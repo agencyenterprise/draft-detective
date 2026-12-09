@@ -10,7 +10,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from lib.agents.deep_agent_setup import agent_input, build_deep_agent
-from lib.config.llm_models import gpt_5_6_terra_model
+from lib.config.llm_models import gpt_6_1_terra_model
 from lib.models.agent import LangChainAgent
 from lib.skills import load_skill_prompt
 from lib.workflows.about_this_ger.state import AgentCheckResult
@@ -69,7 +69,7 @@ class AboutThisValidatorAgent(LangChainAgent):
     the run.
     """
 
-    model = gpt_5_6_terra_model
+    model = gpt_6_1_terra_model
     reasoning = {"effort": "medium", "summary": "auto"}
     skill: str
     env_guidance: str

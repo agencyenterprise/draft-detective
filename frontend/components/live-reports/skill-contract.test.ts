@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { authorQuestions, researchItems, VERDICT_KINDS, verdictOf } from './live-report-state';
+import { planCatalog } from './references';
 
 /**
  * The page parses what the skill's steps write, so it is checked against the
@@ -22,7 +23,11 @@ function template(name: string): string {
 
 describe("the skill's templates", () => {
   it('give the research items the page lists', () => {
-    expect(researchItems(template('research-plan'), []).map((item) => item.id)).toEqual(['R1', 'F1', 'F2', 'D1', 'A1']);
+    expect(researchItems(template('research-plan'), []).map((item) => item.id)).toEqual(['R1', 'F1', 'D1', 'A1']);
+  });
+
+  it('give the map items the pills explain', () => {
+    expect(Object.keys(planCatalog(template('reasoning-map')))).toEqual(['D1', 'F1', 'F2', 'C1', 'R1']);
   });
 
   it("give a note's verdict", () => {

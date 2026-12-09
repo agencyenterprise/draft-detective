@@ -6,6 +6,7 @@
  */
 
 import type { Element, ElementContent, Root, RootContent } from 'hast';
+import { plainIds } from './reasoning-map';
 
 export interface PlanItem {
   id: string;
@@ -38,7 +39,7 @@ const LINKS = /(?<=[.")”])\s+(Rests on|Because:|Derived:|Cited:|Supports|The r
 /** Every item of the plan, by id: its text and its links. */
 export function planCatalog(plan: string | undefined): Record<string, PlanItem> {
   const items: Record<string, PlanItem> = {};
-  for (const line of (plan ?? '').split('\n')) {
+  for (const line of plainIds(plan ?? '').split('\n')) {
     const match = line.match(/^- \*\*([RCFDA]\d+)\b([^*]*)\*\*\s*(.*)$/);
     if (!match) continue;
     const [, id, label, rest] = match;
@@ -86,7 +87,7 @@ export interface References {
 /** The element a reference becomes; the page renders it as a pill. */
 export const PILL = 'ref-pill';
 
-const ID = /\b([RCFDA]\d{1,2})\b/g;
+const ID = /\b([RCFDA]\d+)\b/g;
 const CITATION = /\[(S?\d{1,3})\]/g;
 const SKIP = new Set(['code', 'pre', 'a', 'button']);
 

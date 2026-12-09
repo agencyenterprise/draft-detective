@@ -37,9 +37,9 @@ from lib.agents.deep_agent_setup import (
 )
 from lib.config.llm_models import (
     LLMModel,
-    gpt_5_6_luna_model,
-    gpt_5_6_sol_model,
-    gpt_5_6_terra_model,
+    gpt_6_1_sol_model,
+    gpt_6_1_terra_model,
+    gpt_6_luna_model,
     web_search_tool,
 )
 from lib.models.agent import ReasoningDict
@@ -66,9 +66,9 @@ class ChatModelOption(BaseModel):
 
 # Terra first: it is the default because it is what every backend agent runs on.
 CHAT_MODELS: tuple[ChatModelOption, ...] = (
-    ChatModelOption(model=gpt_5_6_terra_model, name="GPT-5.6 Terra"),
-    ChatModelOption(model=gpt_5_6_luna_model, name="GPT-5.6 Luna"),
-    ChatModelOption(model=gpt_5_6_sol_model, name="GPT-5.6 Sol"),
+    ChatModelOption(model=gpt_6_1_terra_model, name="GPT-6.1 Terra"),
+    ChatModelOption(model=gpt_6_luna_model, name="GPT-6 Luna"),
+    ChatModelOption(model=gpt_6_1_sol_model, name="GPT-6.1 Sol"),
 )
 DEFAULT_CHAT_MODEL = CHAT_MODELS[0].model
 

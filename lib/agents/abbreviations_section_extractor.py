@@ -6,7 +6,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
-from lib.config.llm_models import gpt_5_6_terra_model
+from lib.config.llm_models import gpt_6_1_terra_model
 from lib.models.agent import LangChainAgent
 from lib.workflows.abbreviation_scan_v2.chunk_models import (
     AbbreviationSectionEntry,
@@ -65,7 +65,7 @@ Find and extract the Abbreviations sections in this document.
 class AbbreviationsSectionExtractorAgent(LangChainAgent):
     name = "Abbreviations Section Extractor"
     description = "Find a document's Abbreviations section and read its entries"
-    model = gpt_5_6_terra_model
+    model = gpt_6_1_terra_model
     reasoning = {"effort": "low", "summary": "auto"}
     timeout = REQUEST_TIMEOUT_SECONDS
     max_retries = MAX_RETRIES

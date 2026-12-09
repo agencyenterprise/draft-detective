@@ -151,7 +151,7 @@ def _truncated_responses_body(text: str) -> dict[str, Any]:
         "created_at": 0,
         "status": "incomplete",
         "incomplete_details": {"reason": "max_output_tokens"},
-        "model": "gpt-5.6-terra",
+        "model": "gpt-6.1-terra",
         "error": None,
         "output": [
             {
@@ -183,7 +183,7 @@ def _agent_on_openai(body: dict[str, Any]) -> AbbreviationChunkExtractorAgent:
     )
     agent = AbbreviationChunkExtractorAgent(context)
     agent._llm = ChatOpenAI(
-        model="gpt-5.6-terra",
+        model="gpt-6.1-terra",
         api_key="test",  # type: ignore[arg-type]  # SecretStr accepts a str at runtime
         use_responses_api=True,
         reasoning={"effort": "low"},

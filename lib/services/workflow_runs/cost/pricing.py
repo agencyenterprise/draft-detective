@@ -26,11 +26,10 @@ logger = logging.getLogger(__name__)
 
 
 # Providers report the deployed snapshot in response metadata, not the alias that
-# was requested: asking for `gpt-5.6-terra` comes back as `gpt-5.6-terra-2026-07-09`
-# from OpenAI, and as `gpt-5.6-terra-2026-07-09-global-aaif` through the Azure
-# gateway the RAND deployment uses. `genai-prices` matches the bare dated form
+# was requested: through the Azure gateway the RAND deployment uses, a terra request
+# comes back as `gpt-6.1-terra-2026-10-26-global-aaif`. `genai-prices` matches the bare dated form
 # itself, so this only has to strip a trailing deployment suffix. Anchoring on the
-# date keeps a genuinely different variant (`gpt-5.6-terra-mini`) from being priced
+# date keeps a genuinely different variant (`gpt-6.1-terra-mini`) from being priced
 # as the base model.
 _SNAPSHOT_SUFFIX = re.compile(r"-\d{4}-\d{2}-\d{2}(-.*)?$")
 

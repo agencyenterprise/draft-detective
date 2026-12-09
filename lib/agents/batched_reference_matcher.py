@@ -11,7 +11,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables.config import RunnableConfig
 from pydantic import BaseModel, Field
 
-from lib.config.llm_models import gpt_5_6_terra_model
+from lib.config.llm_models import gpt_6_1_terra_model
 from lib.models.agent import LangChainAgent
 from lib.services.references.embedding_matcher import CandidateMatch
 from lib.workflows.document_summarization.state import DocumentSummary
@@ -113,7 +113,7 @@ class BatchedReferenceMatcherAgent(LangChainAgent):
 
     name = "Batched Reference Matcher"
     description = "Match multiple bibliographic references to their candidate documents in a single call"
-    model = gpt_5_6_terra_model
+    model = gpt_6_1_terra_model
     output_schema = BatchedMatchResult
 
     async def ainvoke(

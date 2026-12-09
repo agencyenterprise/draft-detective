@@ -20,7 +20,7 @@ from lib.agents.llm_usage import (
     usage_update,
 )
 
-MODEL = "gpt-5.6-terra"
+MODEL = "gpt-6.1-terra"
 
 
 class FakeModel(GenericFakeChatModel):

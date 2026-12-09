@@ -10,7 +10,7 @@ from lib.services.workflow_runs.cost.extractor import walk_state_for_usage
 from lib.services.workflow_runs.cost.pricing import compute_cost
 
 CLAUDE_MODEL = "claude-3-5-sonnet-20241022"
-OPENAI_MODEL = "gpt-5.6-terra"
+OPENAI_MODEL = "gpt-6.1-terra"
 
 
 def _record(**kwargs) -> UsageRecord:
@@ -258,7 +258,7 @@ def test_compute_cost_unknown_model_skipped():
 
 
 def test_compute_cost_prices_dated_snapshot_as_its_alias():
-    """The Azure gateway reports `gpt-5.6-terra-2026-07-09-global-aaif`."""
+    """The Azure gateway reports `gpt-6.1-terra-2026-10-26-global-aaif`."""
     usage = dict(input_tokens=100_000, output_tokens=50_000, cache_read_tokens=20_000)
     snapshot = compute_cost(
         [_record(model_name=f"{OPENAI_MODEL}-2026-07-09-global-aaif", **usage)]
@@ -322,7 +322,7 @@ def test_every_model_this_codebase_can_select_is_priced():
     models = [
         m for m in vars(llm_models).values() if isinstance(m, llm_models.LLMModel)
     ]
-    assert llm_models.gpt_5_6_terra_model in models
+    assert llm_models.gpt_6_1_terra_model in models
     unpriced = [
         model.name
         for model in models
