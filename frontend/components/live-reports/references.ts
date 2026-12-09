@@ -87,7 +87,7 @@ export interface References {
 /** The element a reference becomes; the page renders it as a pill. */
 export const PILL = 'ref-pill';
 
-const ID = /\b([RCFDA]\d{1,2})\b/g;
+const ID = /\b([RCFDA]\d+)\b/g;
 const CITATION = /\[(S?\d{1,3})\]/g;
 const SKIP = new Set(['code', 'pre', 'a', 'button']);
 

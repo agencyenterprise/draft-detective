@@ -4,7 +4,8 @@ import { ReferencesProvider } from './reference-pill';
 import { planCatalog } from './references';
 import { Doc } from './step-parts';
 
-const MAP = '## Facts\n\n- **F1 (Results).** Vacancy rose to 20 percent. Supports C1.';
+const MAP =
+  '## Facts\n\n- **F1 (Results).** Vacancy rose to 20 percent. Supports C1.\n- **F100 (Results).** Rents fell 3 percent. Supports C1.';
 
 async function render(markdown: string) {
   const refs = { items: planCatalog(MAP), briefSources: {}, addendumSources: {} };
@@ -21,6 +22,14 @@ describe('Doc', () => {
     const pill = [...container.querySelectorAll('button')].find((b) => b.textContent === 'F1');
     expect(pill).toBeDefined();
     expect(container.querySelector('a[href="#f1"]')).toBeNull();
+    await unmount();
+  });
+
+  it('makes pills of ids past two digits, plain or linked', async () => {
+    const { container, unmount } = await render('Rests on F100 and on [F100](#f100).');
+    const pills = [...container.querySelectorAll('button')].filter((b) => b.textContent === 'F100');
+    expect(pills).toHaveLength(2);
+    expect(container.querySelector('a[href="#f100"]')).toBeNull();
     await unmount();
   });
 });

@@ -11,7 +11,7 @@ import type { RunFile } from './live-report-state';
  * so the page still finds the items.
  */
 export function plainIds(markdown: string): string {
-  return markdown.replace(/<a id="[^"]*"><\/a>\s*/g, '').replace(/\[([RCFDA]\d{1,2})\]\(#[^)]*\)/g, '$1');
+  return markdown.replace(/<a id="[^"]*"><\/a>\s*/g, '').replace(/\[([RCFDA]\d+)\]\(#[^)]*\)/g, '$1');
 }
 
 /** Each item of the reasoning map by id: its own text, without its links. */
