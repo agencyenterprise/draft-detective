@@ -12,6 +12,8 @@ import {
   type FileLink,
   type Step,
 } from './live-report-state';
+import { MapChecks } from './map-checks';
+import { mapChecks } from './reasoning-map';
 import { Doc, ResearchProgress, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
 
@@ -86,7 +88,17 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
     );
   }
   const content = fileContent(files, FILE_OF[step]);
-  return content ? <Doc markdown={content} onFileLink={onFileLink} /> : <Working label="Writing…" />;
+  if (!content) return <Working label="Writing…" />;
+  if (step === 'map') {
+    const { decisions, findings } = mapChecks(files);
+    return (
+      <div className="flex flex-col gap-8">
+        <Doc markdown={content} onFileLink={onFileLink} />
+        <MapChecks decisions={decisions} findings={findings} onFileLink={onFileLink} />
+      </div>
+    );
+  }
+  return <Doc markdown={content} onFileLink={onFileLink} />;
 }
 
 interface OutputDocProps {

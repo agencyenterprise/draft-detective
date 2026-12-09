@@ -9,6 +9,8 @@
  * the messages below.
  */
 
+import { ITEM_LINKS, mapItemTexts, plainIds } from './reasoning-map';
+
 export type Step = 'upload' | 'intake' | 'map' | 'plan' | 'research' | 'brief' | 'outputs';
 export const STEPS: Step[] = ['upload', 'intake', 'map', 'plan', 'research', 'brief', 'outputs'];
 
@@ -96,6 +98,7 @@ export function fileLinkOf(href: string | null | undefined): FileLink | null {
   const path = href.replace(/^(?:sandbox:|file:\/\/)/, '').replace(/[?#].*$/, '');
   const file = path.replace(/^\/?live-report\//, '').replace(/^\//, '');
   if (/^research\/[^/]+\.md$/.test(file)) return { step: 'research', file };
+  if (/^map-checks\/[^/]+\.md$/.test(file)) return { step: 'map', file };
   const step = STEP_OF_FILE[file];
   return step ? { step, file } : null;
 }
@@ -147,24 +150,6 @@ export function researchItems(planText: string | undefined, files: RunFile[], ma
   return items;
 }
 
-/**
- * The skill writes ids as plain text, but a model sometimes wraps them in HTML
- * anchors and Markdown links (`<a id="f1"></a>**F1.**`, `[F1](#f1)`): unwrap them,
- * so the page still finds the items.
- */
-export function plainIds(markdown: string): string {
-  return markdown.replace(/<a id="[^"]*"><\/a>\s*/g, '').replace(/\[([RCFDA]\d{1,2})\]\(#[^)]*\)/g, '$1');
-}
-
-/** Each item of the reasoning map by id: its own text, without its links. */
-function mapItemTexts(map: string | undefined): Record<string, string> {
-  const texts: Record<string, string> = {};
-  for (const [, id, rest] of plainIds(map ?? '').matchAll(/^- \*\*([RCFD]\d+)\b[^*]*\*\*\s*(.*)$/gm)) {
-    texts[id] = rest.replace(ITEM_LINKS, '').trim();
-  }
-  return texts;
-}
-
 /** The plan's sections whose items are researched, as the skill's template names them. */
 const RESEARCHED_SECTIONS = [
   'Recommendations',
@@ -174,9 +159,6 @@ const RESEARCHED_SECTIONS = [
   // Plans written before argument checks replaced angles.
   'Angles beyond the report',
 ];
-
-/** Where an item's own text ends and its links begin: after a sentence, what it rests on, why, where it's from. */
-const ITEM_LINKS = /(?<=[."”)])\s+(?:Rests on|Because:|Derived:|Cited:|Supports|From:)[\s\S]*$/;
 
 /** What a research verdict means for the report, which sets its badge's colour. */
 export type VerdictKind = 'holds' | 'update' | 'caution' | 'broken' | 'nothing';

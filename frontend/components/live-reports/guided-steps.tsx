@@ -82,9 +82,12 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
     const target = STEPS.indexOf(link.step);
     if (target > current) return;
     setViewing(target < current ? link.step : null);
-    requestAnimationFrame(() =>
-      document.getElementById(fileAnchor(link.file))?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-    );
+    requestAnimationFrame(() => {
+      const place = document.getElementById(fileAnchor(link.file));
+      // A check's findings are folded under the map: open the one linked to.
+      if (place instanceof HTMLDetailsElement) place.open = true;
+      place?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   };
 
   // What the ids and citations in the run's files stand for, for their pills: the

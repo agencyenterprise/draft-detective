@@ -11,6 +11,7 @@ import {
   verdictOf,
   type RunFile,
 } from './live-report-state';
+import { mapChecks } from './reasoning-map';
 
 const file = (name: string, content = '') => ({ name, content });
 
@@ -120,6 +121,11 @@ describe('fileLinkOf', () => {
     expect(fileLinkOf('file:///live-report/reasoning-map.md')).toEqual({ step: 'map', file: 'reasoning-map.md' });
     expect(fileLinkOf('intake.md')).toEqual({ step: 'intake', file: 'intake.md' });
     expect(fileLinkOf('sandbox:/live-report/research/F1.md')).toEqual({ step: 'research', file: 'research/F1.md' });
+    expect(fileLinkOf('/live-report/map-checks/decisions.md')).toEqual({
+      step: 'map',
+      file: 'map-checks/decisions.md',
+    });
+    expect(fileLinkOf('map-checks/C3.md')).toEqual({ step: 'map', file: 'map-checks/C3.md' });
   });
 
   it('leaves other links alone', () => {
@@ -205,5 +211,30 @@ describe('verdictKind', () => {
 
   it("is neutral for a verdict the skill doesn't list", () => {
     expect(verdictKind('Done')).toBe('nothing');
+  });
+});
+
+describe('mapChecks', () => {
+  it('gives the decisions and each check, recommendations first and the whole map last', () => {
+    const files = [
+      file('reasoning-map.md', '# Reasoning map'),
+      file('map-checks/map.md', 'Map: no findings'),
+      file('map-checks/C10.md', 'C10: no findings'),
+      file('map-checks/decisions.md', '# Decisions'),
+      file('map-checks/C2.md', 'C2: 1 findings'),
+      file('map-checks/R1.md', 'R1: no findings'),
+    ];
+    const { decisions, findings } = mapChecks(files);
+    expect(decisions).toBe('# Decisions');
+    expect(findings.map((f) => f.name)).toEqual([
+      'map-checks/R1.md',
+      'map-checks/C2.md',
+      'map-checks/C10.md',
+      'map-checks/map.md',
+    ]);
+  });
+
+  it('is empty before the checks have run', () => {
+    expect(mapChecks([file('reasoning-map.md', '# Reasoning map')])).toEqual({ decisions: null, findings: [] });
   });
 });

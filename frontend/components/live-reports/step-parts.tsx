@@ -23,6 +23,7 @@ import {
 } from './live-report-state';
 import { ReferencePill, useDocumentReferences } from './reference-pill';
 import { PILL, rehypeReferences } from './references';
+import { plainIds } from './reasoning-map';
 
 const TONES: Record<VerdictKind, string> = {
   holds: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -94,7 +95,7 @@ export function Doc({ markdown, onFileLink, cites = 'brief' }: DocProps) {
       {/* No images: a web page a researcher read could plant one whose URL carries
           data out, and the browser would fetch it as soon as the note shows. */}
       <Markdown urlTransform={onFileLink ? keepFileLinks : undefined} disallowedElements={['img']} {...referenceProps}>
-        {markdown}
+        {plainIds(markdown)}
       </Markdown>
     </div>
   );
