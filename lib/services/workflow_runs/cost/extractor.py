@@ -32,12 +32,18 @@ def usage_record(message: Any) -> UsageRecord | None:
 
     input_details = usage_metadata.get("input_token_details") or {}
     cache_read = int(input_details.get("cache_read", 0) or 0)
-    cache_write = int(input_details.get("cache_creation", 0) or 0)
+    # Anthropic can report its writes by cache lifetime instead: langchain then
+    # sets cache_creation to 0 and fills the two ephemeral buckets.
+    cache_write_1h = int(input_details.get("ephemeral_1h_input_tokens", 0) or 0)
+    by_lifetime = (
+        int(input_details.get("ephemeral_5m_input_tokens", 0) or 0) + cache_write_1h
+    )
+    cache_write = max(int(input_details.get("cache_creation", 0) or 0), by_lifetime)
 
-    # usage_metadata.input_tokens includes the prompt-cache reads and writes
-    # (cache_creation), which Anthropic and OpenAI both report. They are priced at
-    # their own rates, a write costing more than plain input, so they are taken
-    # out here and the three kept disjoint.
+    # usage_metadata.input_tokens includes the prompt-cache reads and writes,
+    # which Anthropic and OpenAI both report. They are priced at their own rates,
+    # a write costing more than plain input, so they are taken out here and the
+    # three kept disjoint.
     raw_input = int(usage_metadata.get("input_tokens", 0) or 0)
     input_tokens = max(raw_input - cache_read - cache_write, 0)
     output_tokens = int(usage_metadata.get("output_tokens", 0) or 0)
@@ -48,6 +54,7 @@ def usage_record(message: Any) -> UsageRecord | None:
         output_tokens=output_tokens,
         cache_read_tokens=cache_read,
         cache_write_tokens=cache_write,
+        cache_write_1h_tokens=cache_write_1h,
     )
 
 

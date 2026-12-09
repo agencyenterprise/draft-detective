@@ -97,38 +97,21 @@ def _price(model_name: str, usage: Usage) -> PriceCalculation | None:
     return calc_price(usage, model_ref=ref, provider_id=provider)
 
 
-def _cached_cost(
-    model_name: str,
-    input_total: int,
-    tokens: int,
-    input_price: Decimal,
-    *,
-    writes: bool,
+def _rate_share(
+    model_name: str, input_total: int, tokens: int, probe: Usage
 ) -> Decimal:
-    """The share of `input_price` owed to cache reads, or to cache writes.
+    """What `tokens` of a request's input cost at the rate `probe` prices.
 
-    `PriceCalculation.input_price` bundles uncached input, cache reads and cache
-    writes, but the UI itemises them. Pricing the same request size as if every
-    input token were a cache read (or write) gives that per-token rate. Asking at
-    the same size is the point: rates step up above a context threshold and apply
-    to the whole request, so a smaller probe would land in a cheaper tier and
-    understate the share.
+    `probe` prices the whole request size as one kind of input (all plain, or all
+    cache reads): rates step up above a context threshold and apply to the whole
+    request, so a smaller probe would land in a cheaper tier.
     """
     if not tokens or not input_total:
         return Decimal(0)
-    if tokens == input_total:
-        # Nothing else to separate out, so the input price is all of this kind.
-        return input_price
-
-    probe = (
-        Usage(input_tokens=input_total, cache_write_tokens=input_total)
-        if writes
-        else Usage(input_tokens=input_total, cache_read_tokens=input_total)
-    )
-    all_cached = _price(model_name, probe)
-    if all_cached is None:
+    priced = _price(model_name, probe)
+    if priced is None:
         return Decimal(0)
-    return all_cached.input_price / input_total * tokens
+    return priced.input_price / input_total * tokens
 
 
 def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
@@ -145,6 +128,7 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
             input_tokens=input_total,
             cache_read_tokens=record.cache_read_tokens,
             cache_write_tokens=record.cache_write_tokens,
+            cache_write_1h_tokens=record.cache_write_1h_tokens,
             output_tokens=record.output_tokens,
         ),
     )
@@ -152,21 +136,27 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
         # Already logged once for this model name by `_resolve`.
         return None
 
-    cache_read_cost = _cached_cost(
+    # `PriceCalculation.input_price` bundles plain input, cache reads and cache
+    # writes, but the UI itemises them. Reads are priced at their own rate. With
+    # writes, plain input is too, and the writes (at whichever lifetimes) are the
+    # rest; without, plain input is the rest, so nothing is left to rounding.
+    cache_read_cost = _rate_share(
         record.model_name,
         input_total,
         record.cache_read_tokens,
-        priced.input_price,
-        writes=False,
+        Usage(input_tokens=input_total, cache_read_tokens=input_total),
     )
-    cache_write_cost = _cached_cost(
-        record.model_name,
-        input_total,
-        record.cache_write_tokens,
-        priced.input_price,
-        writes=True,
-    )
-    input_cost = priced.input_price - cache_read_cost - cache_write_cost
+    if record.cache_write_tokens:
+        input_cost = _rate_share(
+            record.model_name,
+            input_total,
+            record.input_tokens,
+            Usage(input_tokens=input_total),
+        )
+        cache_write_cost = priced.input_price - input_cost - cache_read_cost
+    else:
+        input_cost = priced.input_price - cache_read_cost
+        cache_write_cost = Decimal(0)
     output_cost = priced.output_price
 
     return ModelCostBreakdown(
@@ -178,7 +168,7 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
         output_cost_usd=output_cost,
         cache_read_cost_usd=cache_read_cost,
         cache_write_cost_usd=cache_write_cost,
-        total_cost_usd=input_cost + output_cost + cache_read_cost + cache_write_cost,
+        total_cost_usd=priced.input_price + output_cost,
     )
 
 
