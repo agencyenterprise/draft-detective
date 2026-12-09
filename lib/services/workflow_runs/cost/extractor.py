@@ -1,12 +1,49 @@
+"""Token usage of the model calls in a workflow's state, read by `genai-prices`.
+
+LangChain's integrations report a call's usage in `usage_metadata`, in one format
+whatever the provider. `genai-prices` reads a provider's usage with a table that
+maps each reported field to a count of its `Usage`, adding up fields mapped to the
+same count. `LANGCHAIN_USAGE` is such a table for LangChain's format, so what the
+counts mean (what `input_tokens` includes, how cache writes are split) stays in
+`genai-prices`.
+
+Two details are provider-specific in LangChain's format, and both are rows here:
+langchain-openai prefixes the cache keys with the service tier on the flex and
+priority tiers (`flex_cache_read`), and langchain-anthropic reports cache writes
+by lifetime, setting `cache_creation` to 0. LangChain never reports two keys
+for the same count at once, so adding them up gives the one it reported.
+"""
+
 from decimal import Decimal
 from typing import Any
 
-from genai_prices import Usage, extract_usage
+from genai_prices.types import UsageExtractor, UsageExtractorMapping
 from langchain_core.messages import BaseMessage
 
 from lib.services.workflow_runs.cost.breakdown import UsageRecord
-from lib.services.workflow_runs.cost.pricing import provider_of
-from lib.services.workflow_runs.cost.provider_usage import provider_usage
+
+_DETAILS = "input_token_details"
+_TIERS = ("", "flex_", "priority_")
+
+
+def _detail(key: str, dest: str) -> UsageExtractorMapping:
+    return UsageExtractorMapping(path=[_DETAILS, key], dest=dest, required=False)
+
+
+LANGCHAIN_USAGE = UsageExtractor(
+    root="usage_metadata",
+    mappings=[
+        UsageExtractorMapping(path="input_tokens", dest="input_tokens", required=False),
+        UsageExtractorMapping(
+            path="output_tokens", dest="output_tokens", required=False
+        ),
+        *(_detail(f"{tier}cache_read", "cache_read_tokens") for tier in _TIERS),
+        *(_detail(f"{tier}cache_creation", "cache_write_tokens") for tier in _TIERS),
+        _detail("ephemeral_5m_input_tokens", "cache_write_tokens"),
+        _detail("ephemeral_1h_input_tokens", "cache_write_tokens"),
+        _detail("ephemeral_1h_input_tokens", "cache_write_1h_tokens"),
+    ],
+)
 
 
 def _get_attr_or_key(obj: Any, key: str) -> Any:
@@ -26,42 +63,6 @@ def _resolve_model_name(response_metadata: dict[str, Any]) -> str | None:
     return response_metadata.get("model_name") or response_metadata.get("model")
 
 
-def _standard_usage(usage_metadata: dict[str, Any]) -> Usage:
-    """Usage from LangChain's standard keys alone, for a provider `provider_usage`
-    does not handle. Its `input_tokens` includes the cache, as in `Usage`."""
-
-    details = usage_metadata.get("input_token_details") or {}
-    return Usage(
-        input_tokens=int(usage_metadata.get("input_tokens") or 0),
-        output_tokens=int(usage_metadata.get("output_tokens") or 0),
-        cache_read_tokens=int(details.get("cache_read") or 0),
-        cache_write_tokens=int(details.get("cache_creation") or 0),
-    )
-
-
-def _extracted_usage(
-    model_name: str, usage_metadata: dict[str, Any], response_metadata: dict
-) -> tuple[Usage, str | None]:
-    """The call's usage as `genai-prices` reads it, and its service tier."""
-
-    # Messages stored before langchain-core 1.0 do not name their provider.
-    provider = response_metadata.get("model_provider") or provider_of(model_name)
-    reported = provider_usage(provider, usage_metadata, response_metadata)
-    if reported is None:
-        return _standard_usage(usage_metadata), None
-    try:
-        extracted = extract_usage(
-            reported.response,
-            provider_id=reported.provider_id,
-            api_flavor=reported.api_flavor,
-        )
-    except ValueError:
-        # Stored usage missing a count genai-prices requires: reading a run's
-        # cost must not fail on one message.
-        return _standard_usage(usage_metadata), reported.service_tier
-    return extracted.usage, reported.service_tier
-
-
 def _tokens(count: float | Decimal | None) -> int:
     """A token count from `Usage`, whose counts are typed as any number."""
     return int(count or 0)
@@ -78,9 +79,10 @@ def usage_record(message: Any) -> UsageRecord | None:
     if not model_name:
         return None
 
-    usage, service_tier = _extracted_usage(
-        model_name, usage_metadata, response_metadata
-    )
+    try:
+        _, usage = LANGCHAIN_USAGE.extract({"usage_metadata": usage_metadata})
+    except ValueError:
+        return None  # no count at all: nothing to price
     # `Usage.input_tokens` includes the prompt-cache reads and writes. They are
     # priced at their own rates, a write costing more than plain input, so
     # `UsageRecord` keeps the three disjoint.
@@ -93,7 +95,8 @@ def usage_record(message: Any) -> UsageRecord | None:
         cache_read_tokens=cache_read,
         cache_write_tokens=cache_write,
         cache_write_1h_tokens=_tokens(usage.cache_write_1h_tokens),
-        service_tier=service_tier,
+        # OpenAI's flex and priority tiers are priced apart; others are standard.
+        service_tier=response_metadata.get("service_tier"),
     )
 
 

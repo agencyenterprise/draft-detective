@@ -14,7 +14,7 @@ from decimal import Decimal
 from functools import lru_cache
 
 from genai_prices import Usage, calc_price
-from genai_prices.types import PriceCalculation
+from genai_prices.types import PriceCalculation, TieredPrices, calc_unit_price
 
 from lib.services.workflow_runs.cost.breakdown import (
     CostBreakdown,
@@ -87,12 +87,6 @@ def _resolve(model_name: str) -> tuple[str, str | None] | None:
     return None
 
 
-def provider_of(model_name: str) -> str | None:
-    """The `genai-prices` provider id `model_name` is priced under, if any."""
-    priced = _price(model_name, _PROBE_USAGE)
-    return priced.provider.id if priced is not None else None
-
-
 def _price(
     model_name: str, usage: Usage, service_tier: str | None = None
 ) -> PriceCalculation | None:
@@ -109,21 +103,16 @@ def _price(
     return calc_price(usage, model_ref=ref, provider_id=provider, price_context=context)
 
 
-def _rate_share(
-    record: UsageRecord, input_total: int, tokens: int, probe: Usage
-) -> Decimal:
-    """What `tokens` of a request's input cost at the rate `probe` prices.
+_PER_MTOK = 1_000_000
 
-    `probe` prices the whole request size as one kind of input (all plain, or all
-    cache reads): rates step up above a context threshold and apply to the whole
-    request, so a smaller probe would land in a cheaper tier.
-    """
-    if not tokens or not input_total:
-        return Decimal(0)
-    priced = _price(record.model_name, probe, record.service_tier)
-    if priced is None:
-        return Decimal(0)
-    return priced.input_price / input_total * tokens
+
+def _input_rate_cost(
+    rate: Decimal | TieredPrices | None, tokens: int, input_total: int
+) -> Decimal:
+    """What `tokens` of a request's input cost at `rate`, one of the rates
+    `calc_price` applied. A tiered rate is chosen by the whole request's input,
+    as `genai-prices` chooses it."""
+    return calc_unit_price(rate, tokens, input_total, _PER_MTOK)
 
 
 def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
@@ -150,21 +139,16 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
         return None
 
     # `PriceCalculation.input_price` bundles plain input, cache reads and cache
-    # writes, but the UI itemises them. Reads are priced at their own rate. With
-    # writes, plain input is too, and the writes (at whichever lifetimes) are the
-    # rest; without, plain input is the rest, so nothing is left to rounding.
-    cache_read_cost = _rate_share(
-        record,
-        input_total,
-        record.cache_read_tokens,
-        Usage(input_tokens=input_total, cache_read_tokens=input_total),
+    # writes, but the UI itemises them. Plain input and reads are priced at the
+    # rates it applied, and the writes (at whichever lifetimes) are the rest, so
+    # nothing is left to rounding.
+    rates = priced.model_price
+    cache_read_cost = _input_rate_cost(
+        rates.cache_read_mtok, record.cache_read_tokens, input_total
     )
     if record.cache_write_tokens:
-        input_cost = _rate_share(
-            record,
-            input_total,
-            record.input_tokens,
-            Usage(input_tokens=input_total),
+        input_cost = _input_rate_cost(
+            rates.input_mtok, record.input_tokens, input_total
         )
         cache_write_cost = priced.input_price - input_cost - cache_read_cost
     else:

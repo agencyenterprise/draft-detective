@@ -1,9 +1,9 @@
 """Usage records built from messages the LangChain integrations construct.
 
 Each fixture is a response body as the provider returns it, turned into a message
-by the integration's own code (no network). The record must hold the counts
-`genai-prices` reads from the provider's own usage, so a change in how LangChain
-renames usage fails here.
+by the integration's own code (no network). The record, read from LangChain's
+`usage_metadata`, must hold the counts `genai-prices` reads from the provider's
+own usage, so a change in how LangChain renames usage fails here.
 """
 
 from decimal import Decimal
@@ -172,7 +172,6 @@ def test_anthropic_usage_is_read_as_the_provider_reported_it():
     record = usage_record(message)
     assert _counts(record) == _expected(ANTHROPIC_USAGE, "anthropic", "default")
     assert _counts(record) == (12, 4_000, 500, 200, 80)
-    assert record is not None and record.service_tier == "standard"
 
 
 def test_streamed_anthropic_usage_is_rebuilt_from_usage_metadata():
@@ -230,19 +229,10 @@ def test_unknown_tier_is_priced_at_standard_rates():
     assert default.total_cost_usd == standard.total_cost_usd > Decimal(0)
 
 
-def test_malformed_raw_usage_falls_back_to_usage_metadata():
-    message = AIMessage(
-        content="",
-        response_metadata={
-            "model_name": "claude-sonnet-4-5",
-            "model_provider": "anthropic",
-            "usage": {"cache_read_input_tokens": 10},
-        },
-        usage_metadata={
-            "input_tokens": 110,
-            "output_tokens": 5,
-            "total_tokens": 115,
-            "input_token_details": {"cache_read": 10},
-        },
-    )
-    assert _counts(usage_record(message)) == (100, 10, 0, 0, 5)
+def test_stored_usage_without_counts_is_skipped():
+    message = {
+        "type": "ai",
+        "response_metadata": {"model_name": "gpt-5.6-terra"},
+        "usage_metadata": {"input_token_details": {}},
+    }
+    assert usage_record(message) is None
