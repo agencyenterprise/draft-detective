@@ -88,17 +88,30 @@ def _resolve(model_name: str) -> tuple[str, str | None] | None:
     return None
 
 
-def _price(model_name: str, usage: Usage) -> PriceCalculation | None:
-    """Price `usage` for `model_name`. None when no known model matches it."""
+def provider_of(model_name: str) -> str | None:
+    """The `genai-prices` provider id `model_name` is priced under, if any."""
+    priced = _price(model_name, _PROBE_USAGE)
+    return priced.provider.id if priced is not None else None
+
+
+def _price(
+    model_name: str, usage: Usage, service_tier: str | None = None
+) -> PriceCalculation | None:
+    """Price `usage` for `model_name`. None when no known model matches it.
+
+    `genai-prices` prices a tier it knows for the model (OpenAI's flex and
+    priority) and any other at standard rates.
+    """
     resolved = _resolve(model_name)
     if resolved is None:
         return None
     ref, provider = resolved
-    return calc_price(usage, model_ref=ref, provider_id=provider)
+    context = {"service_tier": service_tier} if service_tier else None
+    return calc_price(usage, model_ref=ref, provider_id=provider, price_context=context)
 
 
 def _rate_share(
-    model_name: str, input_total: int, tokens: int, probe: Usage
+    record: UsageRecord, input_total: int, tokens: int, probe: Usage
 ) -> Decimal:
     """What `tokens` of a request's input cost at the rate `probe` prices.
 
@@ -108,7 +121,7 @@ def _rate_share(
     """
     if not tokens or not input_total:
         return Decimal(0)
-    priced = _price(model_name, probe)
+    priced = _price(record.model_name, probe, record.service_tier)
     if priced is None:
         return Decimal(0)
     return priced.input_price / input_total * tokens
@@ -131,6 +144,7 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
             cache_write_1h_tokens=record.cache_write_1h_tokens,
             output_tokens=record.output_tokens,
         ),
+        record.service_tier,
     )
     if priced is None:
         # Already logged once for this model name by `_resolve`.
@@ -141,14 +155,14 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
     # writes, plain input is too, and the writes (at whichever lifetimes) are the
     # rest; without, plain input is the rest, so nothing is left to rounding.
     cache_read_cost = _rate_share(
-        record.model_name,
+        record,
         input_total,
         record.cache_read_tokens,
         Usage(input_tokens=input_total, cache_read_tokens=input_total),
     )
     if record.cache_write_tokens:
         input_cost = _rate_share(
-            record.model_name,
+            record,
             input_total,
             record.input_tokens,
             Usage(input_tokens=input_total),

@@ -14,6 +14,9 @@ class UsageRecord(BaseModel):
     # The part of `cache_write_tokens` written to Anthropic's 1-hour cache, which
     # costs more than its 5-minute one.
     cache_write_1h_tokens: int = 0
+    # The provider's service tier, when it prices one apart (OpenAI's flex and
+    # priority). Records stored before it was kept have None: standard rates.
+    service_tier: str | None = None
 
 
 class ModelCostBreakdown(BaseModel):
