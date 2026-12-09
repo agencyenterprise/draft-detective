@@ -107,14 +107,14 @@ async def test_a_start_while_one_runs_queues_one_and_a_third_joins_it(project_id
     first = await _start(project_id)
     await _set_status(first.run_id, WorkflowRunStatus.RUNNING)
 
-    second = await _start(project_id, model="openai:gpt-5.6-sol")
-    third = await _start(project_id, model="openai:gpt-5.6-luna")
+    second = await _start(project_id, model="openai:gpt-6.1-sol")
+    third = await _start(project_id, model="openai:gpt-6-luna")
 
     assert second.created and second.schedule
     assert third.run_id == second.run_id
     assert not third.created and not third.schedule
     # The joined run keeps the model its row records.
-    assert third.model == "openai:gpt-5.6-sol"
+    assert third.model == "openai:gpt-6.1-sol"
     assert await _statuses(project_id, ABBREVIATIONS) == [
         WorkflowRunStatus.RUNNING,
         WorkflowRunStatus.PENDING,
@@ -171,7 +171,7 @@ async def test_the_database_refuses_a_second_waiting_run(project_id):
 
 @pytest.mark.asyncio
 async def test_a_gated_start_parks_and_later_starts_join_the_parked_run(project_id):
-    parked = await _start(project_id, CLAIM, gated=True, model="openai:gpt-5.6-sol")
+    parked = await _start(project_id, CLAIM, gated=True, model="openai:gpt-6.1-sol")
     again = await _start(project_id, CLAIM, gated=True)
 
     assert parked.status == WorkflowRunStatus.AWAITING_APPROVAL
@@ -181,12 +181,12 @@ async def test_a_gated_start_parks_and_later_starts_join_the_parked_run(project_
     # The gate was approved but nothing released the run: an ungated start
     # releases it and schedules it, on the model its row records.
     await approve_gate(project_id, 1, WorkflowGate.REFERENCE_REVIEW)
-    released = await _start(project_id, CLAIM, model="openai:gpt-5.6-luna")
+    released = await _start(project_id, CLAIM, model="openai:gpt-6-luna")
     after = await _start(project_id, CLAIM)
 
     assert released.run_id == parked.run_id
     assert released.status == WorkflowRunStatus.PENDING and released.schedule
-    assert released.model == "openai:gpt-5.6-sol"
+    assert released.model == "openai:gpt-6.1-sol"
     assert after.run_id == parked.run_id and not after.schedule
 
 

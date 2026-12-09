@@ -8,14 +8,14 @@ from langchain.chat_models import init_chat_model
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from lib.config.env import get_model_api_key
-from lib.config.llm_models import gpt_5_6_luna_model
+from lib.config.llm_models import gpt_6_luna_model
 from lib.services.chat.messages import ChatTurnMessage
 
 logger = logging.getLogger(__name__)
 
 # The task is a label, not a judgment, so the cheapest current-generation tier at
 # the lowest reasoning effort. Reasoning models reject a temperature, so none is set.
-TITLE_MODEL = gpt_5_6_luna_model
+TITLE_MODEL = gpt_6_luna_model
 TITLE_REASONING = {"effort": "low"}
 FALLBACK_TITLE = "New chat"
 MAX_TITLE_LENGTH = 80

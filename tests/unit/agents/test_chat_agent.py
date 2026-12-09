@@ -39,15 +39,15 @@ from lib.workflows.registry import get_all_manifests
 
 class TestResolveChatModel:
     def test_known_ids_resolve_and_anything_else_is_the_default(self) -> None:
-        assert resolve_chat_model("gpt-5.6-luna").name == "gpt-5.6-luna"
+        assert resolve_chat_model("gpt-6-luna").name == "gpt-6-luna"
         assert resolve_chat_model("gpt-4.1") == DEFAULT_CHAT_MODEL
         assert resolve_chat_model(None) == DEFAULT_CHAT_MODEL
         assert resolve_chat_model("") == DEFAULT_CHAT_MODEL
 
     def test_a_caller_can_name_its_own_fallback(self) -> None:
-        sol = resolve_chat_model("gpt-5.6-sol")
+        sol = resolve_chat_model("gpt-6.1-sol")
         assert resolve_chat_model(None, sol) == sol
-        assert resolve_chat_model("gpt-5.6-luna", sol).name == "gpt-5.6-luna"
+        assert resolve_chat_model("gpt-6-luna", sol).name == "gpt-6-luna"
 
     def test_ids_are_unique(self) -> None:
         ids = [option.id for option in CHAT_MODELS]
@@ -66,14 +66,14 @@ class TestBuildChatAgent:
             ) as create,
         ):
             graph = build_chat_agent(
-                resolve_chat_model("gpt-5.6-sol"),
+                resolve_chat_model("gpt-6.1-sol"),
                 "sk-user",
                 saver,  # type: ignore[arg-type]
             )
             assert graph == "graph"
 
         model, api_key = build_llm.call_args.args
-        assert model.name == "gpt-5.6-sol" and api_key == "sk-user"
+        assert model.name == "gpt-6.1-sol" and api_key == "sk-user"
         assert build_llm.call_args.kwargs == {
             "reasoning": CHAT_REASONING,
             "output_version": "v1",

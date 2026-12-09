@@ -122,7 +122,7 @@ async function generateChangelog(prsByLevel, version, apiKey) {
     const openai = new OpenAI({ apiKey });
     
     const response = await openai.chat.completions.create({
-      model: 'gpt-5.6-terra',
+      model: 'gpt-6.1-terra',
       messages: [
         {
           role: 'system',

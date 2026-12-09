@@ -8,7 +8,7 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
 from lib.agents.deep_agent_setup import agent_input, build_deep_agent
-from lib.config.llm_models import gpt_5_6_terra_model, web_search_tool
+from lib.config.llm_models import gpt_6_1_terra_model, web_search_tool
 from lib.models.agent import LangChainAgent
 from lib.workflows.context import ContextSchema
 
@@ -100,7 +100,7 @@ final outcome.\
 class ReferenceValidatorV2Agent(LangChainAgent):
     name = "Reference Validator V2"
     description = "Validate a list of references in a document, by searching for their online presence."
-    model = gpt_5_6_terra_model
+    model = gpt_6_1_terra_model
     reasoning = {"effort": "low", "summary": "auto"}
 
     async def ainvoke(

@@ -13,7 +13,7 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 
 from lib.agents.structured_output_salvage import ai_message_text, salvage_models
-from lib.config.llm_models import gpt_5_6_terra_model
+from lib.config.llm_models import gpt_6_1_terra_model
 from lib.models.agent import LangChainAgent
 from lib.skills import load_skill_prompt
 from lib.workflows.abbreviation_scan_v2.chunk_models import (
@@ -82,7 +82,7 @@ class AbbreviationChunkExtractorAgent(LangChainAgent):
 
     name = "Abbreviation Chunk Extractor"
     description = "Catalogue every abbreviation occurrence in one document chunk"
-    model = gpt_5_6_terra_model
+    model = gpt_6_1_terra_model
     reasoning = {"effort": "low", "summary": "auto"}
 
     async def ainvoke(

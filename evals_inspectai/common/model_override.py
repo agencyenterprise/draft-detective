@@ -1,7 +1,7 @@
 """The model an e2e eval runs the workflow on, taken from Inspect's ``--model``.
 
 An e2e eval never calls Inspect's model itself: the workflow runs in the API
-server. So ``inspect eval ... --model openai/gpt-5.6-sol`` is forwarded to the
+server. So ``inspect eval ... --model openai/gpt-6.1-sol`` is forwarded to the
 server as the run's model override, and the finished run is checked to have
 actually used it. Without ``--model`` Inspect's active model is ``none/none``;
 nothing is forwarded and every agent keeps its own model.

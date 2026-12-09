@@ -35,21 +35,21 @@ def test_summary_counts_searches_downloads_and_reads():
                 },
                 {"type": "text", "text": "..."},
             ],
-            response_metadata={"model_name": "gpt-5.6-terra-2026-07-09-global-aaif"},
+            response_metadata={"model_name": "gpt-6.1-terra-2026-10-26-global-aaif"},
         ),
         _download_result(success=False),
         _download_result(success=True),
         ToolMessage(content="text", name="read_file_content", tool_call_id="c2"),
         AIMessage(
             content="done",
-            response_metadata={"model_name": "gpt-5.6-terra-2026-07-09-global-aaif"},
+            response_metadata={"model_name": "gpt-6.1-terra-2026-10-26-global-aaif"},
         ),
     ]
 
     summary = summarize_tool_usage(messages)
 
     assert summary.llm_calls == 2
-    assert summary.model_names == ["gpt-5.6-terra-2026-07-09-global-aaif"]
+    assert summary.model_names == ["gpt-6.1-terra-2026-10-26-global-aaif"]
     assert summary.web_searches == 1
     assert summary.pages_opened == 1
     assert summary.search_queries == ["q1"]

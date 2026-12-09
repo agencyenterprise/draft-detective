@@ -107,7 +107,7 @@ the run's agents to another one, and the log records it as the eval's model:
 
 ```bash
 uv run inspect eval evals_inspectai/e2e/figures_tables_check/figures_tables_check_e2e.py \
-  --model openai/gpt-5.6-sol --model-role grader=openai/gpt-5.4
+  --model openai/gpt-6.1-sol --model-role grader=openai/gpt-5.4
 ```
 
 The API server must be started with `ALLOW_WORKFLOW_MODEL_OVERRIDE=true`; any

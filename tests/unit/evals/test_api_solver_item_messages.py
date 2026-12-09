@@ -33,7 +33,7 @@ def _conversation(start: int, end: int) -> list:
             tool_calls=[
                 {"id": "c1", "name": "read_file", "args": {"file_path": "/main.md"}}
             ],
-            response_metadata={"model_name": "gpt-5.6-terra"},
+            response_metadata={"model_name": "gpt-6.1-terra"},
             usage_metadata={
                 "input_tokens": 100,
                 "output_tokens": 10,
@@ -45,7 +45,7 @@ def _conversation(start: int, end: int) -> list:
         ),
         AIMessage(
             content='{"occurrences": []}',
-            response_metadata={"model_name": "gpt-5.6-terra"},
+            response_metadata={"model_name": "gpt-6.1-terra"},
         ),
     ]
 
@@ -123,7 +123,7 @@ async def test_replay_records_one_model_event_per_assistant_turn_with_its_full_i
     )  # the system prompt is part of every call's input
     assert events[0].output.choices[0].stop_reason == "tool_calls"
     assert events[1].output.choices[0].stop_reason == "stop"
-    assert events[0].model == "gpt-5.6-terra"
+    assert events[0].model == "gpt-6.1-terra"
     assert (
         events[0].output.usage is not None
         and events[0].output.usage.total_tokens == 110
