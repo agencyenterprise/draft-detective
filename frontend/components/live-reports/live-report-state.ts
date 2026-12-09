@@ -9,8 +9,8 @@
  * the messages below.
  */
 
-export type Step = 'upload' | 'intake' | 'plan' | 'research' | 'brief' | 'outputs';
-export const STEPS: Step[] = ['upload', 'intake', 'plan', 'research', 'brief', 'outputs'];
+export type Step = 'upload' | 'intake' | 'map' | 'plan' | 'research' | 'brief' | 'outputs';
+export const STEPS: Step[] = ['upload', 'intake', 'map', 'plan', 'research', 'brief', 'outputs'];
 
 export interface RunFile {
   name: string;
@@ -21,6 +21,7 @@ export interface RunFile {
 
 export const FILE_OF: Partial<Record<Step, string>> = {
   intake: 'intake.md',
+  map: 'reasoning-map.md',
   plan: 'research-plan.md',
   brief: 'research-brief.md',
 };
@@ -40,6 +41,7 @@ export const MESSAGES = {
   start: 'Please bring this report up to date.',
   /** The intake approved with no answers; `intakeMessage` adds them. */
   approveIntake: `${INTAKE_APPROVED}.`,
+  approveMap: 'The reasoning map is approved. Write the research plan.',
   approvePlan: 'The plan is approved. Yes, I consent to running web search on this document. Start the research.',
   approveOutputs: 'Approved.',
   /** After a stop during research: the items with no note, and again those the plan changed since, then the brief. */
@@ -86,12 +88,12 @@ const STEP_OF_FILE: Record<string, Step> = {
 
 /**
  * The step a link opens, when it points at one of the run's files. The agent
- * links them as `sandbox:/live-report/addendum.md`, `/live-report/…` or by bare
- * name; research notes live under `research/`.
+ * links them as `sandbox:/live-report/addendum.md`, `file:///live-report/…`,
+ * `/live-report/…` or by bare name; research notes live under `research/`.
  */
 export function fileLinkOf(href: string | null | undefined): FileLink | null {
   if (!href) return null;
-  const path = href.replace(/^sandbox:/, '').replace(/[?#].*$/, '');
+  const path = href.replace(/^(?:sandbox:|file:\/\/)/, '').replace(/[?#].*$/, '');
   const file = path.replace(/^\/?live-report\//, '').replace(/^\//, '');
   if (/^research\/[^/]+\.md$/.test(file)) return { step: 'research', file };
   const step = STEP_OF_FILE[file];
@@ -114,10 +116,15 @@ export interface ResearchItem {
 
 /**
  * The items the plan sends to research (recommendations, facts, data and argument
- * checks; claims aren't searched), each with its note's verdict once written.
+ * checks; claims aren't searched), each with its note's verdict once written. The
+ * plan names an item of the reasoning map by its id and says what to look for, so
+ * an item's text is the map's when the map has it; plans written before the map
+ * restate the item themselves.
  */
-export function researchItems(plan: string | undefined, files: RunFile[]): ResearchItem[] {
-  if (!plan) return [];
+export function researchItems(planText: string | undefined, files: RunFile[], map?: string): ResearchItem[] {
+  if (!planText) return [];
+  const plan = plainIds(planText);
+  const mapped = mapItemTexts(map);
   // Only the sections that are researched: "Not included" lists candidates with ids too.
   const researched = plan
     .split(/^(?=## )/m)
@@ -129,7 +136,7 @@ export function researchItems(plan: string | undefined, files: RunFile[]): Resea
     const note = fileContent(files, `research/${id}.md`);
     // An argument check names its target in the label: "A1 (on C2's premise that …)".
     const target = id.startsWith('A') ? label.match(/\((on .*)\)\s*\.?\s*$/)?.[1] : undefined;
-    const text = rest.replace(ITEM_LINKS, '').trim();
+    const text = mapped[id] ?? rest.replace(ITEM_LINKS, '').trim();
     items.push({
       id,
       text: target ? `${target.charAt(0).toUpperCase()}${target.slice(1)}. ${text}`.trim() : text,
@@ -138,6 +145,24 @@ export function researchItems(plan: string | undefined, files: RunFile[]): Resea
     });
   }
   return items;
+}
+
+/**
+ * The skill writes ids as plain text, but a model sometimes wraps them in HTML
+ * anchors and Markdown links (`<a id="f1"></a>**F1.**`, `[F1](#f1)`): unwrap them,
+ * so the page still finds the items.
+ */
+export function plainIds(markdown: string): string {
+  return markdown.replace(/<a id="[^"]*"><\/a>\s*/g, '').replace(/\[([RCFDA]\d{1,2})\]\(#[^)]*\)/g, '$1');
+}
+
+/** Each item of the reasoning map by id: its own text, without its links. */
+function mapItemTexts(map: string | undefined): Record<string, string> {
+  const texts: Record<string, string> = {};
+  for (const [, id, rest] of plainIds(map ?? '').matchAll(/^- \*\*([RCFD]\d+)\b[^*]*\*\*\s*(.*)$/gm)) {
+    texts[id] = rest.replace(ITEM_LINKS, '').trim();
+  }
+  return texts;
 }
 
 /** The plan's sections whose items are researched, as the skill's template names them. */

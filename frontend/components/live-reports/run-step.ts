@@ -41,8 +41,9 @@ function briefStillApproved(sent: string[]): boolean {
 
 /**
  * When each stage of the run was last written, and which are current: a stage is
- * current only if written after everything it was built on (intake, then plan,
- * then the research notes, then brief, then each output). Times are ISO 8601 in
+ * current only if written after everything it was built on (intake, then the
+ * reasoning map, then plan, then the research notes, then brief, then each output).
+ * Runs from before the map have none, and their plan counts from the intake. Times are ISO 8601 in
  * UTC, so they compare as text; a file without one never reads as stale.
  */
 function stages(files: RunFile[]) {
@@ -50,17 +51,19 @@ function stages(files: RunFile[]) {
   const has = (name: string) => files.some((f) => f.name === name);
   const latest = (...times: string[]) => times.sort().at(-1) ?? '';
   const notes = latest(...files.filter((f) => f.name.startsWith('research/')).map((f) => f.modified_at ?? ''));
-  const [intake, plan, brief] = [at(FILE_OF.intake!), at(FILE_OF.plan!), at(FILE_OF.brief!)];
+  const [intake, map, plan, brief] = [FILE_OF.intake!, FILE_OF.map!, FILE_OF.plan!, FILE_OF.brief!].map(at);
   // Stale means written before something it was built on; a missing file is neither.
-  const planStale = has(FILE_OF.plan!) && intake > plan;
+  const mapStale = has(FILE_OF.map!) && intake > map;
+  const mapCurrent = has(FILE_OF.map!) && !mapStale;
+  const planStale = has(FILE_OF.plan!) && (mapStale || latest(intake, map) > plan);
   const planCurrent = has(FILE_OF.plan!) && !planStale;
-  const briefStale = planStale || latest(intake, plan, notes) > brief;
+  const briefStale = planStale || latest(intake, map, plan, notes) > brief;
   const briefCurrent = has(FILE_OF.brief!) && !briefStale;
-  const inputs = latest(intake, plan, notes, brief);
+  const inputs = latest(intake, map, plan, notes, brief);
   const outputs = (Object.keys(OUTPUT_FILES) as (keyof Outputs)[]).filter(
     (key) => has(OUTPUT_FILES[key]) && !briefStale && !(inputs > at(OUTPUT_FILES[key])),
   );
-  return { has, planCurrent, briefCurrent, notesAfterBrief: has(FILE_OF.brief!) && notes > brief, outputs };
+  return { has, mapCurrent, planCurrent, briefCurrent, notesAfterBrief: has(FILE_OF.brief!) && notes > brief, outputs };
 }
 
 /** The outputs written from the current brief, plan and notes. */
@@ -69,7 +72,7 @@ export function currentOutputs(files: RunFile[]): (keyof Outputs)[] {
 }
 
 export function stepOf(files: RunFile[], sent: string[]): Step {
-  const { has, planCurrent, briefCurrent, notesAfterBrief, outputs } = stages(files);
+  const { has, mapCurrent, planCurrent, briefCurrent, notesAfterBrief, outputs } = stages(files);
   if (outputs.length) return 'outputs';
   if (briefCurrent) return briefStillApproved(sent) ? 'outputs' : 'brief';
   if (planCurrent) {
@@ -77,6 +80,7 @@ export function stepOf(files: RunFile[], sent: string[]): Step {
     if (RESEARCH_GO.includes(sent.at(-1) ?? '') || notesAfterBrief) return 'research';
     return 'plan';
   }
+  if (mapCurrent) return 'map';
   if (has(FILE_OF.intake!)) return 'intake';
   return 'upload';
 }
@@ -84,7 +88,8 @@ export function stepOf(files: RunFile[], sent: string[]): Step {
 /** The step a message the person sent moves the run to, if it is one of the buttons'. */
 function stepAfter(sent: string, step: Step): Step {
   if (sent === MESSAGES.start || sent === MESSAGES.retryIntake) return 'intake';
-  if (sent.startsWith(INTAKE_APPROVED)) return 'plan';
+  if (sent.startsWith(INTAKE_APPROVED)) return 'map';
+  if (sent === MESSAGES.approveMap) return 'plan';
   // Research and the brief are one turn: its reply is the brief's.
   if (RESEARCH_GO.includes(sent)) return 'brief';
   if (sent.startsWith(BRIEF_APPROVED)) return 'outputs';

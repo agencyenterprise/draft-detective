@@ -1,15 +1,19 @@
 """The agent behind the /live-reports page: a lean orchestrator over /chat's threads.
 
 A live report is one long conversation that brings a published report up to date,
-guided by the portable ``live-reports`` skill: intake, research plan, research,
-research brief, then an addendum, a change plan or both, with the user approving
-each step. It runs on /chat's
+guided by the portable ``live-reports`` skill: intake, reasoning map, research
+plan, research, research brief, then an addendum, a change plan or both, with the
+user approving each step. It runs on /chat's
 machinery (``chat_threads``, the checkpointer, ``run_chat_turn``, the same events);
 only the agent differs, chosen by the thread's kind in ``thread_agents.py``.
 
 The orchestrator talks to the user and decides what happens next. It holds no web
-search of its own: the research runs in ``researcher`` subagents, one per
-recommendation, fact, data source and argument check of the plan, in parallel, and the brief and the addendum in a ``synthesizer``. Subagents share the
+search of its own. A ``mapper`` drafts the reasoning map and ``map-checker``
+subagents, one per claim and recommendation, check it against the report in
+parallel, returning findings the orchestrator accepts or rejects. The research
+runs in ``researcher`` subagents, one per recommendation, fact, data source and
+argument check of the plan, in parallel, and the brief and the addendum in a
+``synthesizer``. Subagents share the
 thread's filesystem, so their notes land under ``/live-report/research/`` without
 passing through the orchestrator's context; they reply in a few lines.
 
@@ -63,21 +67,32 @@ reply in a conversation, and read each step's instructions under \
 names its path. Read it with your file tools; `grep` and `read_file` with an \
 offset let you work through a long report.
 - Write every file the skill names under `{LIVE_REPORT_DIR}/` \
-(`{LIVE_REPORT_DIR}/intake.md`, `{LIVE_REPORT_DIR}/research-plan.md`, and so on). \
+(`{LIVE_REPORT_DIR}/intake.md`, `{LIVE_REPORT_DIR}/reasoning-map.md`, and so on). \
 The user sees these files beside the conversation, so edit them in place and \
 never keep a second copy.
+- The reasoning map: hand the report's path, the intake and the user's answers \
+to the `mapper` subagent, which writes `{LIVE_REPORT_DIR}/reasoning-map.md`. Then \
+start one `map-checker` per claim and recommendation of the map, and one for the \
+map as a whole, all in the same response so they run in parallel, each with the \
+report's path, the id it checks and its findings file \
+(`{LIVE_REPORT_DIR}/map-checks/<id>.md`, `map-checks/map.md` for the map as a \
+whole). Once they have all replied, hand the `mapper` the list of findings files \
+in one call: it decides each finding against the report, revises the map once and \
+writes `{LIVE_REPORT_DIR}/map-checks/decisions.md`. Don't decide the findings or \
+read the files yourself; present the map from the mapper's reply.
 - You have no web search. Research runs in the `researcher` subagent: start one \
 per recommendation, fact, data source and argument check of the approved plan \
 (claims aren't researched), all in the same response so they run in parallel, \
-and give each the item with what it rests on and supports (for an argument \
-check, with what the plan says the report concedes about its premise: \
+and give each the item as the map writes it, with what it rests on and \
+supports, and the plan's line for it, which says what to look for (for an \
+argument check, with what the plan says the report concedes about its premise: \
 researchers can't read the report; for a recommendation or a check on one, \
-the plan's audience), the report's title, \
+the map's audience), the report's title, \
 the cutoff that applies to the item (see the plan's time window), the plan's \
 source guidance and the path for its notes \
 (`{LIVE_REPORT_DIR}/research/<item id>.md`). Past about 20 items, give items \
-that share a topic to one researcher, naming each item's notes path. Then hand the plan, the notes \
-and the report's path to the `synthesizer` subagent for the brief. For an \
+that share a topic to one researcher, naming each item's notes path. Then hand the map, the plan, \
+the notes and the report's path to the `synthesizer` subagent for the brief. For an \
 addendum, hand the `synthesizer` the intake, the approved brief, the report's path \
 and the user's answers, and name `steps/addendum.md`; when the user wants both outputs, \
 start it before writing the change plan yourself, so they run in parallel.
@@ -112,7 +127,7 @@ touch no other file. Read `/skills/voice-and-tone/SKILL.md` first, then the \
 step's instructions, and follow them. Reply in one line, as they say.
 
 - The research brief: follow `/skills/live-reports/steps/research-brief.md`. Read \
-the research plan, the report at the path you are given, and the note under \
+the reasoning map, the research plan, the report at the path you are given, and the note under \
 `{LIVE_REPORT_DIR}/research/` for each item in it, then write `{LIVE_REPORT_DIR}/research-brief.md`, using only what those notes \
 contain. A note for an item the plan no longer has, or one you are told is stale, \
 doesn't count.
@@ -120,6 +135,37 @@ doesn't count.
 the report at the path you are given, the approved `{LIVE_REPORT_DIR}/research-brief.md` and the user's answers you are \
 given, then write `{LIVE_REPORT_DIR}/addendum.md`, using only what the brief \
 contains.\
+"""
+
+
+MAPPER_PROMPT = f"""\
+You draft a live report's reasoning map: how the report reasons from its data to \
+its recommendations. Read `/skills/live-reports/SKILL.md` ("How a report is \
+built") and `/skills/live-reports/steps/reasoning-map.md` first and follow them, \
+up to "Check the map": others check the map, and the orchestrator presents it. \
+Read the report at the path you are given and the intake at \
+`{LIVE_REPORT_DIR}/intake.md`, with the user's answers you are given. Write \
+`{LIVE_REPORT_DIR}/reasoning-map.md` and touch no other file. Reply in one line: \
+how many data sources, facts, claims and recommendations the map holds.
+
+When you are given the checks' findings files on a map you drafted, follow \
+"Check the map" in `steps/reasoning-map.md`: read every file, find each quoted \
+passage in the report (many searches in one response, not one per turn), accept \
+or reject each finding, apply the accepted ones in one rewrite of \
+`{LIVE_REPORT_DIR}/reasoning-map.md`, and write every decision to \
+`{LIVE_REPORT_DIR}/map-checks/decisions.md`. Then reply in a few lines: the map's \
+counts, how many findings were accepted and rejected, and the most important of \
+each.\
+"""
+
+MAP_CHECKER_PROMPT = f"""\
+You check one part of a live report's draft reasoning map against the report: \
+one claim or recommendation, by id, or the map as a whole. Read \
+`/skills/live-reports/steps/reasoning-map-check.md` first and follow it exactly. \
+Read the map at `{LIVE_REPORT_DIR}/reasoning-map.md`, the intake at \
+`{LIVE_REPORT_DIR}/intake.md` and the report at the path you are given. Write \
+your findings to the file you are given under `{LIVE_REPORT_DIR}/map-checks/`, \
+touch no other file, and reply in one line, as the instructions say.\
 """
 
 
@@ -131,6 +177,25 @@ RESEARCHER_PERMISSIONS = [
     FilesystemPermission(operations=["read"], paths=["/attachments/**"], mode="deny"),
     FilesystemPermission(
         operations=["write"], paths=[f"{LIVE_REPORT_DIR}/research/**"], mode="allow"
+    ),
+    FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
+]
+MAP_CHECKS_DIR = f"{LIVE_REPORT_DIR}/map-checks"
+MAP_DECISIONS = f"{MAP_CHECKS_DIR}/decisions.md"
+# The mapper drafts the map, then decides the checks' findings and records why.
+MAPPER_PERMISSIONS = [
+    FilesystemPermission(
+        operations=["write"],
+        paths=[f"{LIVE_REPORT_DIR}/reasoning-map.md", MAP_DECISIONS],
+        mode="allow",
+    ),
+    FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
+]
+# A check writes its findings beside the others, never the map or the decisions.
+MAP_CHECKER_PERMISSIONS = [
+    FilesystemPermission(operations=["write"], paths=[MAP_DECISIONS], mode="deny"),
+    FilesystemPermission(
+        operations=["write"], paths=[f"{MAP_CHECKS_DIR}/**"], mode="allow"
     ),
     FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
 ]
@@ -155,6 +220,35 @@ def live_report_subagents(model: LLMModel) -> list[SubAgent]:
     add doesn't."""
 
     specs: list[SubAgent] = [
+        {
+            "name": "mapper",
+            "description": (
+                "Drafts the reasoning map (data, facts, claims, recommendations "
+                "and the arguments linking them) from the report and the approved "
+                "intake, and writes reasoning-map.md. Give it the report's path and "
+                "the user's answers to the intake's questions. After the checks, "
+                "give it the findings files: it decides them, revises the map once "
+                "and writes map-checks/decisions.md."
+            ),
+            "system_prompt": MAPPER_PROMPT,
+            "tools": [],
+            "permissions": MAPPER_PERMISSIONS,
+        },
+        {
+            "name": "map-checker",
+            "description": (
+                "Checks ONE claim or recommendation of the draft reasoning map "
+                "(C…, R…), or the map as a whole, against the report, including "
+                "what the report states that the map leaves out. Writes its "
+                "findings to its file under map-checks/ and replies in a line. "
+                "Give it the report's path, "
+                "the id (or 'the map as a whole') and the findings file. Start "
+                "them in parallel."
+            ),
+            "system_prompt": MAP_CHECKER_PROMPT,
+            "tools": [],
+            "permissions": MAP_CHECKER_PERMISSIONS,
+        },
         {
             "name": "researcher",
             "description": (
@@ -232,9 +326,18 @@ def build_live_report_input(
     }
 
 
-def live_report_run_config(thread_id: str, user_id: str) -> RunnableConfig:
-    """Traced like /chat's turns, under this agent's own name and tag."""
+# A turn's step budget. /chat's 60 is too tight here: one turn starts a mapper,
+# dozens of checkers, the mapper again, or a researcher per item and the brief.
+# The orchestrator hands the long work to subagents, which have their own budgets;
+# this is the margin for the turns that do many small things.
+LIVE_REPORT_RECURSION_LIMIT = 150
 
-    return conversation_run_config(
+
+def live_report_run_config(thread_id: str, user_id: str) -> RunnableConfig:
+    """Traced like /chat's turns, under this agent's own name and tag, with more
+    steps per turn than /chat's."""
+
+    config = conversation_run_config(
         thread_id, run_name="live_report_agent", tags=["live_report"], user_id=user_id
     )
+    return {**config, "recursion_limit": LIVE_REPORT_RECURSION_LIMIT}

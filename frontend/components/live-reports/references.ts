@@ -6,6 +6,7 @@
  */
 
 import type { Element, ElementContent, Root, RootContent } from 'hast';
+import { plainIds } from './live-report-state';
 
 export interface PlanItem {
   id: string;
@@ -38,7 +39,7 @@ const LINKS = /(?<=[.")”])\s+(Rests on|Because:|Derived:|Cited:|Supports|The r
 /** Every item of the plan, by id: its text and its links. */
 export function planCatalog(plan: string | undefined): Record<string, PlanItem> {
   const items: Record<string, PlanItem> = {};
-  for (const line of (plan ?? '').split('\n')) {
+  for (const line of plainIds(plan ?? '').split('\n')) {
     const match = line.match(/^- \*\*([RCFDA]\d+)\b([^*]*)\*\*\s*(.*)$/);
     if (!match) continue;
     const [, id, label, rest] = match;

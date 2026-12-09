@@ -55,6 +55,25 @@ describe('researchItems', () => {
     ]);
   });
 
+  it("takes an item's text from the reasoning map when the plan only says what to look for", () => {
+    const map = `## Facts
+
+- **F1 (Section 2).** Vacancy was 17 percent in 2024 Q4. Derived: average over D1. Supports C1.`;
+    const plan = `## Facts to check
+
+- **F1.** Look for: the 2025 Q4 release of the vacancy series. Where: the statistics office.`;
+    expect(researchItems(plan, [], map)).toEqual([
+      { id: 'F1', text: 'Vacancy was 17 percent in 2024 Q4.', verdict: undefined },
+    ]);
+  });
+
+  it('finds items whose ids a model wrapped in anchors and links', () => {
+    const map =
+      '## Facts\n\n- <a id="f1"></a>**F1 (Section 2).** Vacancy was 17 percent. Derived: average over [D1](#d1).';
+    const plan = '## Facts to check\n\n- <a id="f1"></a>**F1.** Look for: the 2025 release.';
+    expect(researchItems(plan, [], map)).toEqual([{ id: 'F1', text: 'Vacancy was 17 percent.', verdict: undefined }]);
+  });
+
   it('still lists the angles of a plan written before argument checks replaced them', () => {
     const plan = `## Facts to check
 
@@ -97,6 +116,8 @@ describe('fileLinkOf', () => {
   it('finds the step for each way the agent links its files', () => {
     expect(fileLinkOf('sandbox:/live-report/addendum.md')).toEqual({ step: 'outputs', file: 'addendum.md' });
     expect(fileLinkOf('/live-report/research-plan.md')).toEqual({ step: 'plan', file: 'research-plan.md' });
+    expect(fileLinkOf('reasoning-map.md')).toEqual({ step: 'map', file: 'reasoning-map.md' });
+    expect(fileLinkOf('file:///live-report/reasoning-map.md')).toEqual({ step: 'map', file: 'reasoning-map.md' });
     expect(fileLinkOf('intake.md')).toEqual({ step: 'intake', file: 'intake.md' });
     expect(fileLinkOf('sandbox:/live-report/research/F1.md')).toEqual({ step: 'research', file: 'research/F1.md' });
   });

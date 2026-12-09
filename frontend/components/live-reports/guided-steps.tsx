@@ -27,6 +27,7 @@ import type { LiveReport } from './use-live-report';
 const TITLES: Record<Step, string> = {
   upload: 'Upload',
   intake: 'Intake',
+  map: 'Reasoning map',
   plan: 'Research plan',
   research: 'Research',
   brief: 'Research brief',
@@ -36,6 +37,7 @@ const TITLES: Record<Step, string> = {
 const HINTS: Record<Step, string> = {
   upload: 'Start from a published report.',
   intake: 'Check the dates, the scope and the audience.',
+  map: 'How the report reasons, checked against it.',
   plan: 'What will be researched, and where.',
   research: 'One helper per item, in parallel.',
   brief: 'What changed, and what it does to each claim.',
@@ -48,7 +50,8 @@ const DESCRIPTIONS: Record<Step, string> = {
     'Start from a published report, as a PDF or DOCX. The agent reads it and works through the steps with you; nothing goes to the web until you approve the research plan.',
   intake:
     "What the report is and what the update covers: its title, authors, publication date, the date its data ends, which sections are in scope, and who acts on its recommendations. The dates set the cutoff for what counts as new. Where the report doesn't say who its audience is, answer what you can.",
-  plan: "What will be researched before any searching starts: the report's audience, its recommendations, the claims they rest on and why, the facts and data under those, the arguments worth checking, and the sources to use. Each recommendation, fact, data source and argument check gets a researcher.",
+  map: "How the report reasons, from the bottom up: the data it uses, the facts it draws from them or cites, the claims it argues from those facts and why, and the recommendations it makes from those claims, for its audience. A helper drafts the map, then one check per claim and recommendation reads it against the report, including what the report states and the map leaves out. Correct anything the map gets wrong about the report's reasoning.",
+  plan: 'What will be researched before any searching starts, chosen from the reasoning map: the recommendations, the facts and data that could have changed, the arguments worth checking, and the sources to use. Each recommendation, fact, data source and argument check gets a researcher.',
   research:
     'One researcher per item of the plan, searching the web in parallel. Each writes a note with a verdict, how sure it is, and the sources behind it. Open an item to read its note.',
   brief:
@@ -84,13 +87,19 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
     );
   };
 
-  // What the ids and citations in the run's files stand for, for their pills.
+  // What the ids and citations in the run's files stand for, for their pills: the
+  // map's items as the map states them, and the plan's argument checks.
+  const map = fileContent(report.files, FILE_OF.map);
   const plan = fileContent(report.files, FILE_OF.plan);
   const brief = fileContent(report.files, FILE_OF.brief);
   const addendum = fileContent(report.files, OUTPUT_FILES.addendum);
   const references = useMemo<ReportReferences>(
-    () => ({ items: planCatalog(plan), briefSources: sourceList(brief), addendumSources: sourceList(addendum) }),
-    [plan, brief, addendum],
+    () => ({
+      items: { ...planCatalog(plan), ...planCatalog(map) },
+      briefSources: sourceList(brief),
+      addendumSources: sourceList(addendum),
+    }),
+    [map, plan, brief, addendum],
   );
 
   return (

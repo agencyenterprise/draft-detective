@@ -10,6 +10,9 @@ describe('stepOf', () => {
   it('follows the files the agent has written', () => {
     expect(stepOf([], [])).toBe('upload');
     expect(stepOf([file('intake.md')], [MESSAGES.start])).toBe('intake');
+    expect(stepOf([file('intake.md'), file('reasoning-map.md')], [MESSAGES.approveIntake])).toBe('map');
+    const mapped = [file('intake.md'), file('reasoning-map.md'), file('research-plan.md')];
+    expect(stepOf(mapped, [MESSAGES.approveIntake, MESSAGES.approveMap])).toBe('plan');
     expect(stepOf([file('intake.md'), file('research-plan.md')], [MESSAGES.approveIntake])).toBe('plan');
     expect(stepOf([file('research-plan.md'), file('research-brief.md')], [MESSAGES.approvePlan])).toBe('brief');
     expect(stepOf([file('research-brief.md'), file('addendum.md')], [approved])).toBe('outputs');
@@ -53,6 +56,18 @@ describe('stepOf', () => {
     expect(stepOf(underOutputs, [approved, 'Add an angle.'])).toBe('plan');
   });
 
+  it('reopens the map when the intake changes under it, and the map when it changes under the plan', () => {
+    const at = (name: string, time: string) => ({ name, content: '', modified_at: `2026-11-20T10:${time}:00+00:00` });
+    const mapped = [at('intake.md', '10'), at('reasoning-map.md', '20'), at('research-plan.md', '30')];
+    expect(stepOf(mapped, [MESSAGES.approveMap])).toBe('plan');
+    // A claim added to the map after the plan was written: approve the map again.
+    const mapRevised = [at('intake.md', '10'), at('reasoning-map.md', '40'), at('research-plan.md', '30')];
+    expect(stepOf(mapRevised, [MESSAGES.approveMap, 'Add the claim about cost.'])).toBe('map');
+    // The intake corrected after the map: approve the intake again.
+    const intakeRevised = [at('intake.md', '50'), at('reasoning-map.md', '20'), at('research-plan.md', '30')];
+    expect(stepOf(intakeRevised, ['The date is wrong.'])).toBe('intake');
+  });
+
   it('counts each output as current only if written after everything it was built on', () => {
     const at = (name: string, time: string) => ({ name, content: '', modified_at: `2026-11-20T10:${time}:00+00:00` });
     // Both outputs existed; the brief changed; a stopped re-run rewrote only the addendum.
@@ -88,6 +103,8 @@ describe('stepNotes', () => {
       you('The date is August 6.'),
       agent('Intake updated.'),
       you(intakeMessage(['The city council.'], [{ about: 'Audience', text: 'Who decides?' }])),
+      agent('Map drafted and checked: 3 findings accepted.'),
+      you(MESSAGES.approveMap),
       agent('Plan drafted: 14 items.'),
       you(MESSAGES.approvePlan),
       agent('The brief is ready.'),
@@ -96,6 +113,7 @@ describe('stepNotes', () => {
     ]);
     expect(notes).toEqual({
       intake: 'Intake updated.',
+      map: 'Map drafted and checked: 3 findings accepted.',
       plan: 'Plan drafted: 14 items.',
       brief: 'The brief is ready.',
       outputs: 'The addendum is ready.',

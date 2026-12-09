@@ -111,6 +111,7 @@ export function Working({ label }: { label: string }) {
 /** Suggestions per step; each one is a message the button sends. */
 const PRESETS: Partial<Record<Step, string[]>> = {
   intake: ['The publication date is wrong', 'Put the summary and recommendations in scope'],
+  map: ['Explain the findings you rejected', 'Mark which arguments the report states and which you inferred'],
   plan: [
     'Drop the items that matter least',
     'Check the argument behind the first recommendation',

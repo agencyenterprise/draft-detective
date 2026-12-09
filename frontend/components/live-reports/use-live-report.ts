@@ -128,7 +128,7 @@ export function useLiveReport(threadId: string | null) {
   const sent = conversation.filter((m) => m.from === 'you').map((m) => m.text);
   const lastReply = conversation.at(-1)?.from === 'agent' ? conversation.at(-1)?.text : undefined;
   const fileList = files.data ?? [];
-  const research = researchItems(fileContent(fileList, FILE_OF.plan), fileList);
+  const research = researchItems(fileContent(fileList, FILE_OF.plan), fileList, fileContent(fileList, FILE_OF.map));
   const step = stepOf(fileList, sent);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveReportKey(threadId) });
