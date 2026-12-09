@@ -14,6 +14,7 @@ import {
 } from './live-report-state';
 import { MapChecks } from './map-checks';
 import { mapChecks } from './reasoning-map';
+import { intakeTime } from './run-step';
 import { Doc, ResearchProgress, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
 
@@ -90,7 +91,7 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
   const content = fileContent(files, FILE_OF[step]);
   if (!content) return <Working label="Writing…" />;
   if (step === 'map') {
-    const { decisions, findings } = mapChecks(files);
+    const { decisions, findings } = mapChecks(files, intakeTime(files));
     return (
       <div className="flex flex-col gap-8">
         <Doc markdown={content} onFileLink={onFileLink} />

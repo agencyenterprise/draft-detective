@@ -33,12 +33,18 @@ export const MAP_DECISIONS = 'map-checks/decisions.md';
  * What the checks raised about the map, for the user to read before approving
  * it: the mapper's decision on each finding, and each check's findings, by the
  * item checked (the map as a whole last).
+ *
+ * Only the checks of the current mapping pass count: one written before `since`
+ * (when the intake the map is built from was last written) checked an earlier
+ * map. A map edited on request after its checks keeps them, since its intake
+ * didn't change. Times are ISO 8601 in UTC, so they compare as text.
  */
-export function mapChecks(files: RunFile[]): { decisions: string | null; findings: RunFile[] } {
-  const findings = files
-    .filter((f) => f.name.startsWith('map-checks/') && f.name !== MAP_DECISIONS)
+export function mapChecks(files: RunFile[], since = ''): { decisions: string | null; findings: RunFile[] } {
+  const current = files.filter((f) => f.name.startsWith('map-checks/') && !(since > (f.modified_at ?? '')));
+  const findings = current
+    .filter((f) => f.name !== MAP_DECISIONS)
     .sort((a, b) => checkOrder(a.name) - checkOrder(b.name) || a.name.localeCompare(b.name, 'en', { numeric: true }));
-  return { decisions: files.find((f) => f.name === MAP_DECISIONS)?.content ?? null, findings };
+  return { decisions: current.find((f) => f.name === MAP_DECISIONS)?.content ?? null, findings };
 }
 
 /** Recommendations first, then claims, then the map as a whole. */

@@ -19,7 +19,7 @@ import {
   type RunFile,
   type Step,
 } from './live-report-state';
-import { MAP_DECISIONS } from './reasoning-map';
+import { mapChecks } from './reasoning-map';
 
 /** The messages that send the run into research. */
 const RESEARCH_GO: string[] = [MESSAGES.approvePlan, MESSAGES.resumeResearch, MESSAGES.approveRevisedPlan];
@@ -126,10 +126,16 @@ export function shownSteps(files: RunFile[], step: Step): Step[] {
 /**
  * Whether the map can be approved, or a turn stopped before its checks finished:
  * the mapper writes its decisions on the checks' findings last, so a map without
- * them hasn't been checked yet, and approving it would skip the checks.
+ * them, or with only an earlier pass's, hasn't been checked yet, and approving it
+ * would skip the checks.
  */
 export function mapAction(files: RunFile[], working: boolean): 'approve' | 'finish' {
-  return working || files.some((f) => f.name === MAP_DECISIONS) ? 'approve' : 'finish';
+  return working || mapChecks(files, intakeTime(files)).decisions !== null ? 'approve' : 'finish';
+}
+
+/** When the intake was last written: the start of the current mapping pass. */
+export function intakeTime(files: RunFile[]): string {
+  return files.find((f) => f.name === FILE_OF.intake)?.modified_at ?? '';
 }
 
 /**

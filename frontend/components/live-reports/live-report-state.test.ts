@@ -234,6 +234,16 @@ describe('mapChecks', () => {
     ]);
   });
 
+  it("leaves out an earlier pass's checks, written before the intake changed", () => {
+    const at = (name: string, modified_at: string) => ({ name, content: name, modified_at });
+    const files = [
+      at('map-checks/decisions.md', '2026-12-09T10:00:00Z'),
+      at('map-checks/C1.md', '2026-12-09T09:50:00Z'),
+      at('map-checks/C2.md', '2026-12-09T11:10:00Z'),
+    ];
+    expect(mapChecks(files, '2026-12-09T11:00:00Z')).toEqual({ decisions: null, findings: [files[2]] });
+  });
+
   it('is empty before the checks have run', () => {
     expect(mapChecks([file('reasoning-map.md', '# Reasoning map')])).toEqual({ decisions: null, findings: [] });
   });

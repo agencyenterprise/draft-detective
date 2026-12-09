@@ -152,6 +152,19 @@ describe('mapAction', () => {
     expect(mapAction([map, { name: 'map-checks/C1.md', content: 'C1: no findings' }], false)).toBe('finish');
   });
 
+  it("offers to finish the checks of a map redone after the intake changed, despite an earlier pass's decisions", () => {
+    const at = (name: string, modified_at: string) => ({ name, content: '…', modified_at });
+    const files = [
+      at('map-checks/decisions.md', '2026-12-09T10:00:00Z'),
+      at('intake.md', '2026-12-09T11:00:00Z'),
+      at('reasoning-map.md', '2026-12-09T11:05:00Z'),
+    ];
+    expect(mapAction(files, false)).toBe('finish');
+    expect(mapAction([...files.slice(1), at('map-checks/decisions.md', '2026-12-09T11:20:00Z')], false)).toBe(
+      'approve',
+    );
+  });
+
   it('offers approval once the mapper decided the findings, or while a turn runs', () => {
     expect(mapAction([map, decisions], false)).toBe('approve');
     expect(mapAction([map], true)).toBe('approve');
