@@ -44,6 +44,9 @@ export const MESSAGES = {
   /** The intake approved with no answers; `intakeMessage` adds them. */
   approveIntake: `${INTAKE_APPROVED}.`,
   approveMap: 'The reasoning map is approved. Write the research plan.',
+  /** A turn stopped before every check of the map ran and the mapper decided their findings. */
+  finishMapChecks:
+    "The map's checks didn't finish. Run the checks that are missing, have the mapper decide every finding and revise the map, then present it.",
   approvePlan: 'The plan is approved. Yes, I consent to running web search on this document. Start the research.',
   approveOutputs: 'Approved.',
   /** After a stop during research: the items with no note, and again those the plan changed since, then the brief. */

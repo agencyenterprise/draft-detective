@@ -10,7 +10,6 @@ import {
   OUTPUT_FILES,
   outputsMessage,
   questionKey,
-  STEPS,
   type Outputs,
   fileAnchor,
   type FileLink,
@@ -18,7 +17,7 @@ import {
 } from './live-report-state';
 import { ReferencesProvider, type ReportReferences } from './reference-pill';
 import { planCatalog, sourceList } from './references';
-import { stepNotes } from './run-step';
+import { shownSteps, stepNotes } from './run-step';
 import { StepActions } from './step-actions';
 import { StepBody } from './step-body';
 import { BriefForm, Doc, IntakeForm } from './step-parts';
@@ -71,15 +70,21 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [outputs, setOutputs] = useState<Outputs>({ addendum: true, changePlan: true });
   const draft: BriefDraft = { answers, setAnswers, outputs, setOutputs };
-  const current = STEPS.indexOf(report.step);
-  const shown = viewing && STEPS.indexOf(viewing) < current ? viewing : report.step;
+  // A run from before the reasoning map lists no map step.
+  const steps = shownSteps(report.files, report.step);
+  const current = steps.indexOf(report.step);
+  const shown = viewing && steps.includes(viewing) && steps.indexOf(viewing) < current ? viewing : report.step;
 
   // What the agent said as each step ended, shown on the steps already approved.
-  const notes = stepNotes(report.conversation);
+  const notes = stepNotes(
+    report.conversation,
+    report.files.some((f) => f.name === FILE_OF.map),
+  );
 
   /** A link the agent wrote to one of its files: open its step, then scroll to the file. */
   const openFile = (link: FileLink) => {
-    const target = STEPS.indexOf(link.step);
+    const target = steps.indexOf(link.step);
+    if (target < 0) return;
     if (target > current) return;
     setViewing(target < current ? link.step : null);
     requestAnimationFrame(() => {
@@ -110,7 +115,7 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
       <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[264px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
         {/* The steps: a tinted sidebar, set apart by its tint alone. */}
         <ol className="bg-muted/40 flex flex-col gap-1 p-3 md:overflow-y-auto">
-          {STEPS.map((step, i) => {
+          {steps.map((step, i) => {
             const done = i < current;
             return (
               <li key={step}>

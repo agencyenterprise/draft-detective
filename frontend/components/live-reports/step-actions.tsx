@@ -12,7 +12,7 @@ import {
   type Outputs,
   type Step,
 } from './live-report-state';
-import { outputsAction } from './run-step';
+import { mapAction, outputsAction } from './run-step';
 import { RefineBox, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
 
@@ -24,7 +24,8 @@ function workingLabel(step: Step, lastSent: string | undefined, researchDone: bo
     return lastSent === MESSAGES.start ? 'Writing the intake…' : 'Updating the intake…';
   }
   if (step === 'map') {
-    return lastSent === MESSAGES.approveMap ? 'Writing the research plan…' : 'Updating the reasoning map…';
+    if (lastSent === MESSAGES.approveMap) return 'Writing the research plan…';
+    return lastSent === MESSAGES.finishMapChecks ? 'Checking the reasoning map…' : 'Updating the reasoning map…';
   }
   if (step === 'research') {
     return researchDone
@@ -81,11 +82,14 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
               Approve and continue
             </Button>
           )}
-          {step === 'map' && (
-            <Button disabled={working} onClick={() => report.send(MESSAGES.approveMap)}>
-              Approve the map and continue
-            </Button>
-          )}
+          {step === 'map' &&
+            (mapAction(report.files, working) === 'finish' ? (
+              <Button onClick={() => report.send(MESSAGES.finishMapChecks)}>Finish checking the map</Button>
+            ) : (
+              <Button disabled={working} onClick={() => report.send(MESSAGES.approveMap)}>
+                Approve the map and continue
+              </Button>
+            ))}
           {step === 'plan' &&
             (revised ? (
               <Button disabled={working} onClick={() => report.send(MESSAGES.approveRevisedPlan)}>

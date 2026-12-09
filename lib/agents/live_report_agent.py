@@ -291,7 +291,7 @@ def build_live_report_agent(
         model=build_llm(model, api_key, reasoning=CHAT_REASONING, output_version="v1"),
         tools=[],
         middleware=[
-            ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research"),
+            ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research", MAP_CHECKS_DIR),
             LlmUsageMiddleware(),
         ],
         subagents=live_report_subagents(model),

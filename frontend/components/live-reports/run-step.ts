@@ -12,12 +12,14 @@ import {
   MESSAGES,
   OUTPUT_FILES,
   OUTPUT_NAMES,
+  STEPS,
   WANTS,
   type Exchange,
   type Outputs,
   type RunFile,
   type Step,
 } from './live-report-state';
+import { MAP_DECISIONS } from './reasoning-map';
 
 /** The messages that send the run into research. */
 const RESEARCH_GO: string[] = [MESSAGES.approvePlan, MESSAGES.resumeResearch, MESSAGES.approveRevisedPlan];
@@ -86,9 +88,10 @@ export function stepOf(files: RunFile[], sent: string[]): Step {
 }
 
 /** The step a message the person sent moves the run to, if it is one of the buttons'. */
-function stepAfter(sent: string, step: Step): Step {
+function stepAfter(sent: string, step: Step, hasMap: boolean): Step {
   if (sent === MESSAGES.start || sent === MESSAGES.retryIntake) return 'intake';
-  if (sent.startsWith(INTAKE_APPROVED)) return 'map';
+  // A run from before the map went from the intake straight to the plan.
+  if (sent.startsWith(INTAKE_APPROVED)) return hasMap ? 'map' : 'plan';
   if (sent === MESSAGES.approveMap) return 'plan';
   // Research and the brief are one turn: its reply is the brief's.
   if (RESEARCH_GO.includes(sent)) return 'brief';
@@ -101,17 +104,34 @@ function stepAfter(sent: string, step: Step): Step {
  * that step. The buttons send fixed messages, so the conversation says where
  * each step ends.
  */
-export function stepNotes(conversation: Exchange[]): Partial<Record<Step, string>> {
+export function stepNotes(conversation: Exchange[], hasMap = true): Partial<Record<Step, string>> {
   const notes: Partial<Record<Step, string>> = {};
   let step: Step = 'intake';
   for (const entry of conversation) {
-    if (entry.from === 'you') step = stepAfter(entry.text, step);
+    if (entry.from === 'you') step = stepAfter(entry.text, step, hasMap);
     else notes[step] = entry.text;
   }
   return notes;
 }
 
-/** A link the agent wrote to one of its files: the step that shows it, and the file. */
+/**
+ * The steps the page lists for a run. A run from before the reasoning map, past
+ * the point where the map would be, never had one: it isn't listed as done.
+ */
+export function shownSteps(files: RunFile[], step: Step): Step[] {
+  const pastMap = STEPS.indexOf(step) > STEPS.indexOf('map');
+  return pastMap && !files.some((f) => f.name === FILE_OF.map) ? STEPS.filter((s) => s !== 'map') : STEPS;
+}
+
+/**
+ * Whether the map can be approved, or a turn stopped before its checks finished:
+ * the mapper writes its decisions on the checks' findings last, so a map without
+ * them hasn't been checked yet, and approving it would skip the checks.
+ */
+export function mapAction(files: RunFile[], working: boolean): 'approve' | 'finish' {
+  return working || files.some((f) => f.name === MAP_DECISIONS) ? 'approve' : 'finish';
+}
+
 /**
  * The outputs asked for on the brief and not written yet: a turn stopped after
  * the first of two. Read from the last approval of the brief, as the button sent it.

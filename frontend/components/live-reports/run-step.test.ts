@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { finishOutputsMessage, intakeMessage, MESSAGES, outputsMessage, type RunFile } from './live-report-state';
-import { missingOutputs, outputsAction, stepNotes, stepOf } from './run-step';
+import { mapAction, missingOutputs, outputsAction, shownSteps, stepNotes, stepOf } from './run-step';
 
 const file = (name: string, content = ''): RunFile => ({ name, content });
 
@@ -122,6 +122,39 @@ describe('stepNotes', () => {
 
   it('gives a step no note when its turn ended without a reply', () => {
     expect(stepNotes([you(MESSAGES.start)])).toEqual({});
+  });
+
+  it("gives a run from before the map the plan's note after the intake", () => {
+    const notes = stepNotes([you(intakeMessage([], [])), agent('Plan drafted: 9 items.')], false);
+    expect(notes).toEqual({ plan: 'Plan drafted: 9 items.' });
+  });
+});
+
+describe('shownSteps', () => {
+  const plan = { name: 'research-plan.md', content: '# Plan' };
+  const map = { name: 'reasoning-map.md', content: '# Map' };
+
+  it('lists no map step for a run from before the map, once past it', () => {
+    expect(shownSteps([plan], 'plan')).not.toContain('map');
+  });
+
+  it('lists the map step for a run that has one, or has yet to reach it', () => {
+    expect(shownSteps([map, plan], 'plan')).toContain('map');
+    expect(shownSteps([], 'intake')).toContain('map');
+  });
+});
+
+describe('mapAction', () => {
+  const map = { name: 'reasoning-map.md', content: '# Map' };
+  const decisions = { name: 'map-checks/decisions.md', content: '# Decisions' };
+
+  it('offers to finish the checks of a map left unchecked by a stopped turn', () => {
+    expect(mapAction([map, { name: 'map-checks/C1.md', content: 'C1: no findings' }], false)).toBe('finish');
+  });
+
+  it('offers approval once the mapper decided the findings, or while a turn runs', () => {
+    expect(mapAction([map, decisions], false)).toBe('approve');
+    expect(mapAction([map], true)).toBe('approve');
   });
 });
 
