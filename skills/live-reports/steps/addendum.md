@@ -1,8 +1,8 @@
-# Step 5a: Addendum
+# Step 6a: Addendum
 
 Write an addendum to publish with the report: a section for the report's own readers that tells them what new information bears on the report and how it changes what the report says. It sits next to the original, on the report's page or at its end, and leaves the original text untouched.
 
-The change plan (step 5b) speaks to the authors and says what to edit. The addendum speaks to the readers and says what has changed. The user may ask for either one or both.
+The change plan (step 6b) speaks to the authors and says what to edit. The addendum speaks to the readers and says what has changed. The user may ask for either one or both.
 
 You are given the report, the intake, the approved research brief, and the user's answers to the brief's questions for the authors, if any.
 
@@ -11,7 +11,7 @@ You are given the report, the intake, the approved research brief, and the user'
 The report's readers: the same audience, with the same background. They know the report's subject, but may not remember the report well, and they don't know this update's process.
 
 - Write in the report's register, with its terms and abbreviations, spelled out at first use as the report does.
-- Don't use the update's working labels: no item ids (`R1`, `C3`, `F1`), no verdict words ("newer edition", "authors' call"), no mention of research plans, notes or briefs.
+- Don't use the update's working labels: no item ids (`R1`, `C3`, `F1`), no verdict words ("newer edition", "authors' call"), no mention of reasoning maps, research plans, notes or briefs.
 - Assume a reader who reads only the opening paragraph and the headings. Both must carry the main changes on their own.
 
 ## What goes in

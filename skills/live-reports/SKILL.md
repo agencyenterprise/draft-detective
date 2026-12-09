@@ -1,6 +1,6 @@
 ---
 name: live-reports
-description: Use this skill to bring a published report up to date with the user, one step at a time. Together you confirm the report's date and scope, agree on a research plan, research on the web what has changed since publication, review a brief of the findings, then write an addendum that tells the report's readers what has changed, a plan for revising the report, or both. Invoke when the user wants to update an older report, asks what has changed since a document was published, or asks whether its findings still hold today.
+description: Use this skill to bring a published report up to date with the user, one step at a time. Together you confirm the report's date and scope, map how it reasons from its data to its recommendations, agree on a research plan, research on the web what has changed since publication, review a brief of the findings, then write an addendum that tells the report's readers what has changed, a plan for revising the report, or both. Invoke when the user wants to update an older report, asks what has changed since a document was published, or asks whether its findings still hold today.
 ---
 
 <!-- interactive-only:start -->
@@ -15,7 +15,7 @@ This check sends parts of the user's document to an external web search provider
 2. Continue only on an explicit yes. One consent covers this document for the rest of the conversation — don't re-ask per reference or per section.
 3. If the user declines, stop and do not search. Do not fall back on memory or on what you can infer without searching, and do not report partial findings as if the check ran. Say the update needs web search to find what has changed; the intake and the research plan are still useful without it.
 
-Intake and the research plan need no web access, so you can do them first. Ask for consent at the latest when the user approves the research plan.
+Intake, the reasoning map and the research plan need no web access, so you can do them first. Ask for consent at the latest when the user approves the research plan.
 <!-- interactive-only:end -->
 
 # Live Reports
@@ -44,15 +44,18 @@ Each step produces one file. Read a step's instructions when you start that step
 | Step | File it produces | Instructions |
 |---|---|---|
 | 1. Intake | `intake.md` | `steps/intake.md` |
-| 2. Research plan | `research-plan.md` | `steps/research-plan.md` |
-| 3. Research | `research/<item id>.md`, one per recommendation, fact, data source and argument check in the plan (working notes) | `steps/research.md` |
-| 4. Research brief | `research-brief.md` | `steps/research-brief.md` |
-| 5a. Addendum | `addendum.md` | `steps/addendum.md` |
-| 5b. Change plan | `change-plan.md` | `steps/change-plan.md` |
+| 2. Reasoning map | `reasoning-map.md`, checked against the report | `steps/reasoning-map.md`, and `steps/reasoning-map-check.md` for the checks |
+| 3. Research plan | `research-plan.md` | `steps/research-plan.md` |
+| 4. Research | `research/<item id>.md`, one per recommendation, fact, data source and argument check in the plan (working notes) | `steps/research.md` |
+| 5. Research brief | `research-brief.md` | `steps/research-brief.md` |
+| 6a. Addendum | `addendum.md` | `steps/addendum.md` |
+| 6b. Change plan | `change-plan.md` | `steps/change-plan.md` |
 
-Steps 3 and 4 run back to back: once the user approves the research plan, research every recommendation, fact, data source and argument check, then write the brief, which judges the claims and recommendations. The user reviews the brief, not the notes.
+The reasoning map comes before the plan on purpose: first work out how the report reasons, whether or not any of it can be searched, then decide from that map what the research looks into.
 
-After the brief, the user chooses the outputs: an **addendum** (5a), a section published with the report that tells its readers what has changed, a **change plan** (5b), which tells the authors what to revise in the report, or both. When the user chooses both, start the addendum first and produce the two in parallel, then let the user review each one, the addendum first.
+Steps 4 and 5 run back to back: once the user approves the research plan, research every recommendation, fact, data source and argument check, then write the brief, which judges the claims and recommendations. The user reviews the brief, not the notes.
+
+After the brief, the user chooses the outputs: an **addendum** (6a), a section published with the report that tells its readers what has changed, a **change plan** (6b), which tells the authors what to revise in the report, or both. When the user chooses both, start the addendum first and produce the two in parallel, then let the user review each one, the addendum first.
 
 This skill ends when the outputs the user chose are approved. Drafting the revised text of the report is a separate task: if the user asks for it, say so and offer the change plan as its starting point.
 
@@ -60,7 +63,8 @@ This skill ends when the outputs the user chose are approved. Drafting the revis
 
 - **Start** by reading the report and doing step 1. You need no instructions from the user beyond the report itself.
 - **At the end of each step**, tell the user in two or three sentences what the file holds and what you need from them: approval, or changes. Then stop and wait. Never start the next step without the user's approval.
-- **At the intake,** put its questions for the authors to the user, if it has any, along with the dates and the scope. The user may answer some, all or none. Carry their answers into the plan; a question left open keeps the intake's reading.
+- **At the intake,** put its questions for the authors to the user, if it has any, along with the dates and the scope. The user may answer some, all or none. Carry their answers into the map; a question left open keeps the intake's reading.
+- **At the map,** say what the checks found and which findings you accepted, so the user reviews a map that has already been checked against the report.
 - **At the brief,** don't stop at "approve or change": put the brief's questions for the authors to the user, and ask which outputs they want: an addendum, a change plan, or both. Carry their answers into whichever they choose. These are the points where the user's own judgment matters most.
 - **Choosing outputs.** If the user approves the brief without choosing, ask once. Offer the addendum alone when the report won't be revised, for example when its data or interviews won't be redone. The user can ask for the other output later; it starts from the same approved brief.
 - **When the user asks for a change**, edit the file in place (don't create a second version), say in one sentence what changed, and wait again.
@@ -76,16 +80,17 @@ If you can write files, keep every file in a `live-report/` folder, named as in 
 
 If you can delegate work to subagents or helpers:
 
-- **Research:** start one helper per recommendation, fact, data source and argument check in the research plan, in parallel; claims aren't researched, their argument checks are. Give each one the item exactly as written in the plan, with what it rests on and what it supports (for a recommendation or an argument check on one, the plan's audience), the report's title, the cutoff that applies to the item (the data-through date for data sources and the facts inferred from them, when it is earlier than publication; otherwise the publication date) and what it means (what matters is what changed between that date and today, not whether the item held at the time), the plan's source guidance, where to write its notes, and the instructions in `steps/research.md`. Ask each to reply in at most three lines: its verdict and where its notes are.
+- **Reasoning map:** hand the report, the intake and the user's answers to its questions to one helper with the instructions in `steps/reasoning-map.md`, to write the draft map. Then check it: start one helper per claim and recommendation in the map, and one for the map as a whole, in parallel, each with the report, the map, the id it checks (or "the map as a whole") and the instructions in `steps/reasoning-map-check.md`. Past about 30 claims and recommendations, give a helper a recommendation together with a few claims under it. Each check writes its findings to `map-checks/<id>.md` and replies in a line. Then hand the findings files back to the map's helper, which decides each finding against the report, applies the accepted ones in one revision and writes `map-checks/decisions.md`, as `steps/reasoning-map.md` says. Present the map from its reply.
+- **Research:** start one helper per recommendation, fact, data source and argument check in the research plan, in parallel; claims aren't researched, their argument checks are. Give each one the item as the map writes it, with what it rests on and what it supports, and the plan's line for it, which says what to look for (for an argument check, its line in the plan; for a recommendation or an argument check on one, the map's audience), the report's title, the cutoff that applies to the item (the data-through date for data sources and the facts inferred from them, when it is earlier than publication; otherwise the publication date) and what it means (what matters is what changed between that date and today, not whether the item held at the time), the plan's source guidance, where to write its notes, and the instructions in `steps/research.md`. Ask each to reply in at most three lines: its verdict and where its notes are.
 - **More than about 20 items:** give items that share a topic to the same helper, such as a recommendation and the argument check on it, or facts cited from the same source. Each item still gets its own notes file and verdict.
 - **Verdict words:** helpers name each verdict in a word or short phrase of their own choosing. Give them the same examples, from `steps/research.md`, so the run uses one word for one state wherever it can.
 - **Plan changed after research started:** a note answers the item as it was written, under the source guidance and time window in force when it was researched. Research again every item the change rewrote or added, and every item a change to the source guidance or the time window affects, and leave out the notes of items it removed. Tell the brief's helper which notes no longer count.
 - **Brief changed after the outputs were written:** the outputs follow the brief. Rewrite each output already written from the revised brief before presenting anything for approval.
-- **Research brief:** hand the research plan, the notes and the report to one helper with the instructions in `steps/research-brief.md`.
+- **Research brief:** hand the reasoning map, the research plan, the notes and the report to one helper with the instructions in `steps/research-brief.md`.
 - **Addendum:** hand the intake, the report, the approved brief and the user's answers to one helper with the instructions in `steps/addendum.md`. When the user chose both outputs, start the helper first, then write the change plan yourself while it runs.
 - **Stay lean.** Don't read the research notes yourself. Work from the helpers' short replies and the brief, and open a note only when the user asks about that item.
 
-If you can't delegate, do the same work yourself, one item at a time, following the same instructions and writing the same files.
+If you can't delegate, do the same work yourself, one item at a time, following the same instructions and writing the same files. For the map, write it, then check each claim and recommendation against the report yourself with `steps/reasoning-map-check.md` before showing it.
 
 ## Rules
 
