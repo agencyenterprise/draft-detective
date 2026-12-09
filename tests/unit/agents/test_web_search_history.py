@@ -25,7 +25,7 @@ def _web_search_items(messages: list[AnyMessage]) -> list[dict]:
     """The web-search items of the request langchain-openai would send."""
 
     llm = ChatOpenAI(
-        model="gpt-5.6-sol",
+        model="gpt-6.1-sol",
         api_key=SecretStr("test"),
         use_responses_api=True,
         output_version="v1",

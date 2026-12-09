@@ -36,7 +36,7 @@ class LLMModel(BaseModel):
 
     @staticmethod
     def from_model_name(model_name: str) -> "LLMModel":
-        """Create an LLMModel from a LangChain model name (e.g. 'openai:gpt-5.6-sol').
+        """Create an LLMModel from a LangChain model name (e.g. 'openai:gpt-6.1-sol').
 
         A name without a provider parses with an empty one. Workflow start requests
         refuse those, since agents pick their API key, reasoning settings and
@@ -49,13 +49,13 @@ class LLMModel(BaseModel):
 # OpenAI models
 #
 # The default tier: agents run on it unless they name a smaller one.
-gpt_5_6_terra_model = LLMModel(provider="openai", name="gpt-5.6-terra")
+gpt_6_1_terra_model = LLMModel(provider="openai", name="gpt-6.1-terra")
 # The smaller tier, for mostly mechanical tasks where the evals show no loss
 # against the default.
-gpt_5_6_luna_model = LLMModel(provider="openai", name="gpt-5.6-luna")
+gpt_6_luna_model = LLMModel(provider="openai", name="gpt-6-luna")
 # Not used by any workflow; offered in the /chat model picker (with the smaller
 # tier) so a reviewer can compare the tiers on a real question.
-gpt_5_6_sol_model = LLMModel(provider="openai", name="gpt-5.6-sol")
+gpt_6_1_sol_model = LLMModel(provider="openai", name="gpt-6.1-sol")
 
 
 # Server-side web search is declared differently per provider: OpenAI's Responses API

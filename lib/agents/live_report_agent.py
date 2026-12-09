@@ -40,7 +40,7 @@ from lib.agents.deep_agent_setup import (
 )
 from lib.agents.llm_usage import LlmUsageMiddleware
 from lib.agents.research_guard import ResearchGuardMiddleware
-from lib.config.llm_models import LLMModel, gpt_5_6_sol_model, web_search_tool
+from lib.config.llm_models import LLMModel, gpt_6_1_sol_model, web_search_tool
 from lib.services.chat.thread_state import READER_API_KEY
 from lib.skills import skill_backend_files
 
@@ -55,7 +55,7 @@ LIVE_REPORT_SKILLS = frozenset({"live-reports", "voice-and-tone"})
 
 # The orchestrator's model when the picker names none. Sol rather than /chat's Terra:
 # a live report is long, multi-step work where the stronger model pays off.
-LIVE_REPORT_DEFAULT_MODEL = gpt_5_6_sol_model
+LIVE_REPORT_DEFAULT_MODEL = gpt_6_1_sol_model
 
 SYSTEM_PROMPT = f"""\
 You help the user bring a published report up to date, following the \

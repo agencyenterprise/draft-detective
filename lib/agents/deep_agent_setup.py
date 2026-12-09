@@ -41,14 +41,14 @@ from lib.agents.web_search_history import WebSearchHistoryMiddleware
 from lib.config.env import config, get_model_api_key
 from lib.config.langfuse import langfuse_handler
 from lib.config.llm_error_logger import ErrorLoggingCallback
-from lib.config.llm_models import LLMModel, gpt_5_6_terra_model
+from lib.config.llm_models import LLMModel, gpt_6_1_terra_model
 from lib.config.rate_limiter import get_rate_limiter, hash_api_key
 from lib.models.agent import ReasoningDict
 from lib.services.chat.history import thread_config
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = gpt_5_6_terra_model
+DEFAULT_MODEL = gpt_6_1_terra_model
 RECURSION_LIMIT = 60
 REQUEST_TIMEOUT = 120
 

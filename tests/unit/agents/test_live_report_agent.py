@@ -45,7 +45,7 @@ def _build() -> dict[str, Any]:
         ) as create,
     ):
         graph = build_live_report_agent(
-            resolve_chat_model("gpt-5.6-sol"),
+            resolve_chat_model("gpt-6.1-sol"),
             "sk-user",
             "saver",  # type: ignore[arg-type]
         )
@@ -195,7 +195,7 @@ class TestWhatSubagentsMayTouch:
         specs = {
             s["name"]: s
             for s in live_report_agent.live_report_subagents(
-                resolve_chat_model("gpt-5.6-sol")
+                resolve_chat_model("gpt-6.1-sol")
             )
         }
         assert specs["mapper"]["permissions"] is MAPPER_PERMISSIONS

@@ -140,7 +140,7 @@ class TestStream:
             response = _client().post(
                 f"/api/chat/threads/{THREAD_ID}/stream",
                 json={
-                    "model": "gpt-5.6-luna",
+                    "model": "gpt-6-luna",
                     "message": "Check the methods.",
                     "message_id": "page-id-1",
                     "attachments": [{"name": "a.pdf", "text": "body"}],
@@ -160,7 +160,7 @@ class TestStream:
         (call,) = calls
         assert call["thread_id"] == str(THREAD_ID)
         assert call["user_id"] == str(USER.id)
-        assert call["model"].name == "gpt-5.6-luna"
+        assert call["model"].name == "gpt-6-luna"
         assert call["api_key"] is None
         assert call["text"] == "Check the methods."
         assert call["message_id"] == "page-id-1"

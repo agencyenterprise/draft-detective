@@ -293,11 +293,11 @@ async def test_a_released_waiting_run_is_scheduled_on_the_model_its_row_records(
         True,
     )
     released = _joined(
-        WorkflowRunStatus.PENDING, schedule=True, model="openai:gpt-5.6-sol"
+        WorkflowRunStatus.PENDING, schedule=True, model="openai:gpt-6.1-sol"
     )
     harness = Harness(approved={WorkflowGate.REFERENCE_REVIEW})
     harness.joins[CLAIM] = released
-    harness.request.model = "openai:gpt-5.6-luna"
+    harness.request.model = "openai:gpt-6-luna"
 
     run_ids, background_tasks = await _start(harness)
 
@@ -308,7 +308,7 @@ async def test_a_released_waiting_run_is_scheduled_on_the_model_its_row_records(
         if item.workflow_run_id == released.run_id
     ]
     assert claim.thread_id == released.thread_id
-    assert claim.config.model == "openai:gpt-5.6-sol"
+    assert claim.config.model == "openai:gpt-6.1-sol"
 
 
 @pytest.mark.asyncio
@@ -621,17 +621,17 @@ async def test_model_override_is_kept_on_the_awaiting_run_and_used_on_release(
         True,
     )
     harness = Harness()
-    harness.request.model = "openai:gpt-5.6-sol"
+    harness.request.model = "openai:gpt-6.1-sol"
     _, background_tasks = await _start(harness)
 
     # The claim run waits; its dependencies run now, on the same model.
     assert CLAIM not in _scheduled_types(background_tasks)
     assert {item.config.model for item in _scheduled_items(background_tasks)} == {
-        "openai:gpt-5.6-sol"
+        "openai:gpt-6.1-sol"
     }
     [awaiting] = [call for call in harness.created if call["type"] == CLAIM]
     assert awaiting["status"] == WorkflowRunStatus.AWAITING_APPROVAL
-    assert awaiting["model"] == "openai:gpt-5.6-sol"
+    assert awaiting["model"] == "openai:gpt-6.1-sol"
 
     released = _run(harness.project.id, CLAIM, WorkflowRunStatus.PENDING)
     released.model = awaiting["model"]
@@ -648,7 +648,7 @@ async def test_model_override_is_kept_on_the_awaiting_run_and_used_on_release(
         )
 
     (item,) = _scheduled_items(release_tasks)
-    assert item.config.model == "openai:gpt-5.6-sol"
+    assert item.config.model == "openai:gpt-6.1-sol"
 
 
 @pytest.mark.asyncio
@@ -741,7 +741,7 @@ async def test_single_start_again_returns_the_awaiting_run():
 @pytest.mark.asyncio
 async def test_single_start_schedules_a_released_run_on_the_model_its_row_records():
     released = _joined(
-        WorkflowRunStatus.PENDING, schedule=True, model="openai:gpt-5.6-sol"
+        WorkflowRunStatus.PENDING, schedule=True, model="openai:gpt-6.1-sol"
     )
     harness = Harness()
     harness.joins[CLAIM] = released
@@ -753,7 +753,7 @@ async def test_single_start_schedules_a_released_run_on_the_model_its_row_record
     (task,) = background_tasks.tasks
     assert task.kwargs["workflow_run_id"] == released.run_id
     assert task.kwargs["thread_id"] == released.thread_id
-    assert task.kwargs["config"].model == "openai:gpt-5.6-sol"
+    assert task.kwargs["config"].model == "openai:gpt-6.1-sol"
 
 
 @pytest.mark.asyncio
