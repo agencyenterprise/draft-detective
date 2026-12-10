@@ -93,6 +93,27 @@ def test_a_researcher_keeps_only_the_note_its_task_named() -> None:
     assert result.update["files"] == {"/live-report/research/F1.md": "mine"}
 
 
+def test_a_map_check_keeps_only_the_findings_file_its_task_named() -> None:
+    guard = ResearchGuardMiddleware("/live-report/research", "/live-report/map-checks")
+    files = {
+        "/live-report/map-checks/C1.md": "mine",
+        "/live-report/map-checks/C2.md": "a sibling's, rewritten",
+        "/live-report/map-checks/decisions.md": "not a check's to write",
+        "/live-report/reasoning-map.md": "the map",
+    }
+    handler, _ = _returning(files)
+    request = _request([HumanMessage("go")], subagent="map-checker")
+    request.tool_call["args"]["description"] = (
+        "Check C1 against the report. Write your findings to "
+        "/live-report/map-checks/C1.md."
+    )
+    result = guard.wrap_tool_call(request, handler)
+
+    assert isinstance(result, Command)
+    assert isinstance(result.update, dict)
+    assert result.update["files"] == {"/live-report/map-checks/C1.md": "mine"}
+
+
 def test_other_subagents_pass_through() -> None:
     files = {"/live-report/research-brief.md": "brief"}
     handler, _ = _returning(files)

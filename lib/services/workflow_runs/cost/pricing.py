@@ -14,7 +14,7 @@ from decimal import Decimal
 from functools import lru_cache
 
 from genai_prices import Usage, calc_price
-from genai_prices.types import PriceCalculation
+from genai_prices.types import PriceCalculation, TieredPrices, calc_unit_price
 
 from lib.services.workflow_runs.cost.breakdown import (
     CostBreakdown,
@@ -26,11 +26,10 @@ logger = logging.getLogger(__name__)
 
 
 # Providers report the deployed snapshot in response metadata, not the alias that
-# was requested: asking for `gpt-5.6-terra` comes back as `gpt-5.6-terra-2026-07-09`
-# from OpenAI, and as `gpt-5.6-terra-2026-07-09-global-aaif` through the Azure
-# gateway the RAND deployment uses. `genai-prices` matches the bare dated form
+# was requested: through the Azure gateway the RAND deployment uses, a terra request
+# comes back as `gpt-6.1-terra-2026-10-26-global-aaif`. `genai-prices` matches the bare dated form
 # itself, so this only has to strip a trailing deployment suffix. Anchoring on the
-# date keeps a genuinely different variant (`gpt-5.6-terra-mini`) from being priced
+# date keeps a genuinely different variant (`gpt-6.1-terra-mini`) from being priced
 # as the base model.
 _SNAPSHOT_SUFFIX = re.compile(r"-\d{4}-\d{2}-\d{2}(-.*)?$")
 
@@ -88,47 +87,32 @@ def _resolve(model_name: str) -> tuple[str, str | None] | None:
     return None
 
 
-def _price(model_name: str, usage: Usage) -> PriceCalculation | None:
-    """Price `usage` for `model_name`. None when no known model matches it."""
+def _price(
+    model_name: str, usage: Usage, service_tier: str | None = None
+) -> PriceCalculation | None:
+    """Price `usage` for `model_name`. None when no known model matches it.
+
+    `genai-prices` prices a tier it knows for the model (OpenAI's flex and
+    priority) and any other at standard rates.
+    """
     resolved = _resolve(model_name)
     if resolved is None:
         return None
     ref, provider = resolved
-    return calc_price(usage, model_ref=ref, provider_id=provider)
+    context = {"service_tier": service_tier} if service_tier else None
+    return calc_price(usage, model_ref=ref, provider_id=provider, price_context=context)
 
 
-def _cached_cost(
-    model_name: str,
-    input_total: int,
-    tokens: int,
-    input_price: Decimal,
-    *,
-    writes: bool,
+_PER_MTOK = 1_000_000
+
+
+def _input_rate_cost(
+    rate: Decimal | TieredPrices | None, tokens: int, input_total: int
 ) -> Decimal:
-    """The share of `input_price` owed to cache reads, or to cache writes.
-
-    `PriceCalculation.input_price` bundles uncached input, cache reads and cache
-    writes, but the UI itemises them. Pricing the same request size as if every
-    input token were a cache read (or write) gives that per-token rate. Asking at
-    the same size is the point: rates step up above a context threshold and apply
-    to the whole request, so a smaller probe would land in a cheaper tier and
-    understate the share.
-    """
-    if not tokens or not input_total:
-        return Decimal(0)
-    if tokens == input_total:
-        # Nothing else to separate out, so the input price is all of this kind.
-        return input_price
-
-    probe = (
-        Usage(input_tokens=input_total, cache_write_tokens=input_total)
-        if writes
-        else Usage(input_tokens=input_total, cache_read_tokens=input_total)
-    )
-    all_cached = _price(model_name, probe)
-    if all_cached is None:
-        return Decimal(0)
-    return all_cached.input_price / input_total * tokens
+    """What `tokens` of a request's input cost at `rate`, one of the rates
+    `calc_price` applied. A tiered rate is chosen by the whole request's input,
+    as `genai-prices` chooses it."""
+    return calc_unit_price(rate, tokens, input_total, _PER_MTOK)
 
 
 def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
@@ -145,28 +129,31 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
             input_tokens=input_total,
             cache_read_tokens=record.cache_read_tokens,
             cache_write_tokens=record.cache_write_tokens,
+            cache_write_1h_tokens=record.cache_write_1h_tokens,
             output_tokens=record.output_tokens,
         ),
+        record.service_tier,
     )
     if priced is None:
         # Already logged once for this model name by `_resolve`.
         return None
 
-    cache_read_cost = _cached_cost(
-        record.model_name,
-        input_total,
-        record.cache_read_tokens,
-        priced.input_price,
-        writes=False,
+    # `PriceCalculation.input_price` bundles plain input, cache reads and cache
+    # writes, but the UI itemises them. Plain input and reads are priced at the
+    # rates it applied, and the writes (at whichever lifetimes) are the rest, so
+    # nothing is left to rounding.
+    rates = priced.model_price
+    cache_read_cost = _input_rate_cost(
+        rates.cache_read_mtok, record.cache_read_tokens, input_total
     )
-    cache_write_cost = _cached_cost(
-        record.model_name,
-        input_total,
-        record.cache_write_tokens,
-        priced.input_price,
-        writes=True,
-    )
-    input_cost = priced.input_price - cache_read_cost - cache_write_cost
+    if record.cache_write_tokens:
+        input_cost = _input_rate_cost(
+            rates.input_mtok, record.input_tokens, input_total
+        )
+        cache_write_cost = priced.input_price - input_cost - cache_read_cost
+    else:
+        input_cost = priced.input_price - cache_read_cost
+        cache_write_cost = Decimal(0)
     output_cost = priced.output_price
 
     return ModelCostBreakdown(
@@ -178,7 +165,7 @@ def _cost_for_record(record: UsageRecord) -> ModelCostBreakdown | None:
         output_cost_usd=output_cost,
         cache_read_cost_usd=cache_read_cost,
         cache_write_cost_usd=cache_write_cost,
-        total_cost_usd=input_cost + output_cost + cache_read_cost + cache_write_cost,
+        total_cost_usd=priced.input_price + output_cost,
     )
 
 

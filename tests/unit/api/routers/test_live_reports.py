@@ -86,7 +86,7 @@ def test_a_chat_thread_is_not_a_live_report() -> None:
 
 
 def test_the_cost_prices_every_recorded_model_call() -> None:
-    record = {"model_name": "gpt-5.6-terra", "input_tokens": 1000, "output_tokens": 100}
+    record = {"model_name": "gpt-6.1-terra", "input_tokens": 1000, "output_tokens": 100}
     values = {"llm_usage": {"resp_1": record, "resp_2": record}}
     with (
         patch.object(

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from langchain_core.messages import AIMessage
 
-from lib.config.llm_models import gpt_5_6_terra_model, web_search_tool
+from lib.config.llm_models import gpt_6_1_terra_model, web_search_tool
 from lib.workflows.literature_review_v2.manifest import (
     _SYSTEM_PROMPT as LITERATURE_REVIEW_PROMPT,
 )
@@ -189,7 +189,7 @@ async def test_issue_tool_is_added_without_replacing_workflow_tools():
     agent = SimpleDeepAgent(
         context=context,
         user_prompt="rules",
-        tools=[web_search_tool(gpt_5_6_terra_model)],
+        tools=[web_search_tool(gpt_6_1_terra_model)],
     )
     agent._llm = MagicMock()
 
@@ -203,7 +203,7 @@ async def test_issue_tool_is_added_without_replacing_workflow_tools():
 
     tools = create_agent.call_args.kwargs["tools"]
     assert {tool.name for tool in tools if hasattr(tool, "name")} == {"report_issue"}
-    assert web_search_tool(gpt_5_6_terra_model) in tools
+    assert web_search_tool(gpt_6_1_terra_model) in tools
 
 
 @pytest.mark.asyncio

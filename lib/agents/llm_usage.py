@@ -70,7 +70,9 @@ def usage_update(state: dict[str, Any]) -> dict[str, Any] | None:
     record = usage_record(last)
     if record is None:
         return None
-    return {LLM_USAGE_KEY: {last.id or str(uuid4()): record.model_dump()}}
+    return {
+        LLM_USAGE_KEY: {last.id or str(uuid4()): record.model_dump(exclude_none=True)}
+    }
 
 
 class LlmUsageMiddleware(AgentMiddleware[Any, Any, Any]):

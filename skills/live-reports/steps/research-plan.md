@@ -1,75 +1,28 @@
-# Step 2: Research plan
+# Step 3: Research plan
 
-Before any searching, agree with the user on what to look for and where. The plan is the research's contract: helpers research exactly the items in it, using the sources it names.
+Before any searching, agree with the user on what to look for and where. The plan is the research's contract: helpers research exactly the items in it, using the sources it names. It is derived from the approved reasoning map (`reasoning-map.md`): every item it researches is an item of the map, or an argument check on one, under the map's id. The map already says what each item is and how it fits the argument, so the plan doesn't repeat it: it says what the research will look for.
 
-## Map the report
+## Choose what to research
 
-Read the report through the framework in `SKILL.md`: recommendations rest on claims and address an audience, claims rest on facts, and facts rest on data or on a cited source, each linked by an argument or an inference. Map the parts the update depends on, from the top down. The plan is a catalog linked both ways: every item says what it rests on and what it supports, by id.
+The map holds the whole argument; the plan picks the parts that can have changed in the world and that the research can look into.
 
-### Audience
+- **Recommendations.** Every recommendation is researched: whether it was adopted, whether it worked, and whether others have since recommended something different.
+- **Facts.** The facts that could have changed since publication and that the important claims rest on. Leave out facts that can't change, such as definitions or history before the report.
+- **Data.** The data sources the chosen facts depend on that may have newer releases. Research looks for the newer release and for other sources that measure the same thing; it doesn't rerun the authors' analysis.
+- **Claims** are not researched directly: the brief judges them from their facts and from their argument checks.
 
-Who the report is for, as the intake describes it, in a few sentences. Where the user answered the intake's questions, use their answers and say so.
-
-### Recommendations
-
-What the report says should be done, and by whom. List every recommendation in scope, close to the report's wording, and for each one the claims it rests on. Recommendations are researched: whether they were adopted, whether they worked, and whether others have since recommended something different.
-
-Give each recommendation an id, `R1`, `R2`….
-
-### Claims
-
-What the report concludes from its facts: its findings and judgments, including forecasts and expectations ("is likely to", "within the next few years"). List the ones the recommendations and the summary depend on, and for each one the facts it rests on. Claims are not researched directly: the brief judges them from their facts and from their argument checks.
-
-Give each claim an id, `C1`, `C2`….
-
-### The argument: "Because"
-
-Every recommendation and claim says, in one sentence, why it follows from what it rests on. This is the argument the brief tests changes against, so make it specific: a definition ("a household counts as cost-burdened when rent takes more than 30 percent of income"), an assumption ("survey answers reflect what people actually do"), a goal ("the agency wants to shorten wait times"), or a line of reasoning. A recommendation's "Because" can name the audience's goal when that is what links its claims to it.
-
-Mark where it comes from:
-
-- **(stated, <where>)**: the report gives the reason, in any form: an explicit "because", a definition in the methods, a footnote, a framing paragraph. Say where.
-- **(inferred)**: the report doesn't spell it out, but the reasoning is clear from the text. Write it as you read it.
-- **(not explicit)**: you can't tell why the report draws this conclusion. Say what is missing instead of supplying a reason.
-
-Never present an inferred argument as the authors' own words.
-
-### Facts
-
-The findings the claims rest on that could have changed since publication. State each one in your own words, with its scope: what was measured or counted, by what criterion or definition, in what setup, for which population and when. "In the 2024 survey, 38 percent of renters spent more than 30 percent of their income on rent" is a fact; "housing has become unaffordable for most renters" is a claim about it. Test each one: if someone could accept the same data and method and still deny it, it is a claim and belongs in Claims. Don't copy the report's summary sentences: they are usually claims.
-
-Facts include:
-
-- figures and descriptions of the world, especially dated ones ("currently", "as of", "the latest data", "to date");
-- descriptions of laws, policies, programs, institutions and who leads them;
-- findings of other research the report cites;
-- the authors' own findings from their data, such as a survey result or a model's estimate.
-
-For each fact, say where it comes from:
-
-- **Derived:** the authors' own inference, naming the method and the data (`Derived: regression over D1`).
-- **Cited:** a source the report cites, named as the report cites it (`Cited: the 2024 national housing survey, the report's reference 12`).
-
-Skip facts that can't change (definitions, history before the report, the authors' own method) and facts no claim depends on. One fact per idea: if three sentences say the same thing, check it once.
-
-Give each fact an id, `F1`, `F2`….
-
-### Data
-
-The data the report's figures come from: a public statistical series, a survey, a dataset, a benchmark. List the ones the facts depend on and that may have newer releases. Research looks for the newer release and for other sources that measure the same thing; it doesn't rerun the authors' analysis.
-
-Give each data source an id, `D1`, `D2`….
+For each chosen item, name it by its map id and say in a sentence or two what the research looks for: the specific release, correction, adoption, study or event that would change it, named as precisely as you can ("a 2025 edition of the survey", "whether the agency issued the guidance R2 calls for"). Add where to look when the item has its own best sources (the dataset's publisher, the agency that would act); otherwise the plan's general source guidance applies. Don't restate the item, its links or its argument: researchers get those from the map.
 
 ## Argument checks
 
-Facts can stand while an argument changes: a new fact can bear on its premise, or others can argue differently from the same facts and reach another conclusion. Plan one argument check for each recommendation, and for each claim the recommendations depend on whose "Because" is a definition, an assumption or a judgment others could dispute. A check names its target and the premise it tests, and looks for:
+Facts can stand while an argument changes: a new fact can bear on its premise, or others can argue differently from the same facts and reach another conclusion. Plan one argument check for each recommendation, and for each claim the recommendations depend on whose "Because" in the map is a definition, an assumption or a judgment others could dispute. A check names its target and the premise it tests, and looks for:
 
 - new facts since the cutoff that bear on that premise (a new law changes a recommendation's goal; a new study tests an assumption);
 - alternative arguments published since, on the same question: a different definition, assumption or goal, and the conclusion it leads to.
 
 A recommendation's check also looks at its audience: whether a change of administration, priorities or responsibilities since the cutoff changes what the audience would want or could do.
 
-Give each check an id, `A1`, `A2`…, and name what it tests: "A1 (on C2's premise that survey answers reflect what people actually do)". Then quote what the report itself already concedes about that premise, with where: its limitations, its qualifiers, a "theoretical" or "not validated". Researchers don't read the report, so this is how they tell an argument the report already answers from a new one. Write "nothing conceded" when the report concedes nothing. Don't plan searches for new topics the report never touched: every check aims at an argument in the report.
+Give each check an id, `A1`, `A2`…, and name what it tests: "A1 (on C2's premise that survey answers reflect what people actually do)". Then quote what the report itself already concedes about that premise, with where: its limitations, its qualifiers, a "theoretical" or "not validated". Researchers don't read the report, so this is how they tell an argument the report already answers from a new one. Write "nothing conceded" when the report concedes nothing. Don't plan searches for new topics the report never touched: every check aims at an argument in the map.
 
 ## Where to search
 
@@ -86,51 +39,39 @@ Name the main official sources for the report's countries and topics where you c
 
 ## Size
 
-Aim for about 20 researched items or fewer: recommendations, facts, data and argument checks together. Claims don't count, since they aren't searched. Every recommendation is researched. Past about 20, items that share a topic can go to one researcher (see `SKILL.md`), so prefer grouping to dropping. A report with more candidates still needs choices: keep the facts that the most important claims rest on, and list the rest under "Not included" so the user can swap them in.
+Aim for about 20 researched items or fewer: recommendations, facts, data and argument checks together. Every recommendation is researched. Past about 20, items that share a topic can go to one researcher (see `SKILL.md`), so prefer grouping to dropping. A map with more candidates still needs choices: keep the facts that the most important claims rest on, and list the rest under "Not included" so the user can swap them in.
 
 ## Write `research-plan.md`
 
 ```markdown
 # Research plan
 
-What will be researched, and where, before any searching starts.
+What will be researched, and where, before any searching starts. Each item is the reasoning map's, under its id.
 
 ## Time window
 
 Published after <publication date>. <If the data ends earlier: for D… and the facts derived from them, anything after <data-through date> counts as new.>
 
-## Audience
-
-<Who the report is for and what they are after, in a few sentences.>
-
 ## Recommendations
 
-What the report says should be done. Researched: adopted, effective, recommended differently since.
+Researched: adopted, effective, recommended differently since.
 
-- **R1 (<section>).** <The recommendation, close to the report's wording.> Rests on C1, C2. Because: <the goal or reasoning> (stated, <where> | inferred | not explicit).
-- …
-
-## Claims
-
-What the report claims. Not searched: the brief judges them from their facts and argument checks.
-
-- **C1 (<section>).** <The claim, close to the report's wording.> Rests on F1, F3. Because: <the argument> (stated, <where> | inferred | not explicit). Supports R1.
+- **R1.** Look for: <what would show it adopted, working or argued against, named precisely>. Where: <the item's own best sources, if any>.
 - …
 
 ## Facts to check
 
-- **F1 (<section>).** <The finding, in your words, with its scope.> Derived: <method> over D1. Supports C1.
-- **F2 (<section>).** <The finding, with its scope.> Cited: <the source as the report cites it>. Supports C1, C3.
+- **F1.** Look for: <the correction, newer finding or newer edition that would change it>. Where: <…>.
 - …
 
 ## Data
 
-- **D1.** <The series or dataset, its publisher, and the edition or year the report used.> Supports F1.
+- **D1.** Look for: <the newer release, and what else now measures the same thing>. Where: <the publisher, …>.
 - …
 
 ## Argument checks
 
-- **A1 (on <R… or C…>'s premise that <the premise>).** <What would bear on it: new facts, alternative arguments, and for a recommendation, changes to its audience.> The report concedes: "<its own caveat or qualifier>" (<section>) | nothing conceded.
+- **A1 (on <R… or C…>'s premise that <the premise>).** Look for: <the new facts or alternative arguments that would bear on it, and for a recommendation, changes to its audience>. The report concedes: "<its own caveat or qualifier>" (<section>) | nothing conceded.
 - …
 
 ## Where to search
@@ -143,11 +84,11 @@ What the report claims. Not searched: the brief judges them from their facts and
 
 ## Not included
 
-- <candidate facts, data or checks left out, if any>
+- <items of the map left out of the research, by id, with a few words on why: F4 (a definition, can't change)>
 ```
 
-Leave out a section that has nothing in it, such as Data for a report built on literature alone, or Recommendations and Audience for a report that makes no recommendations.
+Leave out a section that has nothing in it, such as Data for a report built on literature alone, or Recommendations for a report that makes no recommendations. Write ids as plain text, as in the template: no HTML anchors and no Markdown links around them.
 
-Then tell the user how many items will be researched and what that will take: each item means several minutes of searching and reading and dozens of searches, so the time and cost grow with every item, even when items run in parallel. Ask them to add, drop or change recommendations, claims, facts, data, argument checks or sources before you start searching.
+Then tell the user how many items will be researched and what that will take: each item means several minutes of searching and reading and dozens of searches, so the time and cost grow with every item, even when items run in parallel. Ask them to add, drop or change facts, data, argument checks or sources before you start searching. A change to the report's reasoning itself (a missing claim, a wrong link) belongs in the map: edit the map first, then the plan.
 
-When the user asks for a change, edit the plan in place and keep the ids of the items that stay, so earlier references still make sense. A new item takes the next free id of its kind.
+When the user asks for a change, edit the plan in place and keep the ids of the items that stay, so earlier references still make sense. A new argument check takes the next free id; a fact or data source added to the research keeps its id from the map.

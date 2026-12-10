@@ -5,7 +5,7 @@ from langchain_core.messages import BaseMessage, SystemMessage
 from langgraph.graph.state import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field
 
-from lib.config.llm_models import gpt_5_6_terra_model, web_search_tool
+from lib.config.llm_models import gpt_6_1_terra_model, web_search_tool
 from lib.models.agent import LangChainAgent
 from lib.skills import load_skill_prompt
 from lib.workflows.context import ContextSchema
@@ -77,7 +77,7 @@ Map the outcome to your structured result:
 class ReferenceFetcherAgent(LangChainAgent):
     name = "Reference Fetcher"
     description = "Fetch a reference from the internet"
-    model = gpt_5_6_terra_model
+    model = gpt_6_1_terra_model
     reasoning = {"effort": "low", "summary": "auto"}
 
     async def ainvoke(  # type: ignore[override]

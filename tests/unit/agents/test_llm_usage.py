@@ -20,7 +20,7 @@ from lib.agents.llm_usage import (
     usage_update,
 )
 
-MODEL = "gpt-5.6-terra"
+MODEL = "gpt-6.1-terra"
 
 
 class FakeModel(GenericFakeChatModel):
@@ -70,6 +70,7 @@ def test_the_last_model_call_is_recorded_under_its_message_id() -> None:
                 "output_tokens": 100,
                 "cache_read_tokens": 0,
                 "cache_write_tokens": 0,
+                "cache_write_1h_tokens": 0,
             }
         }
     }

@@ -37,7 +37,7 @@ def test_no_model_keeps_the_agents_own():
 @pytest.mark.parametrize(
     "inspect_name, langchain_name",
     [
-        ("openai/gpt-5.6-sol", "openai:gpt-5.6-sol"),
+        ("openai/gpt-6.1-sol", "openai:gpt-6.1-sol"),
         ("anthropic/claude-opus-5-5", "anthropic:claude-opus-5-5"),
         ("google/gemini-2.5-flash-lite", "google_genai:gemini-2.5-flash-lite"),
     ],
@@ -55,57 +55,57 @@ def test_outside_an_eval_nothing_is_forwarded():
 
 
 def test_run_on_the_requested_model_passes():
-    with _active("openai/gpt-5.6-sol"):
-        check_model_used(_run_detail("openai:gpt-5.6-sol", ["gpt-5.6-sol-2026-08-01"]))
+    with _active("openai/gpt-6.1-sol"):
+        check_model_used(_run_detail("openai:gpt-6.1-sol", ["gpt-6.1-sol-2026-08-01"]))
 
 
 def test_run_started_without_the_override_fails():
     with (
-        _active("openai/gpt-5.6-sol"),
+        _active("openai/gpt-6.1-sol"),
         pytest.raises(WorkflowCompletionError, match="started with"),
     ):
-        check_model_used(_run_detail(None, ["gpt-5.6-terra"]))
+        check_model_used(_run_detail(None, ["gpt-6.1-terra"]))
 
 
 def test_run_served_by_another_model_fails():
     with (
-        _active("openai/gpt-5.6-sol"),
+        _active("openai/gpt-6.1-sol"),
         pytest.raises(WorkflowCompletionError, match="served by"),
     ):
         check_model_used(
-            _run_detail("openai:gpt-5.6-sol", ["gpt-5.6-sol", "gpt-5.6-terra"])
+            _run_detail("openai:gpt-6.1-sol", ["gpt-6.1-sol", "gpt-6.1-terra"])
         )
 
 
 def test_without_model_nothing_is_checked():
     with _active("none/none"):
-        check_model_used(_run_detail(None, ["gpt-5.6-terra"]))
+        check_model_used(_run_detail(None, ["gpt-6.1-terra"]))
 
 
 def test_output_model_is_what_served_the_run():
     with _active("none/none"):
         assert (
-            output_model_name(_run_detail(None, ["gpt-5.6-terra"])) == "gpt-5.6-terra"
+            output_model_name(_run_detail(None, ["gpt-6.1-terra"])) == "gpt-6.1-terra"
         )
         assert output_model_name(_run_detail(None, [])) == "api"
-    with _active("openai/gpt-5.6-sol"):
+    with _active("openai/gpt-6.1-sol"):
         assert (
-            output_model_name(_run_detail("openai:gpt-5.6-sol", []))
-            == "openai:gpt-5.6-sol"
+            output_model_name(_run_detail("openai:gpt-6.1-sol", []))
+            == "openai:gpt-6.1-sol"
         )
 
 
 @pytest.mark.parametrize(
     "served, name, same",
     [
-        ("gpt-5.6-sol", "gpt-5.6-sol", True),
-        ("gpt-5.6-sol-2026-08-01", "gpt-5.6-sol", True),
-        ("gpt-5.6-terra-2026-07-09-global-aaif", "gpt-5.6-terra", True),
+        ("gpt-6.1-sol", "gpt-6.1-sol", True),
+        ("gpt-6.1-sol-2026-08-01", "gpt-6.1-sol", True),
+        ("gpt-6.1-terra-2026-10-26-global-aaif", "gpt-6.1-terra", True),
         ("claude-sonnet-4-5-20250929", "claude-sonnet-4-5", True),
-        ("gpt-5.6-sol-mini", "gpt-5.6-sol", False),
-        ("gpt-5.6-sol-mini-2026-08-01", "gpt-5.6-sol", False),
-        ("gpt-5.6-sol-mini-2026-08-01-global-aaif", "gpt-5.6-sol", False),
-        ("gpt-5.6-solar", "gpt-5.6-sol", False),
+        ("gpt-6.1-sol-mini", "gpt-6.1-sol", False),
+        ("gpt-6.1-sol-mini-2026-08-01", "gpt-6.1-sol", False),
+        ("gpt-6.1-sol-mini-2026-08-01-global-aaif", "gpt-6.1-sol", False),
+        ("gpt-6.1-solar", "gpt-6.1-sol", False),
     ],
 )
 def test_a_model_matches_itself_or_its_dated_release(
@@ -116,14 +116,14 @@ def test_a_model_matches_itself_or_its_dated_release(
 
 def test_a_model_with_a_longer_name_fails_the_check():
     with (
-        _active("openai/gpt-5.6-sol"),
+        _active("openai/gpt-6.1-sol"),
         pytest.raises(WorkflowCompletionError, match="served by"),
     ):
-        check_model_used(_run_detail("openai:gpt-5.6-sol", ["gpt-5.6-sol-mini"]))
+        check_model_used(_run_detail("openai:gpt-6.1-sol", ["gpt-6.1-sol-mini"]))
 
 
 def test_an_unpriced_model_in_the_replies_still_fails_the_check():
-    detail = _run_detail("openai:gpt-5.6-sol", ["gpt-5.6-sol"])
+    detail = _run_detail("openai:gpt-6.1-sol", ["gpt-6.1-sol"])
     detail["state"] = {
         "chunks": [
             {
@@ -139,14 +139,14 @@ def test_an_unpriced_model_in_the_replies_still_fails_the_check():
         ]
     }
     with (
-        _active("openai/gpt-5.6-sol"),
+        _active("openai/gpt-6.1-sol"),
         pytest.raises(WorkflowCompletionError, match="some-unpriced-model"),
     ):
         check_model_used(detail)
 
 
 def test_the_output_model_survives_the_replies_moving_to_the_transcript():
-    detail = _run_detail("openai:gpt-5.6-sol", [])
+    detail = _run_detail("openai:gpt-6.1-sol", [])
     replies = [
         {
             "type": "ai",
@@ -157,5 +157,5 @@ def test_the_output_model_survives_the_replies_moving_to_the_transcript():
     detail["state"] = {"messages": replies}
     note_served_models(detail)
     detail["state"].pop("messages")  # what surface_conversations does
-    with _active("openai/gpt-5.6-sol"):
+    with _active("openai/gpt-6.1-sol"):
         assert output_model_name(detail) == "some-unpriced-model"

@@ -149,7 +149,7 @@ def _assert_model_override_allowed(model: str | None) -> None:
     if not override.provider or not override.name:
         raise HTTPException(
             status_code=422,
-            detail=f"Model {model!r} must name its provider, e.g. 'openai:gpt-5.6-sol'.",
+            detail=f"Model {model!r} must name its provider, e.g. 'openai:gpt-6.1-sol'.",
         )
 
 

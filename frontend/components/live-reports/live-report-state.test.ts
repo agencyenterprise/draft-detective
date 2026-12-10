@@ -11,6 +11,7 @@ import {
   verdictOf,
   type RunFile,
 } from './live-report-state';
+import { mapChecks } from './reasoning-map';
 
 const file = (name: string, content = '') => ({ name, content });
 
@@ -55,6 +56,25 @@ describe('researchItems', () => {
     ]);
   });
 
+  it("takes an item's text from the reasoning map when the plan only says what to look for", () => {
+    const map = `## Facts
+
+- **F1 (Section 2).** Vacancy was 17 percent in 2024 Q4. Derived: average over D1. Supports C1.`;
+    const plan = `## Facts to check
+
+- **F1.** Look for: the 2025 Q4 release of the vacancy series. Where: the statistics office.`;
+    expect(researchItems(plan, [], map)).toEqual([
+      { id: 'F1', text: 'Vacancy was 17 percent in 2024 Q4.', verdict: undefined },
+    ]);
+  });
+
+  it('finds items whose ids a model wrapped in anchors and links', () => {
+    const map =
+      '## Facts\n\n- <a id="f1"></a>**F1 (Section 2).** Vacancy was 17 percent. Derived: average over [D1](#d1).';
+    const plan = '## Facts to check\n\n- <a id="f1"></a>**F1.** Look for: the 2025 release.';
+    expect(researchItems(plan, [], map)).toEqual([{ id: 'F1', text: 'Vacancy was 17 percent.', verdict: undefined }]);
+  });
+
   it('still lists the angles of a plan written before argument checks replaced them', () => {
     const plan = `## Facts to check
 
@@ -97,8 +117,15 @@ describe('fileLinkOf', () => {
   it('finds the step for each way the agent links its files', () => {
     expect(fileLinkOf('sandbox:/live-report/addendum.md')).toEqual({ step: 'outputs', file: 'addendum.md' });
     expect(fileLinkOf('/live-report/research-plan.md')).toEqual({ step: 'plan', file: 'research-plan.md' });
+    expect(fileLinkOf('reasoning-map.md')).toEqual({ step: 'map', file: 'reasoning-map.md' });
+    expect(fileLinkOf('file:///live-report/reasoning-map.md')).toEqual({ step: 'map', file: 'reasoning-map.md' });
     expect(fileLinkOf('intake.md')).toEqual({ step: 'intake', file: 'intake.md' });
     expect(fileLinkOf('sandbox:/live-report/research/F1.md')).toEqual({ step: 'research', file: 'research/F1.md' });
+    expect(fileLinkOf('/live-report/map-checks/decisions.md')).toEqual({
+      step: 'map',
+      file: 'map-checks/decisions.md',
+    });
+    expect(fileLinkOf('map-checks/C3.md')).toEqual({ step: 'map', file: 'map-checks/C3.md' });
   });
 
   it('leaves other links alone', () => {
@@ -184,5 +211,40 @@ describe('verdictKind', () => {
 
   it("is neutral for a verdict the skill doesn't list", () => {
     expect(verdictKind('Done')).toBe('nothing');
+  });
+});
+
+describe('mapChecks', () => {
+  it('gives the decisions and each check, recommendations first and the whole map last', () => {
+    const files = [
+      file('reasoning-map.md', '# Reasoning map'),
+      file('map-checks/map.md', 'Map: no findings'),
+      file('map-checks/C10.md', 'C10: no findings'),
+      file('map-checks/decisions.md', '# Decisions'),
+      file('map-checks/C2.md', 'C2: 1 findings'),
+      file('map-checks/R1.md', 'R1: no findings'),
+    ];
+    const { decisions, findings } = mapChecks(files);
+    expect(decisions).toBe('# Decisions');
+    expect(findings.map((f) => f.name)).toEqual([
+      'map-checks/R1.md',
+      'map-checks/C2.md',
+      'map-checks/C10.md',
+      'map-checks/map.md',
+    ]);
+  });
+
+  it("leaves out an earlier pass's checks, written before the intake changed", () => {
+    const at = (name: string, modified_at: string) => ({ name, content: name, modified_at });
+    const files = [
+      at('map-checks/decisions.md', '2026-12-09T10:00:00Z'),
+      at('map-checks/C1.md', '2026-12-09T09:50:00Z'),
+      at('map-checks/C2.md', '2026-12-09T11:10:00Z'),
+    ];
+    expect(mapChecks(files, '2026-12-09T11:00:00Z')).toEqual({ decisions: null, findings: [files[2]] });
+  });
+
+  it('is empty before the checks have run', () => {
+    expect(mapChecks([file('reasoning-map.md', '# Reasoning map')])).toEqual({ decisions: null, findings: [] });
   });
 });

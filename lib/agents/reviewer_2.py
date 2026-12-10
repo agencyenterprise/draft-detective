@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from lib.agents.deep_agent_setup import build_deep_agent
 from lib.agents.tools.view_image import VIEW_IMAGE_PROMPT, view_image
-from lib.config.llm_models import gpt_5_6_terra_model
+from lib.config.llm_models import gpt_6_1_terra_model
 from lib.models.agent import LangChainAgent
 from lib.skills import load_skill_prompt
 from lib.workflows.context import ContextSchema
@@ -43,7 +43,7 @@ class Reviewer2Output(BaseModel):
 class Reviewer2Agent(LangChainAgent):
     name = "Reviewer 2"
     description = "Produce a rigorous peer review and rebuttal of a research document"
-    model = gpt_5_6_terra_model
+    model = gpt_6_1_terra_model
     reasoning = {"effort": "medium", "summary": "auto"}
 
     async def ainvoke(

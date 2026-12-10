@@ -1,6 +1,7 @@
 'use client';
 
 import { AddinSession } from '@/components/addin/addin-sign-in';
+import { FeedbackLink } from '@/components/addin/feedback-link';
 import { Button } from '@/components/ui/button';
 import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { chatDocumentKey } from '@/lib/addin/pane-document';
@@ -89,15 +90,18 @@ function ChatHeader({ clear, failed }: ChatHeaderProps) {
           <span className="text-muted-foreground">
             {failed ? 'Could not load the conversation.' : 'Chat about this document'}
           </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-6 px-2 text-xs"
-            onClick={() => setConfirming(true)}
-            disabled={isRunning || isEmpty}
-          >
-            New chat
-          </Button>
+          <span className="flex items-center gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 px-2 text-xs"
+              onClick={() => setConfirming(true)}
+              disabled={isRunning || isEmpty}
+            >
+              New chat
+            </Button>
+            <FeedbackLink />
+          </span>
         </>
       )}
     </div>

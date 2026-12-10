@@ -1,4 +1,4 @@
-# Step 5b: Change plan
+# Step 6b: Change plan
 
 Turn the approved brief into a plan for revising the report: what to keep, what to change, what to add and what to remove, section by section, and on what evidence. Describe each change; don't draft the new text yet.
 

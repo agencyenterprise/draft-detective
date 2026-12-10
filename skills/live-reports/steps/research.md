@@ -1,8 +1,8 @@
-# Step 3: Research one item
+# Step 4: Research one item
 
 You research a single item of the research plan: one recommendation, one fact, one data source or one argument check. Others are researching the other items, so stay on yours. Report what changed in the world; don't judge what it means for the report's conclusions, which is the brief's job.
 
-You are given the item, what it rests on and what it supports, the report's title, the cutoff that applies to your item, the plan's source guidance and the path for your notes. A report can have two cutoffs: its publication date, and an earlier date when its data ends. The plan says which one applies to which items. When you are given several items, research each on its own terms and write one notes file per item.
+You are given the item, what it rests on and what it supports, what the plan says to look for and where, the report's title, the cutoff that applies to your item, the plan's source guidance and the path for your notes. A report can have two cutoffs: its publication date, and an earlier date when its data ends. The plan says which one applies to which items. When you are given several items, research each on its own terms and write one notes file per item.
 
 ## What you are looking for
 

@@ -10,7 +10,7 @@ from lib.services.workflow_runs.cost.extractor import walk_state_for_usage
 from lib.services.workflow_runs.cost.pricing import compute_cost
 
 CLAUDE_MODEL = "claude-3-5-sonnet-20241022"
-OPENAI_MODEL = "gpt-5.6-terra"
+OPENAI_MODEL = "gpt-6.1-terra"
 
 
 def _record(**kwargs) -> UsageRecord:
@@ -202,6 +202,40 @@ def test_component_costs_sum_to_the_total():
     assert breakdown.total_cache_write_tokens == 60_000
 
 
+def test_separates_anthropic_writes_reported_by_cache_lifetime():
+    # langchain-anthropic zeroes cache_creation when it reports the TTL buckets.
+    msg = AIMessage(
+        content="",
+        response_metadata={"model_name": CLAUDE_MODEL},
+        usage_metadata={
+            "input_tokens": 1_000 + 300 + 200,
+            "output_tokens": 10,
+            "total_tokens": 1_510,
+            "input_token_details": {
+                "cache_read": 0,
+                "cache_creation": 0,
+                "ephemeral_5m_input_tokens": 300,
+                "ephemeral_1h_input_tokens": 200,
+            },
+        },
+    )
+    (r,) = walk_state_for_usage({"messages": [msg]})
+    assert (r.input_tokens, r.cache_write_tokens, r.cache_write_1h_tokens) == (
+        1_000,
+        500,
+        200,
+    )
+
+
+def test_hour_long_cache_writes_cost_more_than_five_minute_ones():
+    usage = dict(model_name="claude-sonnet-4-5", cache_write_tokens=100_000)
+    five_minutes = compute_cost([UsageRecord(**usage)])
+    one_hour = compute_cost([UsageRecord(**usage, cache_write_1h_tokens=100_000)])
+    assert five_minutes is not None and one_hour is not None
+    assert one_hour.cache_write_cost_usd > five_minutes.cache_write_cost_usd
+    assert one_hour.cache_write_cost_usd == one_hour.total_cost_usd
+
+
 def test_cache_writes_cost_more_than_plain_input():
     # OpenAI's GPT-5.6 models, like Anthropic's, charge a premium to write the cache.
     writes = compute_cost([_record(input_tokens=0, cache_write_tokens=100_000)])
@@ -224,7 +258,7 @@ def test_compute_cost_unknown_model_skipped():
 
 
 def test_compute_cost_prices_dated_snapshot_as_its_alias():
-    """The Azure gateway reports `gpt-5.6-terra-2026-07-09-global-aaif`."""
+    """The Azure gateway reports `gpt-6.1-terra-2026-10-26-global-aaif`."""
     usage = dict(input_tokens=100_000, output_tokens=50_000, cache_read_tokens=20_000)
     snapshot = compute_cost(
         [_record(model_name=f"{OPENAI_MODEL}-2026-07-09-global-aaif", **usage)]
@@ -288,7 +322,7 @@ def test_every_model_this_codebase_can_select_is_priced():
     models = [
         m for m in vars(llm_models).values() if isinstance(m, llm_models.LLMModel)
     ]
-    assert llm_models.gpt_5_6_terra_model in models
+    assert llm_models.gpt_6_1_terra_model in models
     unpriced = [
         model.name
         for model in models
