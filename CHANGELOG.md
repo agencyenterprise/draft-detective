@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.13.0] - 2026-12-10
+
+### Added
+- Added a feedback email link beside “New chat” in the Word add-in. (#1210)
+- Added a user-approved reasoning map to live reports before research planning. (#1206)
+
+### Changed
+- Updated assessments and chat to use GPT-6.1 Terra, GPT-6.1 Sol, and GPT-6 Luna. (#1207)
+- Simplified LLM cost calculation using genai-prices and its applied rates. (#1209)
+
+### Fixed
+- Corrected pricing for OpenAI flex and priority calls. (#1209)
+- Corrected Anthropic cache-write pricing when usage is reported by cache lifetime. (#1205)
+
+
 ## [v2.12.1] - 2026-12-08
 
 ### Changed
