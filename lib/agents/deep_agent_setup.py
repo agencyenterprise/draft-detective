@@ -49,7 +49,11 @@ from lib.services.chat.history import thread_config
 logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = gpt_6_1_terra_model
-RECURSION_LIMIT = 60
+# Graph steps per turn, for the agent and for each subagent it delegates to. A round of
+# tool calls costs about five steps (the model, its before/after middleware, the tools),
+# so this is about 30 rounds. Measured on 274- and 754-page reports in the Word pane:
+# a check took up to 67 steps in the agent and 97 in a subagent; 60 failed most checks.
+RECURSION_LIMIT = 150
 REQUEST_TIMEOUT = 120
 
 # Medium effort because reviewing a document means reading around it and weighing a
