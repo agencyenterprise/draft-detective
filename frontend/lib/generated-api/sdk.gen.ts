@@ -217,6 +217,9 @@ import type {
   ReadHealthApiHealthGetResponses,
   ReadHealthApiHealthHeadData,
   ReadHealthApiHealthHeadResponses,
+  ReadLlmHealthApiHealthLlmGetData,
+  ReadLlmHealthApiHealthLlmGetErrors,
+  ReadLlmHealthApiHealthLlmGetResponses,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetData,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetErrors,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetResponses,
@@ -320,6 +323,29 @@ export const readHealthApiHealthHead = <ThrowOnError extends boolean = true>(
   (options?.client ?? client).head<ReadHealthApiHealthHeadResponses, unknown, ThrowOnError, 'data'>({
     responseStyle: 'data',
     url: '/api/health',
+    ...options,
+  });
+
+/**
+ * Read Llm Health
+ *
+ * Pings every model ID the workflows use, through the deployment's LLM endpoint.
+ *
+ * Kept apart from /api/health, which the probes call every few seconds: this one
+ * makes a tiny paid request per model, cached for a few minutes. 503 when any
+ * model fails; skipped models (no deployment key) don't count as failures.
+ */
+export const readLlmHealthApiHealthLlmGet = <ThrowOnError extends boolean = true>(
+  options?: Options<ReadLlmHealthApiHealthLlmGetData, ThrowOnError>,
+): RequestResult<ReadLlmHealthApiHealthLlmGetResponses, ReadLlmHealthApiHealthLlmGetErrors, ThrowOnError, 'data'> =>
+  (options?.client ?? client).get<
+    ReadLlmHealthApiHealthLlmGetResponses,
+    ReadLlmHealthApiHealthLlmGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/health/llm',
     ...options,
   });
 
