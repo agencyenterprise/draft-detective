@@ -6,6 +6,10 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 ModelKind = Literal["chat", "embedding"]
+# Workflow agents take OPENAI_API_KEY before a MODEL_API_KEYS entry; the chat
+# surfaces take them the other way round.
+Caller = Literal["workflow", "chat"]
+KeySource = Literal["OPENAI_API_KEY", "MODEL_API_KEYS"]
 
 
 class ModelTarget(BaseModel):
@@ -14,12 +18,19 @@ class ModelTarget(BaseModel):
     model: str = Field(description="The model ID as sent to the LLM endpoint.")
     provider: str
     kind: ModelKind
+    callers: list[Caller] = Field(
+        description="Which key orders reach this model: each may pick another key."
+    )
 
 
 class ModelCheck(BaseModel):
     model: str = Field(description="The model ID as sent to the LLM endpoint.")
     kind: ModelKind
     status: Literal["ok", "error", "skipped"]
+    api_key: KeySource | None = Field(
+        default=None,
+        description="Which configured key was used. Each distinct key gets its own entry.",
+    )
     latency_ms: int | None = None
     error: str | None = Field(
         default=None, description="The exception class, e.g. NotFoundError."

@@ -19,7 +19,7 @@ from lib.agents.live_report_agent import LIVE_REPORT_DEFAULT_MODEL
 from lib.config.llm_models import EMBEDDING_MODEL_LARGE, LLMModel
 from lib.models.agent import BaseAgent
 from lib.services.chat.title import TITLE_MODEL
-from lib.services.llm_health.models import ModelTarget
+from lib.services.llm_health.models import Caller, ModelTarget
 
 
 def agent_classes() -> Iterator[type[BaseAgent]]:
@@ -32,27 +32,34 @@ def agent_classes() -> Iterator[type[BaseAgent]]:
             yield cls
 
 
-def _chat_models() -> Iterator[LLMModel]:
+def _chat_models() -> Iterator[tuple[LLMModel, Caller]]:
     for cls in agent_classes():
         model = getattr(cls, "model", None)
         if isinstance(model, LLMModel):
-            yield model
+            yield model, "workflow"
     for option in CHAT_MODELS:
-        yield option.model
-    yield DEFAULT_MODEL
-    yield LIVE_REPORT_DEFAULT_MODEL
-    yield TITLE_MODEL
+        yield option.model, "chat"
+    yield DEFAULT_MODEL, "chat"
+    yield LIVE_REPORT_DEFAULT_MODEL, "chat"
+    yield TITLE_MODEL, "chat"
 
 
 def collect_targets() -> list[ModelTarget]:
     """One target per model ID, chat models first."""
-    chat = {
-        model.model_name: ModelTarget(
-            model=model.name, provider=model.provider, kind="chat"
+    chat: dict[str, ModelTarget] = {}
+    for model, caller in _chat_models():
+        target = chat.setdefault(
+            model.model_name,
+            ModelTarget(
+                model=model.name, provider=model.provider, kind="chat", callers=[]
+            ),
         )
-        for model in _chat_models()
-    }
+        if caller not in target.callers:
+            target.callers = sorted([*target.callers, caller])
     embedding = ModelTarget(
-        model=EMBEDDING_MODEL_LARGE, provider="openai", kind="embedding"
+        model=EMBEDDING_MODEL_LARGE,
+        provider="openai",
+        kind="embedding",
+        callers=["workflow"],
     )
     return sorted(chat.values(), key=lambda t: t.model) + [embedding]

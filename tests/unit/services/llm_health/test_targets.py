@@ -37,6 +37,8 @@ def test_every_model_id_appears_once() -> None:
     }
     assert expected <= {t.model for t in targets if t.kind == "chat"}
     assert by_id[EMBEDDING_MODEL_LARGE].kind == "embedding"
+    assert by_id[DEFAULT_MODEL.name].callers == ["chat", "workflow"]
+    assert by_id[TITLE_MODEL.name].callers == ["chat"]
 
 
 def test_every_concrete_agent_names_a_model_that_is_collected() -> None:

@@ -18,8 +18,15 @@ from lib.services.llm_health.service import (
     run_checks,
 )
 
-TERRA = ModelTarget(model="gpt-6.1-terra", provider="openai", kind="chat")
-EMBED = ModelTarget(model="text-embedding-3-large", provider="openai", kind="embedding")
+TERRA = ModelTarget(
+    model="gpt-6.1-terra", provider="openai", kind="chat", callers=["workflow"]
+)
+EMBED = ModelTarget(
+    model="text-embedding-3-large",
+    provider="openai",
+    kind="embedding",
+    callers=["workflow"],
+)
 
 
 def not_found() -> openai.NotFoundError:
@@ -36,22 +43,23 @@ def not_found() -> openai.NotFoundError:
 
 @pytest.fixture(autouse=True)
 def deployment_key():
-    with patch.object(service, "has_deployment_key", return_value=True):
+    with patch.object(service, "resolve_keys", return_value=[("OPENAI_API_KEY", "sk")]):
         yield
 
 
 @pytest.mark.asyncio
 async def test_a_served_model_is_ok() -> None:
     with patch.object(service, "ping_chat", AsyncMock()):
-        check = await check_target(TERRA)
+        [check] = await check_target(TERRA)
     assert check.status == "ok"
+    assert check.api_key == "OPENAI_API_KEY"
     assert check.latency_ms is not None
 
 
 @pytest.mark.asyncio
 async def test_an_unserved_model_reports_the_error_class_status_and_code() -> None:
     with patch.object(service, "ping_chat", AsyncMock(side_effect=not_found())):
-        check = await check_target(TERRA)
+        [check] = await check_target(TERRA)
     assert check.status == "error"
     assert check.error == "NotFoundError"
     assert check.status_code == 404
@@ -62,14 +70,14 @@ async def test_an_unserved_model_reports_the_error_class_status_and_code() -> No
 
 @pytest.mark.asyncio
 async def test_a_slow_model_times_out() -> None:
-    async def hang(_: ModelTarget) -> None:
+    async def hang(_: ModelTarget, __: str) -> None:
         await asyncio.sleep(10)
 
     with (
         patch.object(service, "ping_embedding", hang),
         patch.object(service, "PING_TIMEOUT_SECONDS", 0.01),
     ):
-        check = await check_target(EMBED)
+        [check] = await check_target(EMBED)
     assert check.status == "error"
     assert check.error == "TimeoutError"
 
@@ -78,10 +86,10 @@ async def test_a_slow_model_times_out() -> None:
 async def test_a_model_without_a_deployment_key_is_skipped_not_pinged() -> None:
     ping = AsyncMock()
     with (
-        patch.object(service, "has_deployment_key", return_value=False),
+        patch.object(service, "resolve_keys", return_value=[]),
         patch.object(service, "ping_chat", ping),
     ):
-        check = await check_target(TERRA)
+        [check] = await check_target(TERRA)
     assert check.status == "skipped"
     assert check.reason
     ping.assert_not_called()
@@ -91,14 +99,31 @@ async def test_a_model_without_a_deployment_key_is_skipped_not_pinged() -> None:
 async def test_the_chat_ping_is_short_unretried_and_outside_the_rate_limiter() -> None:
     llm = MagicMock(ainvoke=AsyncMock())
     with patch.object(service, "build_llm", return_value=llm) as build:
-        await ping_chat(TERRA)
+        await ping_chat(TERRA, "sk-workflow")
     model, api_key = build.call_args.args
     assert model.model_name == "openai:gpt-6.1-terra"
-    assert api_key is None
+    assert api_key == "sk-workflow"
     assert build.call_args.kwargs["max_retries"] == 0
     assert build.call_args.kwargs["rate_limited"] is False
     assert build.call_args.kwargs["timeout"] == service.PING_TIMEOUT_SECONDS
     llm.ainvoke.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_each_distinct_key_is_pinged_and_reported() -> None:
+    keys = [("OPENAI_API_KEY", "sk-env"), ("MODEL_API_KEYS", "sk-model")]
+    ping = AsyncMock(side_effect=[None, not_found()])
+    with (
+        patch.object(service, "resolve_keys", return_value=keys),
+        patch.object(service, "ping_chat", ping),
+    ):
+        checks = await check_target(TERRA)
+    assert [c.args[1] for c in ping.await_args_list] == ["sk-env", "sk-model"]
+    assert [(c.api_key, c.status) for c in checks] == [
+        ("OPENAI_API_KEY", "ok"),
+        ("MODEL_API_KEYS", "error"),
+    ]
+    assert "sk-" not in "".join(c.model_dump_json() for c in checks)
 
 
 @pytest.mark.asyncio
@@ -115,7 +140,7 @@ async def test_one_failure_makes_the_deployment_unhealthy() -> None:
 
 @pytest.mark.asyncio
 async def test_all_skipped_is_healthy_but_shows_nothing_was_checked() -> None:
-    with patch.object(service, "has_deployment_key", return_value=False):
+    with patch.object(service, "resolve_keys", return_value=[]):
         result = await run_checks([TERRA, EMBED])
     assert result.status == "healthy"
     assert result.checked == 0

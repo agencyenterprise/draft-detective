@@ -14,11 +14,16 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
-from lib.agents.deep_agent_setup import build_llm, has_deployment_key
-from lib.config.env import get_model_api_key
+from lib.agents.deep_agent_setup import build_llm
 from lib.config.llm_diagnostics import capture_http_error
 from lib.config.llm_models import LLMModel, init_embeddings
-from lib.services.llm_health.models import LlmHealth, ModelCheck, ModelTarget
+from lib.services.llm_health.keys import resolve_keys
+from lib.services.llm_health.models import (
+    KeySource,
+    LlmHealth,
+    ModelCheck,
+    ModelTarget,
+)
 from lib.services.llm_health.targets import collect_targets
 
 logger = logging.getLogger(__name__)
@@ -33,10 +38,10 @@ PING_PROMPT = "Reply with OK."
 PING_MAX_TOKENS = 16
 
 
-async def ping_chat(target: ModelTarget) -> None:
+async def ping_chat(target: ModelTarget, api_key: str) -> None:
     llm = build_llm(
         LLMModel(provider=target.provider, name=target.model),
-        None,
+        api_key,
         reasoning={"effort": "low", "summary": "auto"},
         timeout=PING_TIMEOUT_SECONDS,
         max_retries=0,
@@ -46,20 +51,20 @@ async def ping_chat(target: ModelTarget) -> None:
     await llm.ainvoke(PING_PROMPT)
 
 
-async def ping_embedding(target: ModelTarget) -> None:
-    embeddings = init_embeddings(target.model, get_model_api_key(target.model))
+async def ping_embedding(target: ModelTarget, api_key: str) -> None:
+    embeddings = init_embeddings(target.model, api_key)
     await embeddings.aembed_query(PING_PROMPT)
 
 
-def _skip_reason(target: ModelTarget) -> str | None:
-    if target.provider != "openai":
-        return f"provider {target.provider!r} is not checked"
-    if not has_deployment_key(LLMModel(provider=target.provider, name=target.model)):
-        return "no deployment API key: users bring their own"
-    return None
+def _skipped(target: ModelTarget, reason: str) -> ModelCheck:
+    return ModelCheck(
+        model=target.model, kind=target.kind, status="skipped", reason=reason
+    )
 
 
-def _failure(target: ModelTarget, exc: BaseException, latency_ms: int) -> ModelCheck:
+def _failure(
+    target: ModelTarget, source: KeySource, exc: BaseException, latency_ms: int
+) -> ModelCheck:
     """Only allowlisted fields: never the message or the response body."""
     http = capture_http_error(exc) or {}
     code = http.get("code") or (http.get("response_error") or {}).get("code")
@@ -67,6 +72,7 @@ def _failure(target: ModelTarget, exc: BaseException, latency_ms: int) -> ModelC
         model=target.model,
         kind=target.kind,
         status="error",
+        api_key=source,
         latency_ms=latency_ms,
         error=type(exc).__name__,
         status_code=http.get("status_code"),
@@ -75,32 +81,39 @@ def _failure(target: ModelTarget, exc: BaseException, latency_ms: int) -> ModelC
     )
 
 
-async def check_target(target: ModelTarget) -> ModelCheck:
-    if reason := _skip_reason(target):
-        return ModelCheck(
-            model=target.model,
-            kind=target.kind,
-            status="skipped",
-            reason=reason,
-        )
+async def _ping_with(target: ModelTarget, source: KeySource, key: str) -> ModelCheck:
     ping = ping_chat if target.kind == "chat" else ping_embedding
     started = time.monotonic()
     try:
-        await asyncio.wait_for(ping(target), PING_TIMEOUT_SECONDS)
+        await asyncio.wait_for(ping(target, key), PING_TIMEOUT_SECONDS)
     except Exception as exc:  # noqa: BLE001 - every failure is a result to report
         latency_ms = round((time.monotonic() - started) * 1000)
         logger.warning("LLM health: %s failed", target.model, exc_info=True)
-        return _failure(target, exc, latency_ms)
+        return _failure(target, source, exc, latency_ms)
     return ModelCheck(
         model=target.model,
         kind=target.kind,
         status="ok",
+        api_key=source,
         latency_ms=round((time.monotonic() - started) * 1000),
     )
 
 
+async def check_target(target: ModelTarget) -> list[ModelCheck]:
+    """One result per distinct key the model's callers send."""
+    if target.provider != "openai":
+        return [_skipped(target, f"provider {target.provider!r} is not checked")]
+    keys = resolve_keys(target)
+    if not keys:
+        return [_skipped(target, "no deployment API key: users bring their own")]
+    return list(
+        await asyncio.gather(*(_ping_with(target, src, key) for src, key in keys))
+    )
+
+
 async def run_checks(targets: list[ModelTarget]) -> LlmHealth:
-    checks = await asyncio.gather(*(check_target(t) for t in targets))
+    per_target = await asyncio.gather(*(check_target(t) for t in targets))
+    checks = [check for checks in per_target for check in checks]
     failed = any(c.status == "error" for c in checks)
     return LlmHealth(
         status="unhealthy" if failed else "healthy",

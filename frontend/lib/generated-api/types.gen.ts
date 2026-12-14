@@ -3145,6 +3145,12 @@ export type ModelCheck = {
    */
   status: 'ok' | 'error' | 'skipped';
   /**
+   * Api Key
+   *
+   * Which configured key was used. Each distinct key gets its own entry.
+   */
+  api_key?: 'OPENAI_API_KEY' | 'MODEL_API_KEYS' | null;
+  /**
    * Latency Ms
    */
   latency_ms?: number | null;
