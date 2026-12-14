@@ -23,11 +23,24 @@ import type {
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetResponse,
   ListRevisionsEndpointApiProjectProjectIdRevisionsGetResponse,
   ListThreadsApiChatThreadsGetResponse,
+  ReadLlmHealthApiHealthLlmGetResponse,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostResponse,
   UnresolveIssueEndpointApiIssuesIssueIdUnresolvePostResponse,
   UpdateProjectEndpointApiProjectProjectIdPatchResponse,
   UpdateThreadApiChatThreadsThreadIdPatchResponse,
 } from './types.gen';
+
+const llmHealthSchemaResponseTransformer = (data: any) => {
+  data.checked_at = new Date(data.checked_at);
+  return data;
+};
+
+export const readLlmHealthApiHealthLlmGetResponseTransformer = async (
+  data: any,
+): Promise<ReadLlmHealthApiHealthLlmGetResponse> => {
+  data = llmHealthSchemaResponseTransformer(data);
+  return data;
+};
 
 const activityPointSchemaResponseTransformer = (data: any) => {
   data.bucket = new Date(data.bucket);

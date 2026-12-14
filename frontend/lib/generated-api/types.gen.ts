@@ -135,7 +135,7 @@ export type AbbreviationScanV2Config = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -264,7 +264,7 @@ export type AboutThisGerConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -1523,7 +1523,7 @@ export type ClaimReferenceValidationV2Config = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -1789,7 +1789,7 @@ export type DocumentProcessingWorkflowConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -1862,7 +1862,7 @@ export type DocumentSummarizationWorkflowConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -3000,6 +3000,30 @@ export type LiveReportFileResponse = {
 };
 
 /**
+ * LlmHealth
+ */
+export type LlmHealth = {
+  /**
+   * Status
+   */
+  status: 'healthy' | 'unhealthy';
+  /**
+   * Checked At
+   */
+  checked_at: Date;
+  /**
+   * Checked
+   *
+   * How many models were pinged. Zero means every model was skipped.
+   */
+  checked: number;
+  /**
+   * Models
+   */
+  models: Array<ModelCheck>;
+};
+
+/**
  * LocatedQuote
  *
  * Words quoted verbatim from one line of the main document, already located.
@@ -3100,6 +3124,62 @@ export type MetricWithDelta = {
    * Count within the window of equal length that preceded it
    */
   previous: number;
+};
+
+/**
+ * ModelCheck
+ */
+export type ModelCheck = {
+  /**
+   * Model
+   *
+   * The model ID as sent to the LLM endpoint.
+   */
+  model: string;
+  /**
+   * Kind
+   */
+  kind: 'chat' | 'embedding';
+  /**
+   * Status
+   */
+  status: 'ok' | 'error' | 'skipped';
+  /**
+   * Api Key
+   *
+   * Which configured key was used. Each distinct key gets its own entry.
+   */
+  api_key?: 'OPENAI_API_KEY' | 'MODEL_API_KEYS' | null;
+  /**
+   * Latency Ms
+   */
+  latency_ms?: number | null;
+  /**
+   * Error
+   *
+   * The exception class, e.g. NotFoundError.
+   */
+  error?: string | null;
+  /**
+   * Status Code
+   */
+  status_code?: number | null;
+  /**
+   * Error Code
+   *
+   * The provider's error code, e.g. DeploymentNotFound.
+   */
+  error_code?: string | null;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+  /**
+   * Reason
+   *
+   * Why a model was skipped rather than pinged.
+   */
+  reason?: string | null;
 };
 
 /**
@@ -3591,7 +3671,7 @@ export type ReferenceDownloaderWorkflowConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -3633,7 +3713,7 @@ export type ReferenceExtractionConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -3850,7 +3930,7 @@ export type ReferenceFileMatchingConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4029,7 +4109,7 @@ export type ReferenceValidationV2WorkflowConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4063,7 +4143,7 @@ export type ReviewAssistantConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4257,7 +4337,7 @@ export type Reviewer2Config = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4496,7 +4576,7 @@ export type SimpleDeepAgentConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4560,7 +4640,7 @@ export type StartMultipleWorkflowsRequest = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every started workflow runs on instead of its agents' own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every started workflow runs on instead of its agents' own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
 };
@@ -5776,6 +5856,33 @@ export type ReadHealthApiHealthHeadResponses = {
    */
   200: unknown;
 };
+
+export type ReadLlmHealthApiHealthLlmGetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/health/llm';
+};
+
+export type ReadLlmHealthApiHealthLlmGetErrors = {
+  /**
+   * A model failed its ping
+   */
+  503: LlmHealth;
+};
+
+export type ReadLlmHealthApiHealthLlmGetError =
+  ReadLlmHealthApiHealthLlmGetErrors[keyof ReadLlmHealthApiHealthLlmGetErrors];
+
+export type ReadLlmHealthApiHealthLlmGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: LlmHealth;
+};
+
+export type ReadLlmHealthApiHealthLlmGetResponse =
+  ReadLlmHealthApiHealthLlmGetResponses[keyof ReadLlmHealthApiHealthLlmGetResponses];
 
 export type GetAboutContentApiAboutGetData = {
   body?: never;

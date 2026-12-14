@@ -199,6 +199,10 @@ def build_llm(
     *,
     reasoning: ReasoningDict = REASONING,
     output_version: str | None = None,
+    timeout: float = REQUEST_TIMEOUT,
+    max_retries: int = 4,
+    max_tokens: int | None = None,
+    rate_limited: bool = True,
 ) -> BaseChatModel:
     """The construction LangChainAgent uses for an OpenAI model, including the shared
     rate limiter.
@@ -212,6 +216,10 @@ def build_llm(
     ``stream_mode="messages"`` consumers, while ``v1`` surfaces them as ``reasoning``
     and ``server_tool_call`` content blocks. The Teams agent keeps the default and
     never reads them.
+
+    The LLM health check pings each model with a short ``timeout``, no retries, a
+    small ``max_tokens`` and ``rate_limited=False``, so a busy deploy's shared
+    bucket cannot hold the ping past its timeout.
     """
 
     resolved = api_key
@@ -220,9 +228,14 @@ def build_llm(
 
     kwargs: dict[str, Any] = {
         "model": model.model_name,
-        "timeout": REQUEST_TIMEOUT,
-        "max_retries": 4,
-        "rate_limiter": get_rate_limiter(hash_api_key(resolved or "default")),
+        "timeout": timeout,
+        "max_retries": max_retries,
+        "max_tokens": max_tokens,
+        "rate_limiter": (
+            get_rate_limiter(hash_api_key(resolved or "default"))
+            if rate_limited
+            else None
+        ),
         "reasoning": reasoning,
     }
     if resolved:
