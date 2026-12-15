@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 
 from lib.api.auth import require_admin
 from lib.models.user import User
+from lib.services.admin_dashboard.failure_models import DashboardFailuresResponse
 from lib.services.admin_dashboard.ignored_users import get_default_ignored_users
 from lib.services.admin_dashboard.models import (
     AdminDashboardResponse,
@@ -16,6 +17,7 @@ from lib.services.admin_dashboard.models import (
 from lib.services.admin_dashboard.service import (
     CACHE_TTL_SECONDS,
     get_admin_dashboard,
+    get_dashboard_failures,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["admin-dashboard"])
@@ -50,28 +52,37 @@ async def _cached_dashboard(
     return await get_admin_dashboard(days, ignored_user_ids)
 
 
+@aiotools.lru_cache(maxsize=_CACHE_MAXSIZE, expire_after=CACHE_TTL_SECONDS)
+async def _cached_failures(
+    days: int, ignored_user_ids: tuple[uuid.UUID, ...]
+) -> DashboardFailuresResponse:
+    return await get_dashboard_failures(days, ignored_user_ids)
+
+
+ExcludeUserIds = Annotated[
+    list[uuid.UUID],
+    Query(
+        default_factory=list,
+        max_length=_MAX_EXCLUDED_USERS,
+        description=(
+            "Users to leave out of every figure: their sign-up, their "
+            "projects, the runs on those projects and the feedback on or by "
+            "them. Repeat the parameter once per user. Nobody is excluded "
+            "unless named here; `/api/admin/dashboard/default-ignored-users` "
+            "says who the UI names by default."
+        ),
+    ),
+]
+WindowDays = Annotated[
+    int,
+    Query(ge=1, le=730, description="Length of the rolling window, in days."),
+]
+
+
 @router.get("/dashboard", response_model=AdminDashboardResponse)
 async def get_dashboard(
-    exclude_user_ids: Annotated[
-        list[uuid.UUID],
-        Query(
-            default_factory=list,
-            max_length=_MAX_EXCLUDED_USERS,
-            description=(
-                "Users to leave out of every figure: their sign-up, their "
-                "projects, the runs on those projects and the feedback on or by "
-                "them. Repeat the parameter once per user. Nobody is excluded "
-                "unless named here; `/api/admin/dashboard/default-ignored-users` "
-                "says who the UI names by default."
-            ),
-        ),
-    ],
-    days: int = Query(
-        default=30,
-        ge=1,
-        le=730,
-        description="Length of the rolling window, in days.",
-    ),
+    exclude_user_ids: ExcludeUserIds,
+    days: WindowDays = 30,
     _admin: User = Depends(require_admin),
 ) -> AdminDashboardResponse:
     """Usage aggregates for the admin dashboard over a rolling window.
@@ -87,6 +98,23 @@ async def get_dashboard(
     # Sorted and de-duplicated before it becomes a cache key: the same people
     # named in a different order, or twice, are the same figures.
     return await _cached_dashboard(days, tuple(sorted(set(exclude_user_ids))))
+
+
+@router.get("/dashboard/failures", response_model=DashboardFailuresResponse)
+async def get_failure_detail(
+    exclude_user_ids: ExcludeUserIds,
+    days: WindowDays = 30,
+    _admin: User = Depends(require_admin),
+) -> DashboardFailuresResponse:
+    """Why runs failed over a rolling window: causes, failed runs, document sizes.
+
+    The same window and ignore list as `/api/admin/dashboard`, so these are the
+    failures its per-workflow counts include. Messages are the ones the run
+    recorded when it failed; they name errors, not document content, so they
+    are shown to admins whatever the project's sharing setting. Served from
+    the same kind of short cache.
+    """
+    return await _cached_failures(days, tuple(sorted(set(exclude_user_ids))))
 
 
 @router.get(
