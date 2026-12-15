@@ -23,6 +23,7 @@ import type {
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetResponse,
   ListRevisionsEndpointApiProjectProjectIdRevisionsGetResponse,
   ListThreadsApiChatThreadsGetResponse,
+  ListThreadsApiMicrosoftWordChatThreadsGetResponse,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostResponse,
   UnresolveIssueEndpointApiIssuesIssueIdUnresolvePostResponse,
   UpdateProjectEndpointApiProjectProjectIdPatchResponse,
@@ -382,6 +383,19 @@ export const getSharedResourceApiPublicShareTokenGetResponseTransformer = async 
   data: any,
 ): Promise<GetSharedResourceApiPublicShareTokenGetResponse> => {
   data = projectOverviewSchemaResponseTransformer(data);
+  return data;
+};
+
+const wordChatThreadSummarySchemaResponseTransformer = (data: any) => {
+  data.created_at = new Date(data.created_at);
+  data.last_turn_at = new Date(data.last_turn_at);
+  return data;
+};
+
+export const listThreadsApiMicrosoftWordChatThreadsGetResponseTransformer = async (
+  data: any,
+): Promise<ListThreadsApiMicrosoftWordChatThreadsGetResponse> => {
+  data = data.map((item: any) => wordChatThreadSummarySchemaResponseTransformer(item));
   return data;
 };
 

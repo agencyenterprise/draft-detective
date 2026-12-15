@@ -7,6 +7,7 @@ import { ChatMessage, convertChatMessage, TurnAccumulator, userMessage } from '@
 import {
   clearThreadApiMicrosoftWordChatThreadClearPost,
   getThreadApiMicrosoftWordChatThreadGet,
+  openThreadApiMicrosoftWordChatThreadOpenPost,
 } from '@/lib/generated-api';
 import {
   AppendMessage,
@@ -51,12 +52,13 @@ function messageText(message: AppendMessage): string {
  *
  * Built like the /chat page's (`components/chat/chat-assistant.tsx`): the history is
  * the backend's, the turn in flight is accumulated from the stream and replaced by the
- * server's copy once it ends. There is no thread list: one conversation per document,
- * which `clear` sets aside.
+ * server's copy once it ends. The backend keeps one current conversation per document:
+ * `clear` sets it aside to start afresh, and `open` makes an earlier one current again
+ * (`past-conversations.tsx` lists them).
  *
  * The document goes with a message only when it changed since it was last sent in
- * this conversation. After a reload nothing is known to have been sent, so the first
- * message sends it again.
+ * this conversation. After a reload, a New chat or reopening another conversation
+ * nothing is known to have been sent, so the next message sends it again.
  *
  * An answer can pause on its card (the agent's `ask_to_apply`): the stream ends with an
  * `interrupt`, the history names the card it waits on, and `resume` carries the answer
@@ -192,6 +194,10 @@ export function useWordChatRuntime(
     }
   };
 
+  const onError = (error: Error) => {
+    if (isApiError(error, 401)) expire();
+  };
+
   const clear = useMutation({
     mutationFn: async () =>
       clearThreadApiMicrosoftWordChatThreadClearPost({
@@ -203,9 +209,24 @@ export function useWordChatRuntime(
       setInflight([]);
       queryClient.setQueryData(queryKey, EMPTY);
     },
-    onError: (error) => {
-      if (isApiError(error, 401)) expire();
+    onError,
+  });
+
+  /** Make an earlier conversation about this document the current one, and show it. */
+  const open = useMutation({
+    mutationFn: async (threadId: string) =>
+      openThreadApiMicrosoftWordChatThreadOpenPost({
+        body: { url: documentUrl, thread_id: threadId },
+        headers: { Authorization: await authorize() },
+      }),
+    onSuccess: async () => {
+      // It may hold an older copy of the document, or none the pane knows of.
+      sentRef.current = null;
+      setInflight([]);
+      // Reset rather than refetched, so the conversation set aside is not shown meanwhile.
+      await queryClient.resetQueries({ queryKey, exact: true });
     },
+    onError,
   });
 
   const runtime: AssistantRuntime = useExternalStoreRuntime({
@@ -218,6 +239,7 @@ export function useWordChatRuntime(
   return {
     runtime,
     clear,
+    open,
     resume,
     resuming: resumedCard !== null,
     resumedCard: resumedCard || null,

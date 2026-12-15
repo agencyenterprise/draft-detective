@@ -1,5 +1,12 @@
-import type { ChatSuggestion, HandoffView, PaneCheck } from '@/lib/generated-api';
-import { conversationFor, cardFor, previewReply, type FakeMessage } from './fake-conversation';
+import type { ChatSuggestion, HandoffView, PaneCheck, WordChatThreadSummary } from '@/lib/generated-api';
+import {
+  conversationFor,
+  cardFor,
+  pastConversationsFor,
+  previewReply,
+  type FakeConversation,
+  type FakeMessage,
+} from './fake-conversation';
 import type { PreviewScenario } from './scenario';
 
 /**
@@ -8,7 +15,8 @@ import type { PreviewScenario } from './scenario';
  * (`lib/api/routers/microsoft/word.py`, `word_chat.py`). Anything else goes out as usual.
  *
  * Stateful, as the backend is: a message sent is stored and answered, a card dismissed
- * stays dismissed, and New chat starts over. A reload starts the scenario again.
+ * stays dismissed, New chat starts over and keeps the conversation among the past ones,
+ * which can be reopened. A reload starts the scenario again.
  */
 
 export const PREVIEW_DOCUMENT_URL = 'https://contoso.sharepoint.com/sites/Policy/Shared%20Documents/Draft.docx';
@@ -63,8 +71,14 @@ function teamsHandoffs(scenario: PreviewScenario): { here: HandoffView[]; elsewh
 }
 
 type State = {
+  /** The current conversation's id: one is given when its first message is sent. */
+  id: string | null;
   messages: FakeMessage[];
   pending: string | null;
+  createdAt: Date;
+  lastTurnAt: Date;
+  /** The conversations set aside, by New chat or by reopening another. */
+  past: FakeConversation[];
   cards: Map<string, ChatSuggestion>;
   handoffs: { here: HandoffView[]; elsewhere: HandoffView[] };
 };
@@ -105,6 +119,12 @@ function eventStream(events: object[], signal: AbortSignal | undefined, onComple
   return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
 }
 
+/** A request's body as the routes read it: a form for a message, JSON text otherwise. */
+async function requestBody(request: Request): Promise<BodyInit | null> {
+  const json = request.headers.get('Content-Type')?.includes('application/json');
+  return json ? request.text() : request.formData().catch(() => null);
+}
+
 // Once per page load: a second install would wrap the first and start its state over.
 // Each scenario is a page load of its own (`pane-preview.tsx`).
 let installed = false;
@@ -115,8 +135,12 @@ export function installFakeApi(scenario: PreviewScenario): void {
   installed = true;
   const conversation = conversationFor(scenario.chat);
   const state: State = {
+    id: conversation.messages.length ? 'preview-thread' : null,
     messages: conversation.messages,
     pending: conversation.pending,
+    createdAt: new Date(),
+    lastTurnAt: new Date(),
+    past: pastConversationsFor(scenario.chat),
     cards: new Map(conversation.pending ? [[conversation.pending, cardFor(conversation.pending)]] : []),
     handoffs: teamsHandoffs(scenario),
   };
@@ -135,7 +159,7 @@ export function installFakeApi(scenario: PreviewScenario): void {
     if (path === `${WORD}/chat/checks`) return json(CHECKS);
     if (path === `${WORD}/chat/thread`) {
       return json({
-        thread_id: state.messages.length ? 'preview-thread' : null,
+        thread_id: state.id,
         messages: state.messages,
         pending_suggestion_id: state.pending,
       });
@@ -145,14 +169,51 @@ export function installFakeApi(scenario: PreviewScenario): void {
       const card = state.cards.get(suggestion[1]);
       return card ? json(card) : json({ detail: 'No suggestions with that id' }, 404);
     }
+    if (path === `${WORD}/chat/threads`) return json(listed());
     if (path === `${WORD}/chat/thread/clear` && method === 'POST') {
-      state.messages = [];
-      state.pending = null;
+      setAside();
       return NO_CONTENT();
     }
+    if (path === `${WORD}/chat/thread/open` && method === 'POST') return reopen(body);
     if (path === `${WORD}/chat/thread/stream` && method === 'POST') return stream(body, signal);
     if (path === `${WORD}/chat/thread/resume` && method === 'POST') return resume(signal);
     return json({ detail: `The preview does not answer ${method} ${path}` }, 404);
+  }
+
+  /** The current conversation, as the past ones are kept. */
+  function current(): FakeConversation | null {
+    if (!state.id) return null;
+    const { id, messages, pending, createdAt, lastTurnAt } = state;
+    return { id, messages, pending, createdAt, lastTurnAt };
+  }
+
+  function listed(): WordChatThreadSummary[] {
+    const now = current();
+    return [...(now ? [now] : []), ...state.past]
+      .sort((a, b) => b.lastTurnAt.getTime() - a.lastTurnAt.getTime())
+      .map((c) => ({
+        id: c.id,
+        title: String(c.messages.find((m) => m.type === 'human')?.content ?? '') || null,
+        created_at: c.createdAt,
+        last_turn_at: c.lastTurnAt,
+        current: c.id === state.id,
+      }));
+  }
+
+  function setAside(): void {
+    const now = current();
+    if (now) state.past = [...state.past, now];
+    Object.assign(state, { id: null, messages: [], pending: null, createdAt: new Date(), lastTurnAt: new Date() });
+  }
+
+  function reopen(body: BodyInit | null | undefined): Response {
+    const { thread_id: id } = JSON.parse(String(body ?? '{}')) as { thread_id?: string };
+    const found = state.past.find((c) => c.id === id);
+    if (!found) return json({ detail: 'No conversation with that id about this document' }, 404);
+    setAside();
+    state.past = state.past.filter((c) => c !== found);
+    Object.assign(state, found);
+    return NO_CONTENT();
   }
 
   function settle(id: string, action: string): Response {
@@ -174,6 +235,8 @@ export function installFakeApi(scenario: PreviewScenario): void {
     const text = String(form?.get('message') ?? '');
     const id = String(form?.get('message_id') ?? crypto.randomUUID());
     // The question is stored as the turn starts; the answer once all of it was sent.
+    state.id ??= `preview-${crypto.randomUUID().slice(0, 8)}`;
+    state.lastTurnAt = new Date();
     state.messages = [...state.messages, { id, type: 'human', content: text, additional_kwargs: { attachments: [] } }];
     const reply = previewReply(text);
     return eventStream(reply.events, signal, () => {
@@ -204,11 +267,6 @@ export function installFakeApi(scenario: PreviewScenario): void {
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     const signal = init?.signal ?? request?.signal ?? undefined;
     if (signal?.aborted) throw aborted();
-    return answer(
-      url.pathname,
-      method,
-      init?.body ?? (request?.body ? await request.formData().catch(() => null) : null),
-      signal,
-    );
+    return answer(url.pathname, method, init?.body ?? (request?.body ? await requestBody(request) : null), signal);
   };
 }

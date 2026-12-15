@@ -7,8 +7,9 @@ document it is about, which the checkpointer cannot. Its id is its row's in
 
 It belongs to a Microsoft account, not to a Draft Detective user: the add-in signs in
 as an Entra object id (``lib/api/addin_auth.py``), which may have no user row at all.
-One account has one current thread per document. Clearing it sets ``cleared_at`` and the
-next message starts a new one; the cleared thread stays here, unreachable from the pane.
+One account has one current thread per document, and any number set aside. New chat sets
+the current one aside (``cleared_at``) and the next message starts a new one; the pane
+lists every thread about the document and can make one set aside current again.
 """
 
 import uuid
@@ -42,6 +43,14 @@ class MicrosoftWordChatThread(SQLModel, table=True):
         description="That account's tenant, when its token named one",
     )
     document_name: str = Field(sa_column=Column(String, nullable=False))
+    title: str | None = Field(
+        default=None,
+        sa_column=Column(String, nullable=True),
+        description=(
+            "Its first message, shortened: how the pane lists it. None for a thread "
+            "whose first turn predates titles and has not had a turn since"
+        ),
+    )
     document_url: str = Field(
         sa_column=Column(String, nullable=False),
         description="The URL Word reported for the document when the thread began",
@@ -71,5 +80,8 @@ class MicrosoftWordChatThread(SQLModel, table=True):
     cleared_at: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime(timezone=True), nullable=True),
-        description="When the person cleared the chat. A cleared thread is never resumed.",
+        description=(
+            "When it was set aside, by New chat or by reopening another thread about "
+            "the document; None for the current thread. Reopening it clears this."
+        ),
     )

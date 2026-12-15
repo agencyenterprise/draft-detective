@@ -1,7 +1,8 @@
 """The Word add-in's chat with Draft Detective.
 
-One continuing conversation per signed-in Microsoft account and document
-(``lib/services/microsoft/word/chat_threads.py``), streamed the way the /chat page's
+One current conversation per signed-in Microsoft account and document, and the earlier
+ones the pane lists and can reopen (``lib/services/microsoft/word/chat_threads.py``),
+streamed the way the /chat page's
 is: server-sent events of the same shape, from ``lib/services/chat``. The pane sends
 the document's .docx along with a message whenever it changed, because only the pane
 can read the document mid-edit (``lib/services/microsoft/word/pane_document.py``).
@@ -106,6 +107,26 @@ class WordChatClearRequest(BaseModel):
     url: str = Field(description=URL_DESCRIPTION)
 
 
+class WordChatThreadSummary(BaseModel):
+    id: UUID
+    title: str | None = Field(
+        description=(
+            "Its first message, shortened; None for a conversation started before "
+            "titles were kept"
+        )
+    )
+    created_at: datetime
+    last_turn_at: datetime = Field(description="When its last message was sent")
+    current: bool = Field(
+        description="The one the pane shows, which the next message goes to"
+    )
+
+
+class WordChatOpenRequest(BaseModel):
+    url: str = Field(description=URL_DESCRIPTION)
+    thread_id: UUID = Field(description="One of GET /threads for the same document")
+
+
 @router.get("/thread", response_model=WordChatHistory)
 async def get_thread(
     url: str = Query(description=URL_DESCRIPTION),
@@ -124,6 +145,48 @@ async def get_thread(
         messages=messages,
         pending_suggestion_id=await pending_suggestion(thread.id),
     )
+
+
+@router.get("/threads", response_model=list[WordChatThreadSummary])
+async def list_threads(
+    url: str = Query(description=URL_DESCRIPTION),
+    caller: AddinIdentity = Depends(get_addin_identity),
+) -> list[WordChatThreadSummary]:
+    """The caller's conversations about this document, the latest first: the current
+    one, and those set aside by New chat or by reopening another."""
+
+    threads = await chat_threads.for_document(_account(caller), url)
+    current = next((t.id for t in threads if t.cleared_at is None), None)
+    return [
+        WordChatThreadSummary(
+            id=thread.id,
+            title=thread.title,
+            created_at=thread.created_at,
+            last_turn_at=thread.last_turn_at,
+            current=thread.id == current,
+        )
+        for thread in threads
+    ]
+
+
+@router.post("/thread/open", status_code=status.HTTP_204_NO_CONTENT)
+async def open_thread(
+    request: WordChatOpenRequest,
+    caller: AddinIdentity = Depends(get_addin_identity),
+) -> Response:
+    """Make an earlier conversation about this document the current one again.
+
+    The pane then reads it back with GET /thread, and the next message carries it on.
+    The conversation current until now is set aside, still listed. 404 when the caller
+    has no such conversation about this document.
+    """
+
+    if not await chat_threads.reopen(_account(caller), request.url, request.thread_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No conversation with that id about this document",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(
@@ -182,7 +245,7 @@ async def stream_turn(
     try:
         if loaded is not None:
             await _swap_images(thread.id, loaded)
-        await chat_threads.begin_turn(thread.id)
+        await chat_threads.begin_turn(thread.id, message)
         suggestions = await chat_suggestions.for_thread(thread.id)
         unheard = [s.id for s in chat_suggestions.unheard(suggestions)]
         turn = WordChatTurn(
@@ -415,7 +478,8 @@ async def clear_thread(
     request: WordChatClearRequest,
     caller: AddinIdentity = Depends(get_addin_identity),
 ) -> Response:
-    """Set this document's conversation aside; the next message starts a new one."""
+    """Set this document's conversation aside (New chat); the next message starts a new
+    one. The one set aside stays listed by GET /threads and can be reopened."""
 
     await chat_threads.clear(_account(caller), request.url)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

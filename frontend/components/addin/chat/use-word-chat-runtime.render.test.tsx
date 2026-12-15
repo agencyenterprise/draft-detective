@@ -7,6 +7,7 @@ import type { ChatStreamEvent } from '@/lib/chat/stream';
 import {
   clearThreadApiMicrosoftWordChatThreadClearPost,
   getThreadApiMicrosoftWordChatThreadGet,
+  openThreadApiMicrosoftWordChatThreadOpenPost,
 } from '@/lib/generated-api';
 import { flush, renderInto, Rendered, testQueryClient, withQueryClient } from '@/lib/test-render';
 import { useWordChatRuntime } from './use-word-chat-runtime';
@@ -15,6 +16,7 @@ vi.mock('@/lib/generated-api', async (original) => ({
   ...(await original<typeof import('@/lib/generated-api')>()),
   getThreadApiMicrosoftWordChatThreadGet: vi.fn(),
   clearThreadApiMicrosoftWordChatThreadClearPost: vi.fn(),
+  openThreadApiMicrosoftWordChatThreadOpenPost: vi.fn(),
 }));
 // Two versions of the document, told apart by identity.
 const V1 = new Blob(['v1']);
@@ -37,6 +39,7 @@ vi.mock('@/lib/addin/word-chat-stream', async (original) => ({
 
 const history = vi.mocked(getThreadApiMicrosoftWordChatThreadGet);
 const clearThread = vi.mocked(clearThreadApiMicrosoftWordChatThreadClearPost);
+const openThread = vi.mocked(openThreadApiMicrosoftWordChatThreadOpenPost);
 const file = vi.mocked(documentFile);
 const selection = vi.mocked(selectedText);
 const stream = vi.mocked(streamWordChatTurn);
@@ -82,6 +85,7 @@ const sentDocuments = () =>
 beforeEach(async () => {
   history.mockResolvedValue({ thread_id: null, messages: [] });
   clearThread.mockResolvedValue(undefined as never);
+  openThread.mockResolvedValue(undefined as never);
   file.mockResolvedValue(V1);
   selection.mockResolvedValue('');
   stream.mockImplementation(() => answer());
@@ -122,6 +126,41 @@ describe('useWordChatRuntime', () => {
 
     expect(clearThread).toHaveBeenCalledWith({ body: { url: URL }, headers: { Authorization: 'Bearer tok' } });
     expect(sentDocuments()).toEqual(['v1', 'v1']);
+  });
+
+  it('reopening a past conversation shows it, and its next message gets the document again', async () => {
+    await send('first');
+    const past = [{ id: 'h-past', type: 'human', content: 'Earlier question' }];
+    history.mockResolvedValue({ thread_id: 'past-1', messages: past });
+    await act(async () => seen.current!.open.mutate('past-1'));
+    await flush();
+    await flush();
+    await send('again');
+
+    expect(openThread).toHaveBeenCalledWith({
+      body: { url: URL, thread_id: 'past-1' },
+      headers: { Authorization: 'Bearer tok' },
+    });
+    expect(seen.current!.runtime.thread.getState().messages[0].id).toBe('h-past');
+    expect(sentDocuments()).toEqual(['v1', 'v1']);
+  });
+
+  it('a conversation that could not be reopened leaves the current one as it was', async () => {
+    await send('first');
+    const shown = seen.current!.runtime.thread.getState().messages.map((m) => m.id);
+    openThread.mockRejectedValue(new ApiError(404, 'No conversation with that id'));
+    await act(async () => seen.current!.open.mutate('gone'));
+    await flush();
+    await send('again');
+
+    expect(seen.current!.open.isError).toBe(true);
+    expect(
+      seen
+        .current!.runtime.thread.getState()
+        .messages.slice(0, shown.length)
+        .map((m) => m.id),
+    ).toEqual(shown);
+    expect(sentDocuments()).toEqual(['v1', undefined]);
   });
 
   it('a turn that never started does not count the document as sent', async () => {

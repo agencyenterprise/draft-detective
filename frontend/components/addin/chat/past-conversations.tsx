@@ -1,0 +1,75 @@
+'use client';
+
+import { AddinSession } from '@/components/addin/addin-sign-in';
+import { conversationTitle, lastActive } from '@/lib/addin/past-conversations';
+import { isApiError } from '@/lib/api-error';
+import { listThreadsApiMicrosoftWordChatThreadsGet } from '@/lib/generated-api';
+import { cn } from '@/lib/utils';
+import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+
+type PastConversationsProps = {
+  session: AddinSession;
+  documentUrl: string;
+  /** Show this conversation in the chat: the current one as it is, another reopened. */
+  onOpen: (threadId: string, current: boolean) => void;
+  /** The conversation being reopened, while it is. */
+  opening: string | null;
+};
+
+/**
+ * The account's conversations about this document, the latest first: the one in the
+ * chat now and those set aside with New chat. Read again each time it is shown, since
+ * every message and New chat changes it.
+ */
+export function PastConversations({ session, documentUrl, onOpen, opening }: PastConversationsProps) {
+  const { email, authorize, expire } = session;
+  const threads = useQuery({
+    queryKey: ['addin-chat-threads', email, documentUrl],
+    queryFn: async () => {
+      try {
+        return await listThreadsApiMicrosoftWordChatThreadsGet({
+          query: { url: documentUrl },
+          headers: { Authorization: await authorize() },
+        });
+      } catch (error) {
+        if (isApiError(error, 401)) expire();
+        throw error;
+      }
+    },
+    retry: false,
+    staleTime: 0,
+  });
+
+  if (threads.isLoading) return <Note>Loading conversations…</Note>;
+  if (threads.error) return <Note>Could not load the conversations about this document.</Note>;
+  if (!threads.data?.length) return <Note>No conversations about this document yet.</Note>;
+
+  return (
+    <ul className="flex flex-col py-1 text-xs">
+      {threads.data.map((thread) => (
+        <li key={thread.id}>
+          <button
+            type="button"
+            disabled={opening !== null}
+            onClick={() => onOpen(thread.id, thread.current)}
+            className={cn(
+              'flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-accent disabled:opacity-60',
+              thread.current && 'bg-accent/50',
+            )}
+          >
+            <span className="line-clamp-2 break-words">{conversationTitle(thread)}</span>
+            <span className="text-muted-foreground">
+              {opening === thread.id ? 'Opening…' : lastActive(thread)}
+              {thread.current && ' · Open now'}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <p className="px-3 py-2 text-xs text-muted-foreground">{children}</p>;
+}
