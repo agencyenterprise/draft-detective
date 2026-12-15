@@ -1,7 +1,8 @@
 """The Word add-in's chat with Draft Detective.
 
-One continuing conversation per signed-in Microsoft account and document
-(``lib/services/microsoft/word/chat_threads.py``), streamed the way the /chat page's
+One current conversation per signed-in Microsoft account and document
+(``lib/services/microsoft/word/chat_threads.py``); the earlier ones are listed and
+reopened through ``word_chat_history.py``. Streamed the way the /chat page's
 is: server-sent events of the same shape, from ``lib/services/chat``. The pane sends
 the document's .docx along with a message whenever it changed, because only the pane
 can read the document mid-edit (``lib/services/microsoft/word/pane_document.py``).
@@ -141,6 +142,15 @@ async def stream_turn(
     selection: Annotated[
         str | None, Form(description="The text selected in Word, if any")
     ] = None,
+    thread_id: Annotated[
+        UUID | None,
+        Form(
+            description=(
+                "The conversation the pane shows, if any. A message without the "
+                "document is refused when that is no longer the current one."
+            )
+        ),
+    ] = None,
     document: Annotated[
         UploadFile | None,
         File(
@@ -158,9 +168,10 @@ async def stream_turn(
     ``POST /api/chat/threads/{id}/stream``.
 
     Refused with 409 when the message comes without the document and the conversation
-    has none: the pane only knows what it sent, not which conversation the message
-    lands in (a document just saved gets a new one, and so does another account or a
-    chat cleared in another pane). It sends again with the document.
+    has none, or is not the one the pane shows: the pane only knows what it sent, not
+    which conversation the message lands in (a document just saved gets a new one, and
+    so does another account or a chat cleared in another pane; another pane can reopen
+    an earlier one, holding an older copy). It sends again with the document.
     """
 
     loaded = await _read_document(url, document)
@@ -169,7 +180,11 @@ async def stream_turn(
         # Refused before anything is created: no thread, conversation or user for a
         # request that cannot run.
         existing = await chat_threads.current(account, url)
-        if existing is None or not await _has_document(existing.id):
+        if (
+            existing is None
+            or (thread_id is not None and existing.id != thread_id)
+            or not await _has_document(existing.id)
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=DOCUMENT_NEEDED,
@@ -182,7 +197,7 @@ async def stream_turn(
     try:
         if loaded is not None:
             await _swap_images(thread.id, loaded)
-        await chat_threads.begin_turn(thread.id)
+        await chat_threads.begin_turn(thread.id, message)
         suggestions = await chat_suggestions.for_thread(thread.id)
         unheard = [s.id for s in chat_suggestions.unheard(suggestions)]
         turn = WordChatTurn(
@@ -415,7 +430,9 @@ async def clear_thread(
     request: WordChatClearRequest,
     caller: AddinIdentity = Depends(get_addin_identity),
 ) -> Response:
-    """Set this document's conversation aside; the next message starts a new one."""
+    """Set this document's conversation aside (New chat); the next message starts a new
+    one. The one set aside stays listed by GET /threads and can be reopened
+    (``word_chat_history.py``)."""
 
     await chat_threads.clear(_account(caller), request.url)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

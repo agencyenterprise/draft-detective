@@ -210,9 +210,15 @@ import type {
   ListThreadsApiChatThreadsGetData,
   ListThreadsApiChatThreadsGetErrors,
   ListThreadsApiChatThreadsGetResponses,
+  ListThreadsApiMicrosoftWordChatThreadsGetData,
+  ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+  ListThreadsApiMicrosoftWordChatThreadsGetResponses,
   ListUsersApiUsersGetData,
   ListUsersApiUsersGetErrors,
   ListUsersApiUsersGetResponses,
+  OpenThreadApiMicrosoftWordChatThreadOpenPostData,
+  OpenThreadApiMicrosoftWordChatThreadOpenPostErrors,
+  OpenThreadApiMicrosoftWordChatThreadOpenPostResponses,
   ReadHealthApiHealthGetData,
   ReadHealthApiHealthGetResponses,
   ReadHealthApiHealthHeadData,
@@ -2318,9 +2324,10 @@ export const getThreadApiMicrosoftWordChatThreadGet = <ThrowOnError extends bool
  * ``POST /api/chat/threads/{id}/stream``.
  *
  * Refused with 409 when the message comes without the document and the conversation
- * has none: the pane only knows what it sent, not which conversation the message
- * lands in (a document just saved gets a new one, and so does another account or a
- * chat cleared in another pane). It sends again with the document.
+ * has none, or is not the one the pane shows: the pane only knows what it sent, not
+ * which conversation the message lands in (a document just saved gets a new one, and
+ * so does another account or a chat cleared in another pane; another pane can reopen
+ * an earlier one, holding an older copy). It sends again with the document.
  */
 export const streamTurnApiMicrosoftWordChatThreadStreamPost = <ThrowOnError extends boolean = true>(
   options: Options<StreamTurnApiMicrosoftWordChatThreadStreamPostData, ThrowOnError, unknown>,
@@ -2373,7 +2380,9 @@ export const resumeTurnApiMicrosoftWordChatThreadResumePost = <ThrowOnError exte
 /**
  * Clear Thread
  *
- * Set this document's conversation aside; the next message starts a new one.
+ * Set this document's conversation aside (New chat); the next message starts a new
+ * one. The one set aside stays listed by GET /threads and can be reopened
+ * (``word_chat_history.py``).
  */
 export const clearThreadApiMicrosoftWordChatThreadClearPost = <ThrowOnError extends boolean = true>(
   options: Options<ClearThreadApiMicrosoftWordChatThreadClearPostData, ThrowOnError>,
@@ -2437,6 +2446,65 @@ export const listChecksApiMicrosoftWordChatChecksGet = <ThrowOnError extends boo
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/microsoft/word/chat/checks',
     ...options,
+  });
+
+/**
+ * List Threads
+ *
+ * The caller's conversations about this document, the latest first: the current
+ * one, and those set aside by New chat or by reopening another.
+ */
+export const listThreadsApiMicrosoftWordChatThreadsGet = <ThrowOnError extends boolean = true>(
+  options: Options<ListThreadsApiMicrosoftWordChatThreadsGetData, ThrowOnError>,
+): RequestResult<
+  ListThreadsApiMicrosoftWordChatThreadsGetResponses,
+  ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    ListThreadsApiMicrosoftWordChatThreadsGetResponses,
+    ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/microsoft/word/chat/threads',
+    ...options,
+  });
+
+/**
+ * Open Thread
+ *
+ * Make an earlier conversation about this document the current one again.
+ *
+ * The pane then reads it back with GET /thread, and the next message carries it on.
+ * The conversation current until now is set aside, still listed. 404 when the caller
+ * has no such conversation about this document.
+ */
+export const openThreadApiMicrosoftWordChatThreadOpenPost = <ThrowOnError extends boolean = true>(
+  options: Options<OpenThreadApiMicrosoftWordChatThreadOpenPostData, ThrowOnError>,
+): RequestResult<
+  OpenThreadApiMicrosoftWordChatThreadOpenPostResponses,
+  OpenThreadApiMicrosoftWordChatThreadOpenPostErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).post<
+    OpenThreadApiMicrosoftWordChatThreadOpenPostResponses,
+    OpenThreadApiMicrosoftWordChatThreadOpenPostErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/microsoft/word/chat/thread/open',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
   });
 
 /**

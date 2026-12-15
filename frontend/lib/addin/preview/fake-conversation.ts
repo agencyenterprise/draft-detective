@@ -10,6 +10,15 @@ import type { ChatSuggestion } from '@/lib/generated-api';
 
 export type FakeMessage = Record<string, unknown> & { id: string; type: 'human' | 'ai' | 'tool' };
 
+/** A conversation about the document, as the stand-in keeps the ones set aside. */
+export type FakeConversation = {
+  id: string;
+  messages: FakeMessage[];
+  pending: string | null;
+  createdAt: Date;
+  lastTurnAt: Date;
+};
+
 const human = (id: string, content: string): FakeMessage => ({
   id,
   type: 'human',
@@ -127,4 +136,27 @@ export function previewReply(
     card: null,
     events: [{ t: 'message', id }, ...textEvents(reply), { t: 'message_end', id }],
   };
+}
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+/** Earlier conversations about the document, set aside with New chat; none for a new one. */
+export function pastConversationsFor(chat: 'empty' | 'conversation' | 'card'): FakeConversation[] {
+  if (chat === 'empty') return [];
+  const past = (id: string, question: string, reply: string, days: number): FakeConversation => ({
+    id,
+    messages: [human(`${id}-h`, question), ai(`${id}-a`, reply)],
+    pending: null,
+    createdAt: daysAgo(days),
+    lastTurnAt: daysAgo(days),
+  });
+  return [
+    past(
+      'past-1',
+      'Are the abbreviations defined at first use?',
+      'All but two: **eACH** and **HEPA** are used before they are defined.',
+      1,
+    ),
+    past('past-2', 'Summarise the methods section in two sentences.', 'The draft models three outbreak scenarios.', 9),
+  ];
 }

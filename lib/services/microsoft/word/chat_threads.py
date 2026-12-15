@@ -5,8 +5,10 @@ object id, and its tenant when known), never to an email address. A thread is fo
 the document's URL the way handoffs are: Word reports different URL forms in different
 clients, so a thread stores every key its URL yields and matches on any of them.
 
-Clearing a chat stamps the thread rather than deleting it. The next message then starts
-a new thread, and the old conversation stays in the checkpointer, out of the pane's reach.
+New chat stamps the thread rather than deleting it. The next message then starts a new
+thread, and the old conversation stays listed (``chat_history``): reopening it sets the
+current one aside in its turn, so the account always has at most one current thread per
+document.
 """
 
 import uuid
@@ -58,7 +60,23 @@ def document_name(url: str) -> str:
     return name or "this document"
 
 
-def _owned_by(account: Account) -> Any:
+# The longest title kept, in characters: a line of the pane's list, with room to spare.
+MAX_TITLE_LENGTH = 80
+
+
+def title_from(message: str) -> str:
+    """A conversation's title, from its first message: one line, at most
+    ``MAX_TITLE_LENGTH`` characters."""
+
+    line = " ".join(message.split())
+    if len(line) <= MAX_TITLE_LENGTH:
+        return line
+    return line[: MAX_TITLE_LENGTH - 1].rstrip() + "…"
+
+
+def owned_by(account: Account) -> Any:
+    """Threads the account owns: its object id, and its tenant when both name one."""
+
     mine = col(MicrosoftWordChatThread.owner_oid) == account.oid
     if not account.tid:
         return mine
@@ -71,13 +89,23 @@ def _owned_by(account: Account) -> Any:
     )
 
 
+async def lock_account(session: AsyncSession, account: Account) -> None:
+    """Hold the account's threads until ``session`` commits, so that only one changes
+    which thread is current at a time. Per account, since one document has several URL
+    forms."""
+
+    await session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtext(f"word-chat:{account.oid}")))
+    )
+
+
 async def _current(
     session: AsyncSession, account: Account, url: str
 ) -> MicrosoftWordChatThread | None:
     wanted = set(thread_keys(url))
     rows = await session.execute(
         select(MicrosoftWordChatThread)
-        .where(_owned_by(account))
+        .where(owned_by(account))
         .where(col(MicrosoftWordChatThread.cleared_at).is_(None))
         .order_by(col(MicrosoftWordChatThread.last_turn_at).desc())
     )
@@ -106,13 +134,8 @@ async def current_or_new(
     now = datetime.now(UTC)
     async with get_async_db_session() as session:
         # Two first messages at once (two panes, a retry) would otherwise each start a
-        # thread: the lock makes the second wait, then find the first one's. Per account,
-        # since one document has several URL forms; held until the commit.
-        await session.execute(
-            select(
-                func.pg_advisory_xact_lock(func.hashtext(f"word-chat:{account.oid}"))
-            )
-        )
+        # thread: the lock makes the second wait, then find the first one's.
+        await lock_account(session, account)
         if (thread := await _current(session, account, url)) is not None:
             return thread
         thread = MicrosoftWordChatThread(
@@ -180,12 +203,13 @@ async def release(thread_id: uuid.UUID, token: datetime) -> None:
         await session.commit()
 
 
-async def begin_turn(thread_id: uuid.UUID) -> None:
-    """Stamp a new turn.
+async def begin_turn(thread_id: uuid.UUID, message: str) -> None:
+    """Stamp a new turn, and title the thread after ``message`` if it has no title yet.
 
     The stamp puts the thread first among the account's threads for the document
-    (``current``). What counts as news to the agent is not decided by time: each settled
-    suggestion is told once, by ``heard_at`` (``chat_suggestions.unheard``).
+    (``current``, ``chat_history.for_document``). What counts as news to the agent is not decided by
+    time: each settled suggestion is told once, by ``heard_at``
+    (``chat_suggestions.unheard``).
     """
 
     async with get_async_db_session() as session:
@@ -193,14 +217,17 @@ async def begin_turn(thread_id: uuid.UUID) -> None:
         if thread is None:
             return
         thread.last_turn_at = datetime.now(UTC)
+        if not thread.title:
+            thread.title = title_from(message) or None
         session.add(thread)
         await session.commit()
 
 
 async def clear(account: Account, url: str) -> bool:
-    """Set the current thread aside, so the next message starts afresh.
+    """Set the current thread aside, so the next message starts afresh (New chat).
 
-    False when there was nothing to clear.
+    The thread stays listed, and ``chat_history.reopen`` makes it current again. False when there was
+    nothing to set aside.
     """
 
     thread = await current(account, url)
@@ -210,7 +237,7 @@ async def clear(account: Account, url: str) -> bool:
         await session.execute(
             update(MicrosoftWordChatThread)
             .where(col(MicrosoftWordChatThread.id) == thread.id)
-            .where(_owned_by(account))
+            .where(owned_by(account))
             .values(cleared_at=datetime.now(UTC))
         )
         await session.commit()

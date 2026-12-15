@@ -7,6 +7,7 @@ import { ChatMessage, convertChatMessage, TurnAccumulator, userMessage } from '@
 import {
   clearThreadApiMicrosoftWordChatThreadClearPost,
   getThreadApiMicrosoftWordChatThreadGet,
+  openThreadApiMicrosoftWordChatThreadOpenPost,
 } from '@/lib/generated-api';
 import {
   AppendMessage,
@@ -20,9 +21,9 @@ import { useMemo, useRef, useState } from 'react';
 type PaneDocument = { file: Blob; fingerprint: string };
 
 /** The conversation as the backend holds it, and the card its answer is paused on. */
-export type PaneHistory = { messages: ChatMessage[]; pendingSuggestionId: string | null };
+export type PaneHistory = { threadId: string | null; messages: ChatMessage[]; pendingSuggestionId: string | null };
 
-const EMPTY: PaneHistory = { messages: [], pendingSuggestionId: null };
+const EMPTY: PaneHistory = { threadId: null, messages: [], pendingSuggestionId: null };
 
 const inWord = () => typeof Office !== 'undefined' && !!Office.context?.document;
 
@@ -51,12 +52,13 @@ function messageText(message: AppendMessage): string {
  *
  * Built like the /chat page's (`components/chat/chat-assistant.tsx`): the history is
  * the backend's, the turn in flight is accumulated from the stream and replaced by the
- * server's copy once it ends. There is no thread list: one conversation per document,
- * which `clear` sets aside.
+ * server's copy once it ends. The backend keeps one current conversation per document:
+ * `clear` sets it aside to start afresh, and `open` makes an earlier one current again
+ * (`past-conversations.tsx` lists them).
  *
  * The document goes with a message only when it changed since it was last sent in
- * this conversation. After a reload nothing is known to have been sent, so the first
- * message sends it again.
+ * this conversation. After a reload, a New chat or reopening another conversation
+ * nothing is known to have been sent, so the next message sends it again.
  *
  * An answer can pause on its card (the agent's `ask_to_apply`): the stream ends with an
  * `interrupt`, the history names the card it waits on, and `resume` carries the answer
@@ -81,6 +83,7 @@ export function useWordChatRuntime(
         headers: { Authorization: await authorize() },
       });
       return {
+        threadId: history.thread_id ?? null,
         messages: history.messages as ChatMessage[],
         pendingSuggestionId: history.pending_suggestion_id ?? null,
       };
@@ -96,7 +99,9 @@ export function useWordChatRuntime(
   // The card the answer was paused on while it carries on, null when it is not.
   const [resumedCard, setResumedCard] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const sentRef = useRef<string | null>(null);
+  // The document last sent, and under which key: another key is another conversation,
+  // which has not been sent it (a first save or Save As changes the key).
+  const sentRef = useRef<{ url: string; fingerprint: string } | null>(null);
 
   const messages = useMemo(() => [...(history.data?.messages ?? []), ...inflight], [history.data, inflight]);
   const threadMessages = useExternalMessageConverter({ callback: convertChatMessage, messages, isRunning });
@@ -143,13 +148,13 @@ export function useWordChatRuntime(
     const text = messageText(message);
     const user = userMessage(text, []);
     const url = currentDocumentUrl();
-    // Another key is another conversation, which has not been sent this document.
-    if (url !== documentUrl) sentRef.current = null;
+    const threadId = url === documentUrl ? (history.data?.threadId ?? null) : null;
     await run(
       new TurnAccumulator(user),
       async (signal) => {
         const { document, selection } = await readPane();
-        const changed = !!document && document.fingerprint !== sentRef.current;
+        const sent = sentRef.current;
+        const changed = !!document && (document.fingerprint !== sent?.fingerprint || url !== sent.url);
         const authorization = await authorize();
         const open = (withDocument: boolean) =>
           streamWordChatTurn({
@@ -159,9 +164,10 @@ export function useWordChatRuntime(
             messageId: user.id,
             document: withDocument ? document?.file : undefined,
             selection,
+            threadId,
             signal,
           });
-        return markSent(withDocumentOnRequest(open, changed, !!document), document);
+        return markSent(withDocumentOnRequest(open, changed, !!document), document, url);
       },
       (turn) => turn.messages,
       url,
@@ -169,9 +175,9 @@ export function useWordChatRuntime(
   };
 
   /** The document is mounted before the first event, so from then on it counts as sent. */
-  async function* markSent(events: AsyncGenerator<ChatStreamEvent>, document: PaneDocument | null) {
+  async function* markSent(events: AsyncGenerator<ChatStreamEvent>, document: PaneDocument | null, url: string) {
     for await (const event of events) {
-      if (document) sentRef.current = document.fingerprint;
+      if (document) sentRef.current = { url, fingerprint: document.fingerprint };
       yield event;
     }
   }
@@ -192,6 +198,10 @@ export function useWordChatRuntime(
     }
   };
 
+  const onError = (error: Error) => {
+    if (isApiError(error, 401)) expire();
+  };
+
   const clear = useMutation({
     mutationFn: async () =>
       clearThreadApiMicrosoftWordChatThreadClearPost({
@@ -203,9 +213,24 @@ export function useWordChatRuntime(
       setInflight([]);
       queryClient.setQueryData(queryKey, EMPTY);
     },
-    onError: (error) => {
-      if (isApiError(error, 401)) expire();
+    onError,
+  });
+
+  /** Make an earlier conversation about this document the current one, and show it. */
+  const open = useMutation({
+    mutationFn: async (threadId: string) =>
+      openThreadApiMicrosoftWordChatThreadOpenPost({
+        body: { url: documentUrl, thread_id: threadId },
+        headers: { Authorization: await authorize() },
+      }),
+    onSuccess: async () => {
+      // It may hold an older copy of the document, or none the pane knows of.
+      sentRef.current = null;
+      setInflight([]);
+      // Reset rather than refetched, so the conversation set aside is not shown meanwhile.
+      await queryClient.resetQueries({ queryKey, exact: true });
     },
+    onError,
   });
 
   const runtime: AssistantRuntime = useExternalStoreRuntime({
@@ -217,7 +242,10 @@ export function useWordChatRuntime(
   });
   return {
     runtime,
+    /** The conversation the pane shows, once the backend has one. */
+    threadId: history.data?.threadId ?? null,
     clear,
+    open,
     resume,
     resuming: resumedCard !== null,
     resumedCard: resumedCard || null,

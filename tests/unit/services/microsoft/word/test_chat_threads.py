@@ -100,3 +100,15 @@ class TestFindingTheCurrentThread:
         session = session_listing([thread(["guid:other"])])
         with patch.object(chat_threads, "get_async_db_session", return_value=session):
             assert await chat_threads.current(ANA, PATH_URL) is None
+
+
+class TestTitlingAConversation:
+    def test_its_first_message_on_one_line(self) -> None:
+        assert chat_threads.title_from("  What does\nthis   conclude? ") == (
+            "What does this conclude?"
+        )
+
+    def test_a_long_message_is_cut_short(self) -> None:
+        title = chat_threads.title_from("word " * 40)
+
+        assert len(title) == chat_threads.MAX_TITLE_LENGTH and title.endswith("…")

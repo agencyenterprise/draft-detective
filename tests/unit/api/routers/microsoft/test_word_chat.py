@@ -75,6 +75,11 @@ def a_thread() -> MicrosoftWordChatThread:
     )
 
 
+async def no_events(*_args: object) -> AsyncIterator[dict]:
+    return
+    yield {}
+
+
 class TestHistory:
     @pytest.mark.asyncio
     async def test_no_conversation_yet_is_empty(self) -> None:
@@ -116,7 +121,7 @@ class TestATurn:
                 "current_or_new",
                 AsyncMock(return_value=thread),
             ) as start,
-            patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()),
+            patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()) as begin,
             patch.object(
                 word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
             ),
@@ -138,6 +143,8 @@ class TestATurn:
 
         assert start.await_args is not None
         assert start.await_args.args[:2] == (ANA, URL)
+        # The message titles a conversation that has no title yet.
+        begin.assert_awaited_once_with(thread.id, "Hi")
         news.assert_called_once_with([])
         turn, target, api_key = run.call_args.args
         assert turn.thread_id == thread.id and turn.suggestion_news == "[news]"
@@ -584,16 +591,52 @@ class TestTheRequestThePaneSends:
         assert response.json()["detail"] == word_chat.DOCUMENT_NEEDED
         current.assert_awaited_once_with(ANA, URL)
 
+    @pytest.mark.parametrize(
+        ("shown", "status"),
+        [("other", 409), ("current", 200)],
+        ids=["another one is current", "the one shown is current"],
+    )
+    def test_a_message_without_the_document_must_be_for_the_current_conversation(
+        self, shown: str, status: int
+    ) -> None:
+        # Another pane reopened an earlier conversation: it has a document, but an
+        # older copy than this pane last sent, so this pane must send it again.
+        current = a_thread()
+        thread_id = uuid.uuid4() if shown == "other" else current.id
+        with (
+            patch.object(
+                word_chat.chat_threads, "current", AsyncMock(return_value=current)
+            ),
+            patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
+            patch.object(
+                word_chat.linked_users, "user_for", AsyncMock(return_value=None)
+            ),
+            patch.object(
+                word_chat.chat_threads,
+                "current_or_new",
+                AsyncMock(return_value=current),
+            ),
+            patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()),
+            patch.object(
+                word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
+            ),
+            patch.object(word_chat, "run_word_chat_turn", side_effect=no_events),
+        ):
+            response = self.client().post(
+                "/chat/thread/stream",
+                data={"url": URL, "message": "Hi", "thread_id": str(thread_id)},
+            )
+
+        assert response.status_code == status
+        if status == 409:
+            assert response.json()["detail"] == word_chat.DOCUMENT_NEEDED
+
     def test_the_form_the_pane_sends_reaches_the_turn(self) -> None:
         # The pane builds this form by hand (frontend/lib/addin/word-chat-stream.ts),
         # not from the generated client: a field renamed here would be dropped, not
         # refused, and the document would never arrive.
         thread = a_thread()
         read = LoadedDocument(name="Draft.docx", url=URL, markdown="# Draft")
-
-        async def no_events(*_args: object) -> AsyncIterator[dict]:
-            return
-            yield {}
 
         with (
             # Linking by email reaches the database when a tenant is configured.

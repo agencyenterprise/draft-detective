@@ -2,7 +2,8 @@
 
 Each test uses fresh Entra object ids, so they never meet another test's rows, and
 deletes what those ids own afterwards. What is pinned: a thread is found under every
-URL form Word reports and only for its owner, clearing starts afresh, and the chat's
+URL form Word reports and only for its owner, clearing starts afresh while the earlier
+conversation stays listed and can be reopened, and the chat's
 suggestions are handoffs that the Teams list never shows and the agent hears about.
 """
 
@@ -20,7 +21,12 @@ from lib.config.database import get_async_db_session
 from lib.models.conversation import Conversation
 from lib.models.microsoft_word_chat_thread import MicrosoftWordChatThread
 from lib.models.microsoft_word_handoff import MicrosoftWordHandoff
-from lib.services.microsoft.word import chat_suggestions, chat_threads, handoffs
+from lib.services.microsoft.word import (
+    chat_history,
+    chat_suggestions,
+    chat_threads,
+    handoffs,
+)
 from lib.services.microsoft.word.handoffs import (
     Account,
     HandoffComment,
@@ -108,10 +114,43 @@ async def test_a_turn_stamps_when_it_began(
     ana, _ = accounts
     thread = await chat_threads.current_or_new(ana, PATH_URL)
 
-    await chat_threads.begin_turn(thread.id)
+    await chat_threads.begin_turn(thread.id, "What does  this\nconclude?")
+    await chat_threads.begin_turn(thread.id, "And the methods?")
     stamped = await chat_threads.current(ana, PATH_URL)
 
     assert stamped is not None and stamped.last_turn_at > thread.last_turn_at
+    assert stamped.title == "What does this conclude?", "titled by its first message"
+
+
+@pytest.mark.asyncio
+async def test_conversations_set_aside_stay_listed_and_can_be_reopened(
+    accounts: tuple[Account, Account],
+) -> None:
+    ana, bo = accounts
+    first = await chat_threads.current_or_new(ana, PATH_URL)
+    await chat_threads.clear(ana, PATH_URL)
+    second = await chat_threads.current_or_new(ana, PATH_URL)
+    await chat_threads.begin_turn(second.id, "Second")
+    elsewhere = await chat_threads.current_or_new(
+        ana, PATH_URL.replace("Draft", "Other")
+    )
+
+    listed = await chat_history.for_document(ana, PATH_URL)
+    assert [t.id for t in listed] == [second.id, first.id], "latest first, this doc"
+    assert await chat_history.for_document(bo, PATH_URL) == []
+
+    assert await chat_history.reopen(bo, PATH_URL, first.id) is False, "not Bo's"
+    assert await chat_history.reopen(ana, PATH_URL, elsewhere.id) is False
+    assert await chat_history.reopen(ana, PATH_URL, first.id) is True
+
+    current = await chat_threads.current(ana, PATH_URL)
+    assert current is not None and current.id == first.id
+    states = {
+        t.id: t.cleared_at for t in await chat_history.for_document(ana, PATH_URL)
+    }
+    assert states[first.id] is None and states[second.id] is not None
+    still = await chat_threads.current(ana, PATH_URL.replace("Draft", "Other"))
+    assert still is not None and still.id == elsewhere.id, "another document's stays"
 
 
 @pytest.mark.asyncio

@@ -54,6 +54,39 @@ describe('the preview stand-in API', () => {
   });
 });
 
+describe('past conversations in the preview', () => {
+  type Listed = { id: string; title: string | null; current: boolean }[];
+  const listed = async () => (await (await fetch(`${WORD}/chat/threads`)).json()) as Listed;
+  // As the generated client sends it: a Request with a JSON body.
+  const open = (id: string) =>
+    fetch(
+      new Request(`${WORD}/chat/thread/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: '', thread_id: id }),
+      }),
+    );
+
+  it('keeps a conversation set aside by New chat, and brings it back when reopened', async () => {
+    await install({ chat: 'empty' });
+    await (await send('What does this conclude?')).text();
+    const [first] = await listed();
+    await fetch(`${WORD}/chat/thread/clear`, { method: 'POST' });
+    await (await send('Another question')).text();
+
+    expect((await listed()).map((t) => [t.title, t.current])).toEqual([
+      ['Another question', true],
+      ['What does this conclude?', false],
+    ]);
+    expect((await open(first.id)).status).toBe(204);
+    expect((await history()).messages.map((m) => m.type)).toEqual(['human', 'ai']);
+    expect((await listed()).find((t) => t.current)?.id).toBe(first.id);
+    // Reopening the current one changes nothing, as on the real route.
+    expect((await open(first.id)).status).toBe(204);
+    expect((await open('nothing')).status).toBe(404);
+  });
+});
+
 describe('textEvents', () => {
   it('streams the text so it joins back exactly, blank lines and all', () => {
     const text = 'A heading\n\n- one;\n- two.\n\n  Indented *and* done.';
