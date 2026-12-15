@@ -12,6 +12,11 @@ type WordChatTurnOptions = {
   /** The document's .docx, when it changed since it was last sent in this thread. */
   document?: Blob;
   selection?: string;
+  /**
+   * The conversation the pane shows. Without the document, the server refuses the
+   * message (409) when another one became current meanwhile, so the document is sent.
+   */
+  threadId?: string | null;
   signal?: AbortSignal;
 };
 
@@ -28,6 +33,7 @@ export async function* streamWordChatTurn({
   messageId,
   document,
   selection,
+  threadId,
   signal,
 }: WordChatTurnOptions): AsyncGenerator<ChatStreamEvent> {
   const form = new FormData();
@@ -35,6 +41,7 @@ export async function* streamWordChatTurn({
   form.append('message', message);
   form.append('message_id', messageId);
   if (selection) form.append('selection', selection);
+  if (threadId) form.append('thread_id', threadId);
   if (document) form.append('document', document, 'document.docx');
   const response = await fetch(`${baseUrl}/api/microsoft/word/chat/thread/stream`, {
     method: 'POST',
@@ -74,7 +81,8 @@ export async function* streamWordChatResume({
  * A turn's events, sent again with the document when the server answers that the
  * conversation does not have it (409). The pane only knows what it sent, not which
  * conversation the message lands in: a document just saved, another account, or a chat
- * cleared in another pane each start one without the document.
+ * cleared in another pane each start one without the document, and another pane can
+ * reopen an earlier one with an older copy.
  *
  * Only before the first event: the refusal comes before anything runs, so nothing of
  * the first try is stored.

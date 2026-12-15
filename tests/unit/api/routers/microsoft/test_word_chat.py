@@ -23,7 +23,6 @@ from lib.api.addin_auth import AddinIdentity, get_addin_identity
 from lib.api.routers.microsoft import word_chat
 from lib.api.routers.microsoft.word_chat import (
     WordChatClearRequest,
-    WordChatOpenRequest,
     WordChatResumeRequest,
 )
 from lib.models.microsoft_word_chat_thread import MicrosoftWordChatThread
@@ -74,6 +73,11 @@ def a_thread() -> MicrosoftWordChatThread:
         created_at=NOW,
         last_turn_at=NOW,
     )
+
+
+async def no_events(*_args: object) -> AsyncIterator[dict]:
+    return
+    yield {}
 
 
 class TestHistory:
@@ -281,54 +285,6 @@ class TestClearing:
             await word_chat.clear_thread(WordChatClearRequest(url=URL), caller=caller())
 
         clear.assert_awaited_once_with(ANA, URL)
-
-
-class TestEarlierConversations:
-    @pytest.mark.asyncio
-    async def test_the_latest_one_not_set_aside_is_the_current_one(self) -> None:
-        # Two not set aside happen only when one document's URL forms met late; the
-        # pane's conversation is the latest, as ``chat_threads.current`` picks it.
-        aside, latest, older = a_thread(), a_thread(), a_thread()
-        aside.cleared_at = NOW
-        aside.title = "Check the abbreviations"
-        with patch.object(
-            word_chat.chat_threads,
-            "for_document",
-            AsyncMock(return_value=[aside, latest, older]),
-        ) as listed:
-            threads = await word_chat.list_threads(url=URL, caller=caller())
-
-        listed.assert_awaited_once_with(ANA, URL)
-        assert [t.id for t in threads] == [aside.id, latest.id, older.id]
-        assert [t.current for t in threads] == [False, True, False]
-        assert threads[0].title == "Check the abbreviations"
-
-    @pytest.mark.asyncio
-    async def test_one_is_reopened_for_the_caller(self) -> None:
-        thread_id = uuid.uuid4()
-        with patch.object(
-            word_chat.chat_threads, "reopen", AsyncMock(return_value=True)
-        ) as reopen:
-            response = await word_chat.open_thread(
-                WordChatOpenRequest(url=URL, thread_id=thread_id), caller=caller()
-            )
-
-        reopen.assert_awaited_once_with(ANA, URL, thread_id)
-        assert response.status_code == 204
-
-    @pytest.mark.asyncio
-    async def test_someone_elses_or_another_documents_is_a_404(self) -> None:
-        with (
-            patch.object(
-                word_chat.chat_threads, "reopen", AsyncMock(return_value=False)
-            ),
-            pytest.raises(HTTPException) as raised,
-        ):
-            await word_chat.open_thread(
-                WordChatOpenRequest(url=URL, thread_id=uuid.uuid4()), caller=caller()
-            )
-
-        assert raised.value.status_code == 404
 
 
 class TestSuggestions:
@@ -635,16 +591,52 @@ class TestTheRequestThePaneSends:
         assert response.json()["detail"] == word_chat.DOCUMENT_NEEDED
         current.assert_awaited_once_with(ANA, URL)
 
+    @pytest.mark.parametrize(
+        ("shown", "status"),
+        [("other", 409), ("current", 200)],
+        ids=["another one is current", "the one shown is current"],
+    )
+    def test_a_message_without_the_document_must_be_for_the_current_conversation(
+        self, shown: str, status: int
+    ) -> None:
+        # Another pane reopened an earlier conversation: it has a document, but an
+        # older copy than this pane last sent, so this pane must send it again.
+        current = a_thread()
+        thread_id = uuid.uuid4() if shown == "other" else current.id
+        with (
+            patch.object(
+                word_chat.chat_threads, "current", AsyncMock(return_value=current)
+            ),
+            patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
+            patch.object(
+                word_chat.linked_users, "user_for", AsyncMock(return_value=None)
+            ),
+            patch.object(
+                word_chat.chat_threads,
+                "current_or_new",
+                AsyncMock(return_value=current),
+            ),
+            patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()),
+            patch.object(
+                word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
+            ),
+            patch.object(word_chat, "run_word_chat_turn", side_effect=no_events),
+        ):
+            response = self.client().post(
+                "/chat/thread/stream",
+                data={"url": URL, "message": "Hi", "thread_id": str(thread_id)},
+            )
+
+        assert response.status_code == status
+        if status == 409:
+            assert response.json()["detail"] == word_chat.DOCUMENT_NEEDED
+
     def test_the_form_the_pane_sends_reaches_the_turn(self) -> None:
         # The pane builds this form by hand (frontend/lib/addin/word-chat-stream.ts),
         # not from the generated client: a field renamed here would be dropped, not
         # refused, and the document would never arrive.
         thread = a_thread()
         read = LoadedDocument(name="Draft.docx", url=URL, markdown="# Draft")
-
-        async def no_events(*_args: object) -> AsyncIterator[dict]:
-            return
-            yield {}
 
         with (
             # Linking by email reaches the database when a tenant is configured.
@@ -711,12 +703,8 @@ class TestTheRequestThePaneSends:
         current.assert_not_called()
         start.assert_not_called()
 
-    @pytest.mark.parametrize(
-        "path", ["/chat/thread/resume", "/chat/thread/clear", "/chat/thread/open"]
-    )
-    def test_resuming_clearing_or_reopening_needs_the_document_url(
-        self, path: str
-    ) -> None:
+    @pytest.mark.parametrize("path", ["/chat/thread/resume", "/chat/thread/clear"])
+    def test_resuming_or_clearing_needs_the_document_url(self, path: str) -> None:
         with patch.object(word_chat.chat_threads, "current") as current:
             response = self.client().post(path, json={})
 

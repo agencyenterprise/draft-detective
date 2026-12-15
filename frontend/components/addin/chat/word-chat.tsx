@@ -43,6 +43,12 @@ export function WordChat({ session }: { session: AddinSession }) {
   );
   const [listing, setListing] = useState(false);
 
+  // A reopen that failed earlier is not news the next time the list is shown.
+  const showList = () => {
+    open.reset();
+    setListing(true);
+  };
+
   const openConversation = (threadId: string, current: boolean) => {
     if (current) setListing(false);
     else open.mutate(threadId, { onSuccess: () => setListing(false) });
@@ -58,7 +64,7 @@ export function WordChat({ session }: { session: AddinSession }) {
               // in either one, and the reopened one's history is still loading.
               <ListHeader onBack={() => setListing(false)} disabled={open.isPending} />
             ) : (
-              <ChatHeader clear={clear} failed={!!historyError} onList={() => setListing(true)} />
+              <ChatHeader clear={clear} failed={!!historyError} onList={showList} />
             )}
             {listing && (
               <div className="min-h-0 flex-1 overflow-y-auto">

@@ -111,6 +111,15 @@ describe('useWordChatRuntime', () => {
     expect(stream.mock.calls[0][0]).toMatchObject({ url: URL, message: 'first', authorization: 'Bearer tok' });
   });
 
+  it('names the conversation it shows, so a message cannot land in another one unnoticed', async () => {
+    history.mockResolvedValue({ thread_id: 't-1', messages: [] });
+    await send('first');
+    await send('second');
+
+    // The first was sent before the pane knew of one; the stored copy came back with it.
+    expect(stream.mock.calls.map(([options]) => options.threadId)).toEqual([null, 't-1']);
+  });
+
   it('sends the selection along with the message', async () => {
     selection.mockResolvedValue('the only option');
     await send('Is this right?');

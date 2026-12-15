@@ -58,6 +58,7 @@ describe('streamWordChatTurn', () => {
         messageId: 'm-1',
         document,
         selection: 'the only option',
+        threadId: 't-1',
         signal,
       }),
     );
@@ -76,6 +77,7 @@ describe('streamWordChatTurn', () => {
       message: 'Is this right?',
       message_id: 'm-1',
       selection: 'the only option',
+      thread_id: 't-1',
       document: 'docx bytes',
     } satisfies Record<keyof BodyStreamTurnApiMicrosoftWordChatThreadStreamPost, string>);
     expect(out).toEqual([{ t: 'text', v: 'Hi' }]);

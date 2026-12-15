@@ -21,9 +21,9 @@ import { useMemo, useRef, useState } from 'react';
 type PaneDocument = { file: Blob; fingerprint: string };
 
 /** The conversation as the backend holds it, and the card its answer is paused on. */
-export type PaneHistory = { messages: ChatMessage[]; pendingSuggestionId: string | null };
+export type PaneHistory = { threadId: string | null; messages: ChatMessage[]; pendingSuggestionId: string | null };
 
-const EMPTY: PaneHistory = { messages: [], pendingSuggestionId: null };
+const EMPTY: PaneHistory = { threadId: null, messages: [], pendingSuggestionId: null };
 
 const inWord = () => typeof Office !== 'undefined' && !!Office.context?.document;
 
@@ -83,6 +83,7 @@ export function useWordChatRuntime(
         headers: { Authorization: await authorize() },
       });
       return {
+        threadId: history.thread_id ?? null,
         messages: history.messages as ChatMessage[],
         pendingSuggestionId: history.pending_suggestion_id ?? null,
       };
@@ -147,6 +148,7 @@ export function useWordChatRuntime(
     const url = currentDocumentUrl();
     // Another key is another conversation, which has not been sent this document.
     if (url !== documentUrl) sentRef.current = null;
+    const threadId = url === documentUrl ? (history.data?.threadId ?? null) : null;
     await run(
       new TurnAccumulator(user),
       async (signal) => {
@@ -161,6 +163,7 @@ export function useWordChatRuntime(
             messageId: user.id,
             document: withDocument ? document?.file : undefined,
             selection,
+            threadId,
             signal,
           });
         return markSent(withDocumentOnRequest(open, changed, !!document), document);

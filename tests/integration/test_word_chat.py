@@ -21,7 +21,12 @@ from lib.config.database import get_async_db_session
 from lib.models.conversation import Conversation
 from lib.models.microsoft_word_chat_thread import MicrosoftWordChatThread
 from lib.models.microsoft_word_handoff import MicrosoftWordHandoff
-from lib.services.microsoft.word import chat_suggestions, chat_threads, handoffs
+from lib.services.microsoft.word import (
+    chat_history,
+    chat_suggestions,
+    chat_threads,
+    handoffs,
+)
 from lib.services.microsoft.word.handoffs import (
     Account,
     HandoffComment,
@@ -130,18 +135,18 @@ async def test_conversations_set_aside_stay_listed_and_can_be_reopened(
         ana, PATH_URL.replace("Draft", "Other")
     )
 
-    listed = await chat_threads.for_document(ana, PATH_URL)
+    listed = await chat_history.for_document(ana, PATH_URL)
     assert [t.id for t in listed] == [second.id, first.id], "latest first, this doc"
-    assert await chat_threads.for_document(bo, PATH_URL) == []
+    assert await chat_history.for_document(bo, PATH_URL) == []
 
-    assert await chat_threads.reopen(bo, PATH_URL, first.id) is False, "not Bo's"
-    assert await chat_threads.reopen(ana, PATH_URL, elsewhere.id) is False
-    assert await chat_threads.reopen(ana, PATH_URL, first.id) is True
+    assert await chat_history.reopen(bo, PATH_URL, first.id) is False, "not Bo's"
+    assert await chat_history.reopen(ana, PATH_URL, elsewhere.id) is False
+    assert await chat_history.reopen(ana, PATH_URL, first.id) is True
 
     current = await chat_threads.current(ana, PATH_URL)
     assert current is not None and current.id == first.id
     states = {
-        t.id: t.cleared_at for t in await chat_threads.for_document(ana, PATH_URL)
+        t.id: t.cleared_at for t in await chat_history.for_document(ana, PATH_URL)
     }
     assert states[first.id] is None and states[second.id] is not None
     still = await chat_threads.current(ana, PATH_URL.replace("Draft", "Other"))

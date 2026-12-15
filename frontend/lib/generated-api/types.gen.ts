@@ -1124,6 +1124,12 @@ export type BodyStreamTurnApiMicrosoftWordChatThreadStreamPost = {
    */
   selection?: string | null;
   /**
+   * Thread Id
+   *
+   * The conversation the pane shows, if any. A message without the document is refused when that is no longer the current one.
+   */
+  thread_id?: string | null;
+  /**
    * Document
    *
    * The .docx, when it changed since it was last sent in this thread. Left out, the agent keeps the copy it has.
@@ -8579,69 +8585,6 @@ export type GetThreadApiMicrosoftWordChatThreadGetResponses = {
 export type GetThreadApiMicrosoftWordChatThreadGetResponse =
   GetThreadApiMicrosoftWordChatThreadGetResponses[keyof GetThreadApiMicrosoftWordChatThreadGetResponses];
 
-export type ListThreadsApiMicrosoftWordChatThreadsGetData = {
-  body?: never;
-  path?: never;
-  query: {
-    /**
-     * Url
-     *
-     * The document URL Word reports, or `unsaved:<id>` for a document never saved
-     */
-    url: string;
-  };
-  url: '/api/microsoft/word/chat/threads';
-};
-
-export type ListThreadsApiMicrosoftWordChatThreadsGetErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError;
-};
-
-export type ListThreadsApiMicrosoftWordChatThreadsGetError =
-  ListThreadsApiMicrosoftWordChatThreadsGetErrors[keyof ListThreadsApiMicrosoftWordChatThreadsGetErrors];
-
-export type ListThreadsApiMicrosoftWordChatThreadsGetResponses = {
-  /**
-   * Response List Threads Api Microsoft Word Chat Threads Get
-   *
-   * Successful Response
-   */
-  200: Array<WordChatThreadSummary>;
-};
-
-export type ListThreadsApiMicrosoftWordChatThreadsGetResponse =
-  ListThreadsApiMicrosoftWordChatThreadsGetResponses[keyof ListThreadsApiMicrosoftWordChatThreadsGetResponses];
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostData = {
-  body: WordChatOpenRequest;
-  path?: never;
-  query?: never;
-  url: '/api/microsoft/word/chat/thread/open';
-};
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError;
-};
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostError =
-  OpenThreadApiMicrosoftWordChatThreadOpenPostErrors[keyof OpenThreadApiMicrosoftWordChatThreadOpenPostErrors];
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostResponses = {
-  /**
-   * Successful Response
-   */
-  204: void;
-};
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostResponse =
-  OpenThreadApiMicrosoftWordChatThreadOpenPostResponses[keyof OpenThreadApiMicrosoftWordChatThreadOpenPostResponses];
-
 export type StreamTurnApiMicrosoftWordChatThreadStreamPostData = {
   body: BodyStreamTurnApiMicrosoftWordChatThreadStreamPost;
   path?: never;
@@ -8767,6 +8710,69 @@ export type ListChecksApiMicrosoftWordChatChecksGetResponses = {
 
 export type ListChecksApiMicrosoftWordChatChecksGetResponse =
   ListChecksApiMicrosoftWordChatChecksGetResponses[keyof ListChecksApiMicrosoftWordChatChecksGetResponses];
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * Url
+     *
+     * The document URL Word reports, or `unsaved:<id>` for a document never saved
+     */
+    url: string;
+  };
+  url: '/api/microsoft/word/chat/threads';
+};
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetError =
+  ListThreadsApiMicrosoftWordChatThreadsGetErrors[keyof ListThreadsApiMicrosoftWordChatThreadsGetErrors];
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetResponses = {
+  /**
+   * Response List Threads Api Microsoft Word Chat Threads Get
+   *
+   * Successful Response
+   */
+  200: Array<WordChatThreadSummary>;
+};
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetResponse =
+  ListThreadsApiMicrosoftWordChatThreadsGetResponses[keyof ListThreadsApiMicrosoftWordChatThreadsGetResponses];
+
+export type OpenThreadApiMicrosoftWordChatThreadOpenPostData = {
+  body: WordChatOpenRequest;
+  path?: never;
+  query?: never;
+  url: '/api/microsoft/word/chat/thread/open';
+};
+
+export type OpenThreadApiMicrosoftWordChatThreadOpenPostErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type OpenThreadApiMicrosoftWordChatThreadOpenPostError =
+  OpenThreadApiMicrosoftWordChatThreadOpenPostErrors[keyof OpenThreadApiMicrosoftWordChatThreadOpenPostErrors];
+
+export type OpenThreadApiMicrosoftWordChatThreadOpenPostResponses = {
+  /**
+   * Successful Response
+   */
+  204: void;
+};
+
+export type OpenThreadApiMicrosoftWordChatThreadOpenPostResponse =
+  OpenThreadApiMicrosoftWordChatThreadOpenPostResponses[keyof OpenThreadApiMicrosoftWordChatThreadOpenPostResponses];
 
 export type FeaturesApiMicrosoftWordFeaturesGetData = {
   body?: never;
