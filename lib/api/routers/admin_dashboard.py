@@ -8,7 +8,10 @@ from fastapi import APIRouter, Depends, Query
 
 from lib.api.auth import require_admin
 from lib.models.user import User
-from lib.services.admin_dashboard.failure_models import DashboardFailuresResponse
+from lib.services.admin_dashboard.failure_models import (
+    DashboardFailedRunsResponse,
+    DashboardFailuresResponse,
+)
 from lib.services.admin_dashboard.ignored_users import get_default_ignored_users
 from lib.services.admin_dashboard.models import (
     AdminDashboardResponse,
@@ -17,6 +20,7 @@ from lib.services.admin_dashboard.models import (
 from lib.services.admin_dashboard.service import (
     CACHE_TTL_SECONDS,
     get_admin_dashboard,
+    get_dashboard_failed_runs,
     get_dashboard_failures,
 )
 
@@ -57,6 +61,18 @@ async def _cached_failures(
     days: int, ignored_user_ids: tuple[uuid.UUID, ...]
 ) -> DashboardFailuresResponse:
     return await get_dashboard_failures(days, ignored_user_ids)
+
+
+@aiotools.lru_cache(maxsize=_CACHE_MAXSIZE, expire_after=CACHE_TTL_SECONDS)
+async def _cached_failed_runs(
+    days: int,
+    ignored_user_ids: tuple[uuid.UUID, ...],
+    workflow_type: str | None,
+    cause_key: str | None,
+) -> DashboardFailedRunsResponse:
+    return await get_dashboard_failed_runs(
+        days, ignored_user_ids, workflow_type, cause_key
+    )
 
 
 ExcludeUserIds = Annotated[
@@ -115,6 +131,33 @@ async def get_failure_detail(
     the same kind of short cache.
     """
     return await _cached_failures(days, tuple(sorted(set(exclude_user_ids))))
+
+
+@router.get("/dashboard/failures/runs", response_model=DashboardFailedRunsResponse)
+async def get_failed_runs(
+    exclude_user_ids: ExcludeUserIds,
+    days: WindowDays = 30,
+    workflow_type: Annotated[
+        str | None,
+        Query(max_length=255, description="Only runs of this workflow type slug."),
+    ] = None,
+    cause_key: Annotated[
+        str | None,
+        Query(
+            max_length=1000,
+            description="Only runs of this cause: a `key` from `/dashboard/failures`.",
+        ),
+    ] = None,
+    _admin: User = Depends(require_admin),
+) -> DashboardFailedRunsResponse:
+    """The most recent failed runs in the window, filtered by workflow and cause.
+
+    The same window and ignore list as `/api/admin/dashboard/failures`, whose
+    causes give the `cause_key` values. Served from the same kind of short cache.
+    """
+    return await _cached_failed_runs(
+        days, tuple(sorted(set(exclude_user_ids))), workflow_type, cause_key
+    )
 
 
 @router.get(

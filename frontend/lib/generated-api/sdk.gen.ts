@@ -116,6 +116,9 @@ import type {
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetData,
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetErrors,
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetResponses,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetData,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
   GetFailureDetailApiAdminDashboardFailuresGetData,
   GetFailureDetailApiAdminDashboardFailuresGetErrors,
   GetFailureDetailApiAdminDashboardFailuresGetResponses,
@@ -407,6 +410,34 @@ export const getFailureDetailApiAdminDashboardFailuresGet = <ThrowOnError extend
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/admin/dashboard/failures',
+    ...options,
+  });
+
+/**
+ * Get Failed Runs
+ *
+ * The most recent failed runs in the window, filtered by workflow and cause.
+ *
+ * The same window and ignore list as `/api/admin/dashboard/failures`, whose
+ * causes give the `cause_key` values. Served from the same kind of short cache.
+ */
+export const getFailedRunsApiAdminDashboardFailuresRunsGet = <ThrowOnError extends boolean = true>(
+  options?: Options<GetFailedRunsApiAdminDashboardFailuresRunsGetData, ThrowOnError>,
+): RequestResult<
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options?.client ?? client).get<
+    GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+    GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/admin/dashboard/failures/runs',
     ...options,
   });
 

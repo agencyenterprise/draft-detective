@@ -1,7 +1,6 @@
 /** What the failure detail derives from the API: labels, filters, rates. */
 
 import {
-  DashboardFailedRun,
   DashboardFailuresResponse,
   DashboardFailureCause,
   DashboardSizeBucket,
@@ -20,26 +19,13 @@ export function reasonLabel(reason: WorkflowRunFailureReason | null): string {
   return reason ? REASON_LABELS[reason] : 'Unknown';
 }
 
-/** A cause's identity: the backend groups by exactly these two fields. */
-export function causeKey(item: Pick<DashboardFailureCause, 'reason' | 'signature'>): string {
-  return `${item.reason ?? ''}|${item.signature}`;
-}
-
-/** Which failed runs the table shows. `null` means any. */
+/** Which failed runs the table shows. `null` means any; `causeKey` is a cause's `key`. */
 export interface FailureFilter {
   workflowType: string | null;
   causeKey: string | null;
 }
 
 export const NO_FILTER: FailureFilter = { workflowType: null, causeKey: null };
-
-export function filterFailedRuns(runs: DashboardFailedRun[], filter: FailureFilter): DashboardFailedRun[] {
-  return runs.filter(
-    (run) =>
-      (filter.workflowType === null || run.workflow_type === filter.workflowType) &&
-      (filter.causeKey === null || causeKey(run) === filter.causeKey),
-  );
-}
 
 export interface WorkflowCause {
   cause: DashboardFailureCause;

@@ -7,11 +7,12 @@ from lib.models.workflow_run import WorkflowRunFailureReason
 from lib.services.admin_dashboard.failure_grouping import (
     CHARACTERS_PER_PAGE,
     NO_MESSAGE,
+    FailureRow,
+    cause_key,
     estimate_pages,
     failure_signature,
     group_causes,
 )
-from lib.services.admin_dashboard.failure_models import DashboardFailedRun
 
 NOW = datetime.now(UTC)
 
@@ -23,25 +24,21 @@ def _run(
         WorkflowRunFailureReason.UNHANDLED_EXCEPTION
     ),
     minutes_ago: int = 0,
-) -> DashboardFailedRun:
+    created_minutes_ago: int | None = None,
+) -> FailureRow:
     failed_at = NOW - timedelta(minutes=minutes_ago)
-    return DashboardFailedRun(
+    created_at = (
+        NOW - timedelta(minutes=created_minutes_ago)
+        if created_minutes_ago is not None
+        else failed_at - timedelta(minutes=1)
+    )
+    return FailureRow(
         run_id=uuid.uuid4(),
         workflow_type=workflow_type,
-        workflow_name=workflow_type,
-        created_at=failed_at - timedelta(minutes=1),
-        started_at=None,
-        failed_at=failed_at,
         reason=reason,
         message=message,
-        signature=failure_signature(message),
-        model=None,
-        user_name=None,
-        user_email=None,
-        document_type=None,
-        document_bytes=None,
-        document_characters=None,
-        estimated_pages=None,
+        created_at=created_at,
+        failed_at=failed_at,
     )
 
 
@@ -124,6 +121,27 @@ def test_a_cause_shows_its_most_recent_run():
 
     assert cause.example_message == "Gateway returned 503"
     assert cause.last_seen_at == runs[0].failed_at
+
+
+def test_a_cause_shows_the_run_that_failed_last_whatever_the_order():
+    """A long run created first can fail after a short one created later."""
+    long_run = _run("Gateway returned 504", minutes_ago=1, created_minutes_ago=90)
+    short_run = _run("Gateway returned 502", minutes_ago=10, created_minutes_ago=11)
+
+    # Rows arrive newest-created first, so the short run comes first.
+    (cause,) = group_causes([short_run, long_run])
+
+    assert cause.example_message == "Gateway returned 504"
+    assert cause.last_seen_at == long_run.failed_at
+
+
+def test_a_cause_is_named_by_its_reason_and_signature():
+    (cause,) = group_causes([_run("Gateway returned 502")])
+
+    assert cause.key == cause_key(
+        WorkflowRunFailureReason.UNHANDLED_EXCEPTION, "Gateway returned <n>"
+    )
+    assert cause.key == _run("Gateway returned 503").cause_key
 
 
 def test_the_same_message_under_different_reasons_stays_apart():

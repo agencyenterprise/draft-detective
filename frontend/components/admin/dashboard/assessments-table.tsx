@@ -6,7 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { DashboardFailureCause, WorkflowUsageItem } from '@/lib/generated-api';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, useState } from 'react';
-import { causeKey, causesForWorkflow, reasonLabel } from './failures-derive';
+import { causesForWorkflow, reasonLabel } from './failures-derive';
 import { formatDuration, formatPercent } from './format';
 
 /**
@@ -142,7 +142,7 @@ function WorkflowCauses({
     <div className="space-y-2">
       <ul className="space-y-1.5">
         {items.map(({ cause, count }) => (
-          <li key={causeKey(cause)} className="flex items-start gap-2 text-xs">
+          <li key={cause.key} className="flex items-start gap-2 text-xs">
             <span className="w-8 shrink-0 text-right tabular-nums text-[var(--viz-critical)]">{count}</span>
             <Badge variant="outline" className="shrink-0 font-normal">
               {reasonLabel(cause.reason)}
@@ -151,7 +151,7 @@ function WorkflowCauses({
             <button
               type="button"
               className="shrink-0 text-muted-foreground underline hover:text-foreground"
-              onClick={() => onShowRuns(causeKey(cause))}
+              onClick={() => onShowRuns(cause.key)}
             >
               Show runs
             </button>

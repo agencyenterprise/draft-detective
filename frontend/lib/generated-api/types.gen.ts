@@ -1721,6 +1721,12 @@ export type DashboardFailedRun = {
    */
   signature: string;
   /**
+   * Cause Key
+   *
+   * The `key` of the cause the run belongs to
+   */
+  cause_key: string;
+  /**
    * Model
    *
    * The model chosen for the run; NULL means the default model
@@ -1757,11 +1763,37 @@ export type DashboardFailedRun = {
 };
 
 /**
+ * DashboardFailedRunsResponse
+ *
+ * The failed runs matching a filter, newest first.
+ */
+export type DashboardFailedRunsResponse = {
+  /**
+   * Matching
+   *
+   * Failed runs that match, among the ones the causes were grouped from (see `causes_cover`)
+   */
+  matching: number;
+  /**
+   * Runs
+   *
+   * The most recent of them, capped
+   */
+  runs: Array<DashboardFailedRun>;
+};
+
+/**
  * DashboardFailureCause
  *
  * Failed runs that share a reason and the first line of their message.
  */
 export type DashboardFailureCause = {
+  /**
+   * Key
+   *
+   * Identifies the cause: pass it as `cause_key` to `/api/admin/dashboard/failures/runs` for its runs
+   */
+  key: string;
   /**
    * Why the run was failed. NULL on runs failed before reasons were recorded
    */
@@ -1775,7 +1807,7 @@ export type DashboardFailureCause = {
   /**
    * Example Message
    *
-   * The full message of the most recent run in the group
+   * The full message of the run in the group that failed last
    */
   example_message: string | null;
   /**
@@ -1784,6 +1816,8 @@ export type DashboardFailureCause = {
   count: number;
   /**
    * Last Seen At
+   *
+   * When the group's latest run failed (or was created, if it has no end time)
    */
   last_seen_at: Date;
   /**
@@ -1835,11 +1869,11 @@ export type DashboardFailuresResponse = {
    */
   causes: Array<DashboardFailureCause>;
   /**
-   * Runs
+   * Causes Cover
    *
-   * The most recent failed runs, newest first, capped
+   * How many failed runs the causes were grouped from: the most recent ones, up to a cap. Less than `total_failed` only in a window with more failures than the cap
    */
-  runs: Array<DashboardFailedRun>;
+  causes_cover: number;
   /**
    * Size Buckets
    *
@@ -6138,6 +6172,58 @@ export type GetFailureDetailApiAdminDashboardFailuresGetResponses = {
 
 export type GetFailureDetailApiAdminDashboardFailuresGetResponse =
   GetFailureDetailApiAdminDashboardFailuresGetResponses[keyof GetFailureDetailApiAdminDashboardFailuresGetResponses];
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Exclude User Ids
+     *
+     * Users to leave out of every figure: their sign-up, their projects, the runs on those projects and the feedback on or by them. Repeat the parameter once per user. Nobody is excluded unless named here; `/api/admin/dashboard/default-ignored-users` says who the UI names by default.
+     */
+    exclude_user_ids?: Array<string>;
+    /**
+     * Days
+     *
+     * Length of the rolling window, in days.
+     */
+    days?: number;
+    /**
+     * Workflow Type
+     *
+     * Only runs of this workflow type slug.
+     */
+    workflow_type?: string | null;
+    /**
+     * Cause Key
+     *
+     * Only runs of this cause: a `key` from `/dashboard/failures`.
+     */
+    cause_key?: string | null;
+  };
+  url: '/api/admin/dashboard/failures/runs';
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetError =
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors[keyof GetFailedRunsApiAdminDashboardFailuresRunsGetErrors];
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DashboardFailedRunsResponse;
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetResponse =
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses[keyof GetFailedRunsApiAdminDashboardFailuresRunsGetResponses];
 
 export type GetDashboardDefaultIgnoredUsersApiAdminDashboardDefaultIgnoredUsersGetData = {
   body?: never;

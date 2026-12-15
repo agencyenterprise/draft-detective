@@ -1,11 +1,13 @@
 """Integration tests for the dashboard's failure detail.
 
-The failed-run list is filtered to this fixture's runs. The size buckets count
-every run in a window, and other tests insert runs in parallel, so they are
-read over a window one second wide around this fixture's runs, placed at an
-offset no other test uses.
+Integration tests share one database and run in parallel, and every worker
+imports this module, so each fixture places its runs at a timestamp of its own:
+a random offset in a 30-day span about 200 days back. The queries are read over
+a window a few milliseconds wide around it, which only that fixture's runs fall
+in, so the assertions can be exact.
 """
 
+import random
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -23,25 +25,16 @@ from lib.models.workflow_run import (
     WorkflowRunFailureReason,
     WorkflowRunStatus,
 )
-from lib.services.admin_dashboard import failure_queries
+from lib.services.admin_dashboard import failure_queries, size_queries
 from lib.services.admin_dashboard.failure_grouping import CHARACTERS_PER_PAGE
-from lib.services.admin_dashboard.failure_models import (
-    DashboardFailuresResponse,
-    DashboardSizeBucket,
-)
+from lib.services.admin_dashboard.failure_models import DashboardSizeBucket
 from lib.services.admin_dashboard.models import ActivityGranularity
-from lib.services.admin_dashboard.service import get_dashboard_failures
+from lib.services.admin_dashboard.service import get_dashboard_failed_runs
 from lib.services.admin_dashboard.window import DashboardWindow
 from lib.workflows.models import WorkflowRunType
 
-NOW = datetime.now(UTC)
-# Every run of the fixture sits within a second of this.
-BASE = NOW - timedelta(hours=5, minutes=13, seconds=7)
 SLUG = WorkflowRunType.FIGURES_TABLES_CHECK.value
 LONG_DOCUMENT_PAGES = 250
-GATEWAY_ERROR = (
-    "Gateway returned 502 for run 41\nTraceback (most recent call last): ..."
-)
 
 
 def _run(
@@ -71,11 +64,29 @@ def _run(
 
 class _Fixture:
     def __init__(
-        self, user: User, long_failure: WorkflowRun, no_text_failure: WorkflowRun
+        self,
+        user: User,
+        base: datetime,
+        message: str,
+        long_failure: WorkflowRun,
+        no_text_failure: WorkflowRun,
     ):
         self.user = user
+        self.base = base
+        self.message = message
         self.long_failure = long_failure
         self.no_text_failure = no_text_failure
+
+    @property
+    def window(self) -> DashboardWindow:
+        """Only this fixture's runs: they sit at `base` + 0, 1 and 2 ms."""
+        return DashboardWindow(
+            days=1,
+            start=self.base - timedelta(milliseconds=1),
+            end=self.base + timedelta(milliseconds=3),
+            previous_start=self.base - timedelta(days=1),
+            granularity=ActivityGranularity.DAY,
+        )
 
 
 @pytest_asyncio.fixture
@@ -83,6 +94,13 @@ async def failure_data():
     """A user with a 250-page document (one failed and one completed run on it)
     and a project with no document text (one failed run)."""
     tag = uuid.uuid4().hex[:12]
+    base = (
+        datetime.now(UTC)
+        - timedelta(days=200)
+        - timedelta(milliseconds=random.randrange(30 * 24 * 3600 * 1000))
+    )
+    # Letters only, so the signature keeps it and the cause is this fixture's own.
+    message = f"Gateway exploded on {''.join(chr(97 + int(c, 16)) for c in tag)}"
     user = User(
         id=uuid.uuid4(),
         email=f"failures-{tag}@example.com",
@@ -107,18 +125,20 @@ async def failure_data():
     long_failure = _run(
         long_project.id,
         WorkflowRunStatus.FAILED,
-        BASE,
-        GATEWAY_ERROR,
+        base,
+        f"{message}\nTraceback (most recent call last): ...",
     )
     no_text_failure = _run(
-        empty_project.id, WorkflowRunStatus.FAILED, BASE + timedelta(milliseconds=2)
+        empty_project.id,
+        WorkflowRunStatus.FAILED,
+        base + timedelta(milliseconds=2),
     )
     runs = [
         long_failure,
         _run(
             long_project.id,
             WorkflowRunStatus.COMPLETED,
-            BASE + timedelta(milliseconds=1),
+            base + timedelta(milliseconds=1),
         ),
         no_text_failure,
     ]
@@ -132,7 +152,7 @@ async def failure_data():
         session.add_all(runs)
         await session.commit()
 
-    yield _Fixture(user, long_failure, no_text_failure)
+    yield _Fixture(user, base, message, long_failure, no_text_failure)
 
     async with get_async_db_session() as session:
         project_ids = [long_project.id, empty_project.id]
@@ -145,19 +165,28 @@ async def failure_data():
         await session.commit()
 
 
-def _ours(response: DashboardFailuresResponse, fixture: _Fixture) -> dict:
-    ids = {fixture.long_failure.id, fixture.no_text_failure.id}
-    return {run.run_id: run for run in response.runs if run.run_id in ids}
+@pytest.mark.asyncio
+async def test_failed_runs_are_counted_and_read_newest_first(failure_data):
+    async with get_async_db_session() as session:
+        total = await failure_queries.count_failed_runs(session, failure_data.window)
+        rows = await failure_queries.get_failure_rows(session, failure_data.window)
+
+    assert total == 2
+    assert [row.run_id for row in rows] == [
+        failure_data.no_text_failure.id,
+        failure_data.long_failure.id,
+    ]
 
 
 @pytest.mark.asyncio
 async def test_a_failed_run_carries_its_cause_owner_and_document(failure_data):
-    response = await get_dashboard_failures(1)
+    async with get_async_db_session() as session:
+        (run,) = await failure_queries.get_failed_run_details(
+            session, [failure_data.long_failure.id]
+        )
 
-    run = _ours(response, failure_data)[failure_data.long_failure.id]
     assert run.reason == WorkflowRunFailureReason.UNHANDLED_EXCEPTION
-    assert run.message == GATEWAY_ERROR
-    assert run.signature == "Gateway returned <n> for run <n>"
+    assert run.signature == failure_data.message
     assert run.user_email == failure_data.user.email
     assert run.document_type == "application/pdf"
     assert run.document_bytes == 1_234_567
@@ -166,54 +195,49 @@ async def test_a_failed_run_carries_its_cause_owner_and_document(failure_data):
 
 @pytest.mark.asyncio
 async def test_a_run_without_document_text_has_no_size(failure_data):
-    response = await get_dashboard_failures(1)
+    async with get_async_db_session() as session:
+        (run,) = await failure_queries.get_failed_run_details(
+            session, [failure_data.no_text_failure.id]
+        )
 
-    run = _ours(response, failure_data)[failure_data.no_text_failure.id]
     assert run.document_characters is None
     assert run.estimated_pages is None
 
 
 @pytest.mark.asyncio
-async def test_failed_runs_are_newest_first(failure_data):
-    response = await get_dashboard_failures(1)
-
-    order = [run.run_id for run in response.runs]
-    assert order.index(failure_data.no_text_failure.id) < order.index(
-        failure_data.long_failure.id
-    )
-
-
-@pytest.mark.asyncio
-async def test_the_cause_counts_the_run_under_its_workflow(failure_data):
-    response = await get_dashboard_failures(1)
-
-    cause = next(
-        cause
-        for cause in response.causes
-        if cause.signature == "Gateway returned <n> for run <n>"
-    )
-    assert cause.workflow_counts.get(SLUG, 0) >= 1
-
-
-@pytest.mark.asyncio
 async def test_ignoring_the_user_removes_their_failures(failure_data):
-    response = await get_dashboard_failures(1, [failure_data.user.id])
+    ignored = [failure_data.user.id]
+    async with get_async_db_session() as session:
+        total = await failure_queries.count_failed_runs(
+            session, failure_data.window, ignored
+        )
+        rows = await failure_queries.get_failure_rows(
+            session, failure_data.window, ignored
+        )
 
-    assert _ours(response, failure_data) == {}
+    assert total == 0
+    assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_a_cause_lists_its_own_runs_however_old(failure_data):
+    """Its runs are about 200 days old: far behind any newest-first page."""
+    async with get_async_db_session() as session:
+        rows = await failure_queries.get_failure_rows(session, failure_data.window)
+    (run,) = [row for row in rows if row.run_id == failure_data.long_failure.id]
+
+    response = await get_dashboard_failed_runs(
+        days=365, workflow_type=SLUG, cause_key=run.cause_key
+    )
+
+    assert response.matching == 1
+    assert [listed.run_id for listed in response.runs] == [failure_data.long_failure.id]
 
 
 @pytest.mark.asyncio
 async def test_size_buckets_place_runs_by_their_document(failure_data):
-    window = DashboardWindow(
-        days=1,
-        start=BASE - timedelta(milliseconds=1),
-        end=BASE + timedelta(seconds=1),
-        previous_start=BASE - timedelta(days=1),
-        granularity=ActivityGranularity.DAY,
-    )
-
     async with get_async_db_session() as session:
-        breakdowns = await failure_queries.get_size_buckets(session, window)
+        breakdowns = await size_queries.get_size_buckets(session, failure_data.window)
 
     expected = {
         "Under 20 pages": (0, 0),

@@ -19,7 +19,10 @@ from fastapi.testclient import TestClient
 from lib.api.auth import get_current_user
 from lib.api.routers import admin_dashboard
 from lib.models.user import User, UserRole
-from lib.services.admin_dashboard.failure_models import DashboardFailuresResponse
+from lib.services.admin_dashboard.failure_models import (
+    DashboardFailedRunsResponse,
+    DashboardFailuresResponse,
+)
 from lib.services.admin_dashboard.models import (
     ActivityGranularity,
     AdminDashboardResponse,
@@ -61,7 +64,9 @@ def stub_the_aggregates(monkeypatch):
     """No database: what is under test is who gets past the door, with what."""
     admin_dashboard._cached_dashboard.cache_clear()
     admin_dashboard._cached_failures.cache_clear()
+    admin_dashboard._cached_failed_runs.cache_clear()
     failures_calls.clear()
+    failed_runs_calls.clear()
 
     async def fake_dashboard(
         days: int, ignored_user_ids: tuple[uuid.UUID, ...]
@@ -104,26 +109,38 @@ def stub_the_aggregates(monkeypatch):
             characters_per_page=3000,
             total_failed=0,
             causes=[],
-            runs=[],
+            causes_cover=0,
             size_buckets=[],
             size_buckets_by_workflow={},
         )
+
+    async def fake_failed_runs(
+        days: int,
+        ignored_user_ids: tuple[uuid.UUID, ...],
+        workflow_type: str | None,
+        cause_key: str | None,
+    ) -> DashboardFailedRunsResponse:
+        failed_runs_calls.append((days, workflow_type, cause_key))
+        return DashboardFailedRunsResponse(matching=0, runs=[])
 
     async def fake_default_ignored_users() -> list[DashboardIgnoredUser]:
         return [EVAL_USER]
 
     monkeypatch.setattr(admin_dashboard, "get_admin_dashboard", fake_dashboard)
     monkeypatch.setattr(admin_dashboard, "get_dashboard_failures", fake_failures)
+    monkeypatch.setattr(admin_dashboard, "get_dashboard_failed_runs", fake_failed_runs)
     monkeypatch.setattr(
         admin_dashboard, "get_default_ignored_users", fake_default_ignored_users
     )
     yield
     admin_dashboard._cached_dashboard.cache_clear()
     admin_dashboard._cached_failures.cache_clear()
+    admin_dashboard._cached_failed_runs.cache_clear()
 
 
 # What the stubbed failures computation was asked for, in call order.
 failures_calls: list[tuple[int, tuple[uuid.UUID, ...]]] = []
+failed_runs_calls: list[tuple[int, str | None, str | None]] = []
 
 
 def test_an_ordinary_user_is_refused():
@@ -226,9 +243,12 @@ def test_an_admin_gets_the_default_ignore_list():
     ("as_role", "status"),
     [(UserRole.USER, 403), (UserRole.RAND, 403), (None, 401)],
 )
-def test_failure_detail_is_admin_only(as_role, status):
+@pytest.mark.parametrize(
+    "path", ["/api/admin/dashboard/failures", "/api/admin/dashboard/failures/runs"]
+)
+def test_failure_detail_is_admin_only(as_role, status, path):
     """Failure messages name users' runs and documents' sizes: admins only."""
-    response = _client(as_role).get("/api/admin/dashboard/failures")
+    response = _client(as_role).get(path)
 
     assert response.status_code == status
 
@@ -249,3 +269,15 @@ def test_failure_detail_window_is_bounded(days):
     response = _client(UserRole.ADMIN).get(f"/api/admin/dashboard/failures?days={days}")
 
     assert response.status_code == 422
+
+
+def test_failed_runs_reach_the_service_with_their_filters():
+    response = _client(UserRole.ADMIN).get(
+        "/api/admin/dashboard/failures/runs"
+        "?days=7&workflow_type=figures_tables_check&cause_key=unhandled_exception%7CBoom"
+    )
+
+    assert response.status_code == 200
+    assert failed_runs_calls == [
+        (7, "figures_tables_check", "unhandled_exception|Boom")
+    ]

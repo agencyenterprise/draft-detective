@@ -1,22 +1,13 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getErrorMessage } from '@/lib/api-error';
 import { DashboardFailuresResponse } from '@/lib/generated-api';
-import { Loader2, X } from 'lucide-react';
-import { FailedRunsTable } from './failed-runs-table';
+import { Loader2 } from 'lucide-react';
+import { FailedRunsCard } from './failed-runs-card';
 import { FailureCauses } from './failure-causes';
-import {
-  causeKey,
-  causesForWorkflow,
-  FailureFilter,
-  filterFailedRuns,
-  reasonLabel,
-  sizeBucketsFor,
-  workflowsWithFailures,
-} from './failures-derive';
+import { causesForWorkflow, FailureFilter, sizeBucketsFor, workflowsWithFailures } from './failures-derive';
 import { SizeBreakdown } from './size-breakdown';
 
 // Radix Select cannot hold an empty value, so "every assessment" needs a name.
@@ -28,6 +19,8 @@ const ALL_WORKFLOWS = 'all';
  * narrows all three.
  */
 export function FailureDetail({
+  days,
+  ignoredUserIds,
   data,
   isLoading,
   error,
@@ -35,6 +28,8 @@ export function FailureDetail({
   filter,
   onFilterChange,
 }: {
+  days: number;
+  ignoredUserIds: string[];
   data: DashboardFailuresResponse | undefined;
   isLoading: boolean;
   error: Error | null;
@@ -57,8 +52,6 @@ export function FailureDetail({
 
   const workflowType = filter.workflowType;
   const causes = causesForWorkflow(data.causes, workflowType);
-  const runs = filterFailedRuns(data.runs, filter);
-  const selectedCause = data.causes.find((cause) => causeKey(cause) === filter.causeKey);
   const nameOf = (slug: string) => workflowNames[slug] ?? slug;
 
   return (
@@ -96,6 +89,8 @@ export function FailureDetail({
             <CardTitle>Causes</CardTitle>
             <CardDescription>
               Failed runs grouped by why they failed and the first line of their message
+              {data.causes_cover < data.total_failed &&
+                `, from the ${data.causes_cover.toLocaleString('en-US')} most recent of ${data.total_failed.toLocaleString('en-US')}`}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -121,37 +116,13 @@ export function FailureDetail({
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2">
-            Failed runs
-            {filter.causeKey !== null && (
-              <Badge variant="secondary" className="max-w-md gap-1 pr-1 font-normal">
-                <span className="truncate">
-                  {selectedCause ? `${reasonLabel(selectedCause.reason)}: ${selectedCause.signature}` : 'One cause'}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Show every cause"
-                  className="rounded-sm p-0.5 hover:bg-foreground/10"
-                  onClick={() => onFilterChange({ ...filter, causeKey: null })}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </Badge>
-            )}
-          </CardTitle>
-          <CardDescription>
-            {data.runs.length < data.total_failed
-              ? `From the ${data.runs.length.toLocaleString('en-US')} most recent of ${data.total_failed.toLocaleString('en-US')} failed runs. `
-              : ''}
-            Open a run for its full message, its id and when it failed, to find it in the logs.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FailedRunsTable runs={runs} />
-        </CardContent>
-      </Card>
+      <FailedRunsCard
+        days={days}
+        ignoredUserIds={ignoredUserIds}
+        filter={filter}
+        selectedCause={data.causes.find((cause) => cause.key === filter.causeKey)}
+        onClearCause={() => onFilterChange({ ...filter, causeKey: null })}
+      />
     </div>
   );
 }

@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DashboardFailedRun, DashboardFailuresResponse, DashboardFailureCause } from '@/lib/generated-api';
+import { DashboardFailuresResponse, DashboardFailureCause } from '@/lib/generated-api';
 import {
-  causeKey,
   causesForWorkflow,
   failureRate,
-  filterFailedRuns,
-  NO_FILTER,
   reasonLabel,
   sizeBucketsFor,
   summarizeWorkflows,
@@ -14,6 +11,7 @@ import {
 
 function cause(signature: string, workflowCounts: Record<string, number>): DashboardFailureCause {
   return {
+    key: `unhandled_exception|${signature}`,
     reason: 'unhandled_exception',
     signature,
     example_message: signature,
@@ -22,54 +20,6 @@ function cause(signature: string, workflowCounts: Record<string, number>): Dashb
     workflow_counts: workflowCounts,
   };
 }
-
-function run(workflowType: string, signature: string, reason: DashboardFailedRun['reason']): DashboardFailedRun {
-  return {
-    run_id: `${workflowType}-${signature}-${reason}`,
-    workflow_type: workflowType,
-    workflow_name: workflowType,
-    created_at: new Date('2026-12-14T10:00:00Z'),
-    started_at: null,
-    failed_at: null,
-    reason,
-    message: signature,
-    signature,
-    model: null,
-    user_name: null,
-    user_email: null,
-    document_type: null,
-    document_bytes: null,
-    document_characters: null,
-    estimated_pages: null,
-  };
-}
-
-describe('filterFailedRuns', () => {
-  const runs = [
-    run('figures', 'Gateway returned <n>', 'unhandled_exception'),
-    run('abbreviations', 'Gateway returned <n>', 'unhandled_exception'),
-    run('figures', 'Gateway returned <n>', 'timeout'),
-  ];
-
-  it('keeps every run without a filter', () => {
-    expect(filterFailedRuns(runs, NO_FILTER)).toHaveLength(3);
-  });
-
-  it('narrows to one workflow', () => {
-    const shown = filterFailedRuns(runs, { workflowType: 'figures', causeKey: null });
-
-    expect(shown.map((item) => item.workflow_type)).toEqual(['figures', 'figures']);
-  });
-
-  it('tells causes apart by reason as well as message', () => {
-    const shown = filterFailedRuns(runs, {
-      workflowType: 'figures',
-      causeKey: causeKey({ reason: 'timeout', signature: 'Gateway returned <n>' }),
-    });
-
-    expect(shown).toEqual([runs[2]]);
-  });
-});
 
 describe('causesForWorkflow', () => {
   it("counts only that workflow's runs, most frequent first", () => {

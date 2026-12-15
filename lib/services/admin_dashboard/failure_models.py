@@ -16,6 +16,12 @@ from lib.models.workflow_run import WorkflowRunFailureReason
 class DashboardFailureCause(BaseModel):
     """Failed runs that share a reason and the first line of their message."""
 
+    key: str = Field(
+        description=(
+            "Identifies the cause: pass it as `cause_key` to "
+            "`/api/admin/dashboard/failures/runs` for its runs"
+        )
+    )
     reason: WorkflowRunFailureReason | None = Field(
         description="Why the run was failed. NULL on runs failed before reasons were recorded"
     )
@@ -26,10 +32,12 @@ class DashboardFailureCause(BaseModel):
         )
     )
     example_message: str | None = Field(
-        description="The full message of the most recent run in the group"
+        description="The full message of the run in the group that failed last"
     )
     count: int
-    last_seen_at: datetime
+    last_seen_at: datetime = Field(
+        description="When the group's latest run failed (or was created, if it has no end time)"
+    )
     workflow_counts: dict[str, int] = Field(
         description="Failed runs in this group per workflow type slug"
     )
@@ -49,6 +57,7 @@ class DashboardFailedRun(BaseModel):
     reason: WorkflowRunFailureReason | None
     message: str | None
     signature: str
+    cause_key: str = Field(description="The `key` of the cause the run belongs to")
     model: str | None = Field(
         description="The model chosen for the run; NULL means the default model"
     )
@@ -84,8 +93,12 @@ class DashboardFailuresResponse(BaseModel):
     )
     total_failed: int
     causes: list[DashboardFailureCause] = Field(description="Most frequent first")
-    runs: list[DashboardFailedRun] = Field(
-        description="The most recent failed runs, newest first, capped"
+    causes_cover: int = Field(
+        description=(
+            "How many failed runs the causes were grouped from: the most recent "
+            "ones, up to a cap. Less than `total_failed` only in a window with "
+            "more failures than the cap"
+        )
     )
     size_buckets: list[DashboardSizeBucket] = Field(
         description="Every run in the window by document size, smallest first"
@@ -95,4 +108,18 @@ class DashboardFailuresResponse(BaseModel):
             "The same breakdown per workflow type slug, for the workflow types "
             "that ran in the window"
         )
+    )
+
+
+class DashboardFailedRunsResponse(BaseModel):
+    """The failed runs matching a filter, newest first."""
+
+    matching: int = Field(
+        description=(
+            "Failed runs that match, among the ones the causes were grouped "
+            "from (see `causes_cover`)"
+        )
+    )
+    runs: list[DashboardFailedRun] = Field(
+        description="The most recent of them, capped"
     )

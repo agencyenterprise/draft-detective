@@ -206,6 +206,8 @@ export function UsageDashboard() {
 
           <TabsContent value="failures">
             <FailureDetail
+              days={days}
+              ignoredUserIds={ignoredUserIds}
               data={failures.data}
               isLoading={failures.isLoading}
               error={failures.error}

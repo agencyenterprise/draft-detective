@@ -9,12 +9,20 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.config.database import get_async_db_session
-from lib.services.admin_dashboard import chat_queries, failure_queries, queries
+from lib.services.admin_dashboard import (
+    chat_queries,
+    failure_queries,
+    queries,
+    size_queries,
+)
 from lib.services.admin_dashboard.failure_grouping import (
     CHARACTERS_PER_PAGE,
     group_causes,
 )
-from lib.services.admin_dashboard.failure_models import DashboardFailuresResponse
+from lib.services.admin_dashboard.failure_models import (
+    DashboardFailedRunsResponse,
+    DashboardFailuresResponse,
+)
 from lib.services.admin_dashboard.models import AdminDashboardResponse
 from lib.services.admin_dashboard.window import DashboardWindow
 
@@ -22,8 +30,8 @@ from lib.services.admin_dashboard.window import DashboardWindow
 # user-management table, which already exists at /users.
 _TOP_USERS_LIMIT = 10
 
-# The failed-runs table is for reading, newest first; the causes above it
-# summarise the rest.
+# The failed-runs table is for reading, newest first: past this many, the
+# causes above it summarise the rest.
 _FAILED_RUNS_LISTED = 200
 
 # One dashboard computation at a time per worker process.
@@ -162,12 +170,11 @@ async def get_dashboard_failures(
     async with _COMPUTATION_SLOT:
         window = DashboardWindow.for_days(days)
         async with _snapshot_session() as session:
-            runs, total_failed = await failure_queries.get_failed_runs(
+            total_failed = await failure_queries.count_failed_runs(
                 session, window, ignored
             )
-            size_buckets = await failure_queries.get_size_buckets(
-                session, window, ignored
-            )
+            rows = await failure_queries.get_failure_rows(session, window, ignored)
+            size_buckets = await size_queries.get_size_buckets(session, window, ignored)
 
     return DashboardFailuresResponse(
         period_days=window.days,
@@ -176,8 +183,37 @@ async def get_dashboard_failures(
         cache_ttl_seconds=CACHE_TTL_SECONDS,
         characters_per_page=CHARACTERS_PER_PAGE,
         total_failed=total_failed,
-        causes=group_causes(runs),
-        runs=runs[:_FAILED_RUNS_LISTED],
+        causes=group_causes(rows),
+        causes_cover=len(rows),
         size_buckets=size_buckets.overall,
         size_buckets_by_workflow=size_buckets.by_workflow,
     )
+
+
+async def get_dashboard_failed_runs(
+    days: int,
+    ignored_user_ids: Sequence[uuid.UUID] = (),
+    workflow_type: str | None = None,
+    cause_key: str | None = None,
+) -> DashboardFailedRunsResponse:
+    """The most recent failed runs of one workflow, one cause, both or neither.
+
+    Filtered here rather than in the page so a cause or workflow whose failures
+    are all older than the newest few still lists its own runs.
+    """
+    ignored = sorted(set(ignored_user_ids))
+
+    async with _COMPUTATION_SLOT:
+        window = DashboardWindow.for_days(days)
+        async with _snapshot_session() as session:
+            rows = await failure_queries.get_failure_rows(
+                session, window, ignored, workflow_type
+            )
+            matching = [
+                row for row in rows if cause_key is None or row.cause_key == cause_key
+            ]
+            runs = await failure_queries.get_failed_run_details(
+                session, [row.run_id for row in matching[:_FAILED_RUNS_LISTED]]
+            )
+
+    return DashboardFailedRunsResponse(matching=len(matching), runs=runs)

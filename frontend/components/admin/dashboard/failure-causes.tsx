@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { formatDistanceToNow } from 'date-fns';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { causeKey, reasonLabel, summarizeWorkflows, WorkflowCause } from './failures-derive';
+import { reasonLabel, summarizeWorkflows, WorkflowCause } from './failures-derive';
 import { toDate } from './format';
 
 /**
@@ -35,7 +35,7 @@ export function FailureCauses({
   return (
     <ul className="divide-y rounded-md border">
       {items.map(({ cause, count }) => {
-        const key = causeKey(cause);
+        const key = cause.key;
         const isOpen = openKey === key;
         const isSelected = selectedKey === key;
         return (

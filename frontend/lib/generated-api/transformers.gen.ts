@@ -7,6 +7,7 @@ import type {
   GenerateThreadTitleApiChatThreadsThreadIdTitlePostResponse,
   GetAdminFeedbacksApiAdminFeedbacksGetResponse,
   GetDashboardApiAdminDashboardGetResponse,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponse,
   GetFailureDetailApiAdminDashboardFailuresGetResponse,
   GetProjectIssuesEndpointApiProjectProjectIdIssuesGetResponse,
   GetProjectOverviewEndpointApiProjectProjectIdOverviewGetResponse,
@@ -67,6 +68,20 @@ const dashboardFailureCauseSchemaResponseTransformer = (data: any) => {
   return data;
 };
 
+const dashboardFailuresResponseSchemaResponseTransformer = (data: any) => {
+  data.period_start = new Date(data.period_start);
+  data.period_end = new Date(data.period_end);
+  data.causes = data.causes.map((item: any) => dashboardFailureCauseSchemaResponseTransformer(item));
+  return data;
+};
+
+export const getFailureDetailApiAdminDashboardFailuresGetResponseTransformer = async (
+  data: any,
+): Promise<GetFailureDetailApiAdminDashboardFailuresGetResponse> => {
+  data = dashboardFailuresResponseSchemaResponseTransformer(data);
+  return data;
+};
+
 const dashboardFailedRunSchemaResponseTransformer = (data: any) => {
   data.created_at = new Date(data.created_at);
   if (data.started_at) {
@@ -78,18 +93,15 @@ const dashboardFailedRunSchemaResponseTransformer = (data: any) => {
   return data;
 };
 
-const dashboardFailuresResponseSchemaResponseTransformer = (data: any) => {
-  data.period_start = new Date(data.period_start);
-  data.period_end = new Date(data.period_end);
-  data.causes = data.causes.map((item: any) => dashboardFailureCauseSchemaResponseTransformer(item));
+const dashboardFailedRunsResponseSchemaResponseTransformer = (data: any) => {
   data.runs = data.runs.map((item: any) => dashboardFailedRunSchemaResponseTransformer(item));
   return data;
 };
 
-export const getFailureDetailApiAdminDashboardFailuresGetResponseTransformer = async (
+export const getFailedRunsApiAdminDashboardFailuresRunsGetResponseTransformer = async (
   data: any,
-): Promise<GetFailureDetailApiAdminDashboardFailuresGetResponse> => {
-  data = dashboardFailuresResponseSchemaResponseTransformer(data);
+): Promise<GetFailedRunsApiAdminDashboardFailuresRunsGetResponse> => {
+  data = dashboardFailedRunsResponseSchemaResponseTransformer(data);
   return data;
 };
 
