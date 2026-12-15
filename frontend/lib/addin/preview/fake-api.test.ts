@@ -81,6 +81,8 @@ describe('past conversations in the preview', () => {
     expect((await open(first.id)).status).toBe(204);
     expect((await history()).messages.map((m) => m.type)).toEqual(['human', 'ai']);
     expect((await listed()).find((t) => t.current)?.id).toBe(first.id);
+    // Reopening the current one changes nothing, as on the real route.
+    expect((await open(first.id)).status).toBe(204);
     expect((await open('nothing')).status).toBe(404);
   });
 });

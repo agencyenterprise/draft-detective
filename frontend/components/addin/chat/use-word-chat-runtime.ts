@@ -99,7 +99,9 @@ export function useWordChatRuntime(
   // The card the answer was paused on while it carries on, null when it is not.
   const [resumedCard, setResumedCard] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const sentRef = useRef<string | null>(null);
+  // The document last sent, and under which key: another key is another conversation,
+  // which has not been sent it (a first save or Save As changes the key).
+  const sentRef = useRef<{ url: string; fingerprint: string } | null>(null);
 
   const messages = useMemo(() => [...(history.data?.messages ?? []), ...inflight], [history.data, inflight]);
   const threadMessages = useExternalMessageConverter({ callback: convertChatMessage, messages, isRunning });
@@ -146,14 +148,13 @@ export function useWordChatRuntime(
     const text = messageText(message);
     const user = userMessage(text, []);
     const url = currentDocumentUrl();
-    // Another key is another conversation, which has not been sent this document.
-    if (url !== documentUrl) sentRef.current = null;
     const threadId = url === documentUrl ? (history.data?.threadId ?? null) : null;
     await run(
       new TurnAccumulator(user),
       async (signal) => {
         const { document, selection } = await readPane();
-        const changed = !!document && document.fingerprint !== sentRef.current;
+        const sent = sentRef.current;
+        const changed = !!document && (document.fingerprint !== sent?.fingerprint || url !== sent.url);
         const authorization = await authorize();
         const open = (withDocument: boolean) =>
           streamWordChatTurn({
@@ -166,7 +167,7 @@ export function useWordChatRuntime(
             threadId,
             signal,
           });
-        return markSent(withDocumentOnRequest(open, changed, !!document), document);
+        return markSent(withDocumentOnRequest(open, changed, !!document), document, url);
       },
       (turn) => turn.messages,
       url,
@@ -174,9 +175,9 @@ export function useWordChatRuntime(
   };
 
   /** The document is mounted before the first event, so from then on it counts as sent. */
-  async function* markSent(events: AsyncGenerator<ChatStreamEvent>, document: PaneDocument | null) {
+  async function* markSent(events: AsyncGenerator<ChatStreamEvent>, document: PaneDocument | null, url: string) {
     for await (const event of events) {
-      if (document) sentRef.current = document.fingerprint;
+      if (document) sentRef.current = { url, fingerprint: document.fingerprint };
       yield event;
     }
   }
@@ -241,6 +242,8 @@ export function useWordChatRuntime(
   });
   return {
     runtime,
+    /** The conversation the pane shows, once the backend has one. */
+    threadId: history.data?.threadId ?? null,
     clear,
     open,
     resume,

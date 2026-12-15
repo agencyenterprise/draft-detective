@@ -52,12 +52,13 @@ const session = { email: 'ana@contoso.com', authorize: async () => 'Bearer tok',
 type Harness = ReturnType<typeof useWordChatRuntime>;
 const seen: { current?: Harness } = {};
 let rendered: Rendered | null = null;
+let client = testQueryClient();
 
 // What the pane reads as the document's key when a message is sent.
 let keyNow = URL;
 
-function Probe({ seenRef }: { seenRef: { current?: Harness } }) {
-  const runtime = useWordChatRuntime(session, URL, () => keyNow);
+function Probe({ seenRef, documentUrl = URL }: { seenRef: { current?: Harness }; documentUrl?: string }) {
+  const runtime = useWordChatRuntime(session, documentUrl, () => keyNow);
   useLayoutEffect(() => {
     seenRef.current = runtime;
   });
@@ -89,7 +90,8 @@ beforeEach(async () => {
   file.mockResolvedValue(V1);
   selection.mockResolvedValue('');
   stream.mockImplementation(() => answer());
-  rendered = await renderInto(withQueryClient(testQueryClient(), <Probe seenRef={seen} />));
+  client = testQueryClient();
+  rendered = await renderInto(withQueryClient(client, <Probe seenRef={seen} />));
   await flush();
 });
 
@@ -237,6 +239,22 @@ describe('useWordChatRuntime', () => {
       'https://contoso.sharepoint.com/Saved as.docx',
     ]);
     // Another key is another conversation: it has not been sent this document.
+    expect(sentDocuments()).toEqual(['v1', 'v1']);
+  });
+
+  it('sends the document again when the pane learned the new name before the message', async () => {
+    // Opening the list reads the key too, so the pane may already be on the new name.
+    await send('first');
+    const saved = 'https://contoso.sharepoint.com/Saved as.docx';
+    keyNow = saved;
+    try {
+      await rendered!.rerender(withQueryClient(client, <Probe seenRef={seen} documentUrl={saved} />));
+      await flush();
+      await send('after Save As');
+    } finally {
+      keyNow = URL;
+    }
+
     expect(sentDocuments()).toEqual(['v1', 'v1']);
   });
 

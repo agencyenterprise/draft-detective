@@ -208,6 +208,8 @@ export function installFakeApi(scenario: PreviewScenario): void {
 
   function reopen(body: BodyInit | null | undefined): Response {
     const { thread_id: id } = JSON.parse(String(body ?? '{}')) as { thread_id?: string };
+    // As the real route: reopening the current one changes nothing.
+    if (id && id === state.id) return NO_CONTENT();
     const found = state.past.find((c) => c.id === id);
     if (!found) return json({ detail: 'No conversation with that id about this document' }, 404);
     setAside();

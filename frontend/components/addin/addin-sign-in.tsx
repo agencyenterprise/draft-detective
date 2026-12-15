@@ -56,7 +56,7 @@ class TokenCache {
 }
 
 /** Everything cached for one account: forgotten whenever the account may change. */
-const ACCOUNT_QUERIES = new Set(['addin-handoffs', 'addin-chat', 'addin-suggestion']);
+const ACCOUNT_QUERIES = new Set(['addin-handoffs', 'addin-chat', 'addin-chat-threads', 'addin-suggestion']);
 
 function forgetAccount(queryClient: QueryClient) {
   // Cached per email, and two accounts can share one.

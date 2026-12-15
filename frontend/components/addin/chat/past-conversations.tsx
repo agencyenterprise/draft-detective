@@ -12,18 +12,21 @@ import type { ReactNode } from 'react';
 type PastConversationsProps = {
   session: AddinSession;
   documentUrl: string;
-  /** Show this conversation in the chat: the current one as it is, another reopened. */
-  onOpen: (threadId: string, current: boolean) => void;
+  /** The conversation the chat shows, marked in the list. */
+  shown: string | null;
+  /** Show this conversation in the chat. */
+  onOpen: (threadId: string) => void;
   /** The conversation being reopened, while it is. */
   opening: string | null;
 };
 
 /**
  * The account's conversations about this document, the latest first: the one in the
- * chat now and those set aside with New chat. Read again each time it is shown, since
+ * chat now and those set aside with New chat. The one marked is the one this pane
+ * shows, not the server's current one, which another pane may have changed. Read again each time it is shown, since
  * every message and New chat changes it.
  */
-export function PastConversations({ session, documentUrl, onOpen, opening }: PastConversationsProps) {
+export function PastConversations({ session, documentUrl, shown, onOpen, opening }: PastConversationsProps) {
   const { email, authorize, expire } = session;
   const threads = useQuery({
     queryKey: ['addin-chat-threads', email, documentUrl],
@@ -53,16 +56,16 @@ export function PastConversations({ session, documentUrl, onOpen, opening }: Pas
           <Button
             variant="ghost"
             disabled={opening !== null}
-            onClick={() => onOpen(thread.id, thread.current)}
+            onClick={() => onOpen(thread.id)}
             className={cn(
               'h-auto w-full flex-col items-start gap-0.5 whitespace-normal rounded-none px-3 py-2 text-left text-xs font-normal',
-              thread.current && 'bg-accent/50',
+              thread.id === shown && 'bg-accent/50',
             )}
           >
             <span className="line-clamp-2 break-words">{conversationTitle(thread)}</span>
             <span className="text-muted-foreground">
               {opening === thread.id ? 'Opening…' : lastActive(thread)}
-              {thread.current && ' · Open now'}
+              {thread.id === shown && ' · Open now'}
             </span>
           </Button>
         </li>

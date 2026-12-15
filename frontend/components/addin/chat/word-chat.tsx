@@ -26,32 +26,34 @@ function readDocumentKey(): string {
 
 export function WordChat({ session }: { session: AddinSession }) {
   const [documentUrl, setDocumentUrl] = useState(readDocumentKey);
-  // Read as each message is sent: a first save or Save As changes it with no event.
+  // Read as each message is sent and as the list opens: a first save or Save As changes
+  // it with no event.
   const currentDocumentUrl = () => {
     const now = readDocumentKey();
     if (now !== documentUrl) setDocumentUrl(now);
     return now;
   };
-  const { runtime, clear, open, resume, resuming, resumedCard, pendingSuggestionId, historyError } = useWordChatRuntime(
-    session,
-    documentUrl,
-    currentDocumentUrl,
-  );
+  const { runtime, threadId, clear, open, resume, resuming, resumedCard, pendingSuggestionId, historyError } =
+    useWordChatRuntime(session, documentUrl, currentDocumentUrl);
   const paused = useMemo(
     () => ({ pendingSuggestionId, resume, resuming, resumedCard }),
     [pendingSuggestionId, resume, resuming, resumedCard],
   );
   const [listing, setListing] = useState(false);
 
-  // A reopen that failed earlier is not news the next time the list is shown.
   const showList = () => {
+    // The list is of this document's conversations, whatever it is saved as now.
+    currentDocumentUrl();
+    // A reopen that failed earlier is not news the next time the list is shown.
     open.reset();
     setListing(true);
   };
 
-  const openConversation = (threadId: string, current: boolean) => {
-    if (current) setListing(false);
-    else open.mutate(threadId, { onSuccess: () => setListing(false) });
+  // Reopened unless it is the one shown: the server's current conversation may not be,
+  // when another pane reopened one or started anew.
+  const openConversation = (selected: string) => {
+    if (selected === threadId) setListing(false);
+    else open.mutate(selected, { onSuccess: () => setListing(false) });
   };
 
   return (
@@ -74,6 +76,7 @@ export function WordChat({ session }: { session: AddinSession }) {
                 <PastConversations
                   session={session}
                   documentUrl={documentUrl}
+                  shown={threadId}
                   onOpen={openConversation}
                   opening={open.isPending ? (open.variables ?? null) : null}
                 />
@@ -142,7 +145,9 @@ function ChatHeader({ clear, failed, onList }: ChatHeaderProps) {
             variant="ghost"
             className={HEADER_BUTTON}
             onClick={onList}
-            disabled={isRunning}
+            // Not while New chat is under way either: its result would replace the
+            // conversation reopened meanwhile.
+            disabled={isRunning || clear.isPending}
             title="Past conversations about this document"
           >
             <History aria-hidden />
