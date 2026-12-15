@@ -4,8 +4,8 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DashboardFailedRun } from '@/lib/generated-api';
 import { format } from 'date-fns';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, useState } from 'react';
+import { ExpandButton } from './expand-button';
 import { reasonLabel } from './failures-derive';
 import { formatDuration, toDate } from './format';
 
@@ -53,15 +53,12 @@ export function FailedRunsTable({ runs }: { runs: DashboardFailedRun[] }) {
       <TableBody>
         {runs.map((run) => {
           const isOpen = openId === run.run_id;
+          const toggle = () => setOpenId(isOpen ? null : run.run_id);
           return (
             <Fragment key={run.run_id}>
-              <TableRow
-                className="cursor-pointer"
-                aria-expanded={isOpen}
-                onClick={() => setOpenId(isOpen ? null : run.run_id)}
-              >
-                <TableCell className="text-muted-foreground">
-                  {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+              <TableRow className="cursor-pointer" onClick={toggle}>
+                <TableCell>
+                  <ExpandButton isOpen={isOpen} label={`Details of the ${run.workflow_name} run`} onToggle={toggle} />
                 </TableCell>
                 <TableCell className="whitespace-nowrap tabular-nums">
                   {format(toDate(run.created_at), 'MMM d, HH:mm')}

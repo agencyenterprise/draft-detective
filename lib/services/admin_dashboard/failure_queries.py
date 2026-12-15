@@ -13,6 +13,7 @@ never read for runs nobody sees.
 
 import uuid
 from collections.abc import Collection, Sequence
+from datetime import datetime
 
 from sqlalchemy import Row, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +43,13 @@ from lib.workflows.registry import get_all_manifests
 # bulk export: past this many, the causes describe the most recent ones and the
 # response says how many they cover.
 MAX_FAILED_RUNS_READ = 10_000
+
+
+def _failed_at() -> ColumnElement[datetime]:
+    """When a run failed: the newest-first order. A run is in the window by its
+    creation, but a long one created early can fail after a short one created
+    later. Rows without an end time fall back to their creation."""
+    return func.coalesce(col(WorkflowRun.completed_at), col(WorkflowRun.created_at))
 
 
 def _failed_in_window(
@@ -77,7 +85,7 @@ async def get_failure_rows(
     ignored_user_ids: Collection[uuid.UUID] = (),
     workflow_type: str | None = None,
 ) -> list[FailureRow]:
-    """The window's failed runs, newest first, up to `MAX_FAILED_RUNS_READ`."""
+    """The window's failed runs, the latest to fail first, up to `MAX_FAILED_RUNS_READ`."""
     stmt = (
         select(
             col(WorkflowRun.id),
@@ -88,7 +96,7 @@ async def get_failure_rows(
             col(WorkflowRun.completed_at),
         )
         .where(*_failed_in_window(window, ignored_user_ids, workflow_type))
-        .order_by(col(WorkflowRun.created_at).desc())
+        .order_by(_failed_at().desc())
         .limit(MAX_FAILED_RUNS_READ)
     )
     return [
@@ -122,7 +130,7 @@ def _main_document_of_run() -> ColumnElement[bool]:
 async def get_failed_run_details(
     session: AsyncSession, run_ids: Sequence[uuid.UUID]
 ) -> list[DashboardFailedRun]:
-    """The listed runs with their owner and document, newest first.
+    """The listed runs with their owner and document, the latest to fail first.
 
     Callers pass a capped list of ids: each run's document text is measured.
     """
@@ -148,7 +156,7 @@ async def get_failed_run_details(
         .outerjoin(User, col(User.id) == col(Project.user_id))
         .outerjoin(File, _main_document_of_run())
         .where(col(WorkflowRun.id).in_(list(run_ids)))
-        .order_by(col(WorkflowRun.created_at).desc())
+        .order_by(_failed_at().desc())
     )
     names = {
         workflow_type.value: manifest.name

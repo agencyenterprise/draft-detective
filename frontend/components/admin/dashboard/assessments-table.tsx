@@ -4,8 +4,8 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Switch } from '@/components/ui/switch';
 import { DashboardFailureCause, WorkflowUsageItem } from '@/lib/generated-api';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, useState } from 'react';
+import { ExpandButton } from './expand-button';
 import { causesForWorkflow, reasonLabel } from './failures-derive';
 import { formatDuration, formatPercent } from './format';
 
@@ -57,15 +57,14 @@ export function AssessmentsTable({
             {rows.map((workflow) => {
               const canOpen = workflow.statuses.failed > 0 && causes !== undefined;
               const isOpen = canOpen && openType === workflow.type;
+              const toggle = () => setOpenType(isOpen ? null : workflow.type);
               return (
                 <Fragment key={workflow.type}>
-                  <TableRow
-                    className={canOpen ? 'cursor-pointer' : undefined}
-                    aria-expanded={canOpen ? isOpen : undefined}
-                    onClick={canOpen ? () => setOpenType(isOpen ? null : workflow.type) : undefined}
-                  >
-                    <TableCell className="text-muted-foreground">
-                      {canOpen && (isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />)}
+                  <TableRow className={canOpen ? 'cursor-pointer' : undefined} onClick={canOpen ? toggle : undefined}>
+                    <TableCell>
+                      {canOpen && (
+                        <ExpandButton isOpen={isOpen} label={`Causes of ${workflow.name} failures`} onToggle={toggle} />
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">

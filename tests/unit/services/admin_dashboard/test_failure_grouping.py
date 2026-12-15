@@ -64,6 +64,9 @@ def test_numbers_inside_names_are_kept():
     signature = failure_signature("Use advocacy_tone_v2 instead, retry in 30s")
 
     assert signature == "Use advocacy_tone_v2 instead, retry in <n>s"
+    assert failure_signature("advocacy_tone_v12") != failure_signature(
+        "advocacy_tone_v13"
+    )
 
 
 def test_only_the_first_line_counts():

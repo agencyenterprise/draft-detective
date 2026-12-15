@@ -30,8 +30,9 @@ _UUID = re.compile(
 )
 # Hashes, object addresses and other long hex runs.
 _HEX = re.compile(r"\b0x[0-9a-f]+\b|\b[0-9a-f]{12,}\b", re.IGNORECASE)
-# Standalone numbers only: the 2 of `advocacy_tone_v2` names a workflow.
-_NUMBER = re.compile(r"(?<![A-Za-z_])\d+(?:\.\d+)*")
+# Standalone numbers only: the 2 of `advocacy_tone_v2` names a workflow. Digits
+# in the lookbehind keep a match from starting partway through `v12`.
+_NUMBER = re.compile(r"(?<![A-Za-z_\d])\d+(?:\.\d+)*")
 _WHITESPACE = re.compile(r"\s+")
 
 
