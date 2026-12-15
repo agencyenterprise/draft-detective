@@ -1,6 +1,7 @@
 'use client';
 
 import { AddinSession } from '@/components/addin/addin-sign-in';
+import { Button } from '@/components/ui/button';
 import { conversationTitle, lastActive } from '@/lib/addin/past-conversations';
 import { isApiError } from '@/lib/api-error';
 import { listThreadsApiMicrosoftWordChatThreadsGet } from '@/lib/generated-api';
@@ -49,12 +50,12 @@ export function PastConversations({ session, documentUrl, onOpen, opening }: Pas
     <ul className="flex flex-col py-1 text-xs">
       {threads.data.map((thread) => (
         <li key={thread.id}>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             disabled={opening !== null}
             onClick={() => onOpen(thread.id, thread.current)}
             className={cn(
-              'flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-accent disabled:opacity-60',
+              'h-auto w-full flex-col items-start gap-0.5 whitespace-normal rounded-none px-3 py-2 text-left text-xs font-normal',
               thread.current && 'bg-accent/50',
             )}
           >
@@ -63,7 +64,7 @@ export function PastConversations({ session, documentUrl, onOpen, opening }: Pas
               {opening === thread.id ? 'Opening…' : lastActive(thread)}
               {thread.current && ' · Open now'}
             </span>
-          </button>
+          </Button>
         </li>
       ))}
     </ul>

@@ -54,7 +54,9 @@ export function WordChat({ session }: { session: AddinSession }) {
         <AssistantRuntimeProvider runtime={runtime} config={PANE_CONFIG}>
           <div className="flex min-h-0 flex-1 flex-col">
             {listing ? (
-              <ListHeader onBack={() => setListing(false)} />
+              // Not back while a conversation reopens: a message sent meanwhile could land
+              // in either one, and the reopened one's history is still loading.
+              <ListHeader onBack={() => setListing(false)} disabled={open.isPending} />
             ) : (
               <ChatHeader clear={clear} failed={!!historyError} onList={() => setListing(true)} />
             )}
@@ -85,13 +87,13 @@ export function WordChat({ session }: { session: AddinSession }) {
 const HEADER = 'flex min-h-8 items-center justify-between gap-2 border-b px-3 py-1 text-xs';
 const HEADER_BUTTON = 'h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground [&_svg]:size-3.5';
 
-function ListHeader({ onBack }: { onBack: () => void }) {
+function ListHeader({ onBack, disabled }: { onBack: () => void; disabled: boolean }) {
   return (
     <div className={HEADER}>
       <span className="flex items-center gap-2">
-        <button type="button" className="text-primary hover:underline" onClick={onBack}>
+        <Button variant="link" className="h-auto p-0 text-xs font-normal" onClick={onBack} disabled={disabled}>
           ← Chat
-        </button>
+        </Button>
         <span className="text-muted-foreground">·</span>
         <span className="font-medium">Past conversations</span>
       </span>
