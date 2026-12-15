@@ -49,11 +49,10 @@ export function WordChat({ session }: { session: AddinSession }) {
     setListing(true);
   };
 
-  // Reopened unless it is the one shown: the server's current conversation may not be,
-  // when another pane reopened one or started anew.
+  // Always reopened, the one shown too: another pane may have made another current,
+  // and the next message goes to the current one. Reopening the current one is a no-op.
   const openConversation = (selected: string) => {
-    if (selected === threadId) setListing(false);
-    else open.mutate(selected, { onSuccess: () => setListing(false) });
+    open.mutate(selected, { onSuccess: () => setListing(false) });
   };
 
   return (
