@@ -380,3 +380,13 @@ def test_a_run_in_head_beats_a_later_repeat() -> None:
     assert _lines(
         locate("Rents rose 20 percent in two years.", report, section="Housing costs")
     ) == (1, 1)
+
+
+def test_a_caption_beats_its_list_entry_when_the_anchor_runs_past_the_section() -> None:
+    report = (
+        "List of Tables\n\nTable 3. Rent Burden by Region and Year\n\n# Findings\n\n"
+        "Table 3. Rent Burden by Region and Year\n"
+    )
+    title = "Table 3. Rent Burden by Region and Year"
+
+    assert _lines(locate(title, report, section="Table 3")) == (7, 7)

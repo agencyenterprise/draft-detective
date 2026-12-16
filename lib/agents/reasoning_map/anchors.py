@@ -189,7 +189,10 @@ def _under_heading(hits: dict[int, int], report: str, section: str | None) -> in
         # With no heading to go by, a line that opens with the section's words (a
         # run-in head, a caption named by its number) wins.
         own = line_of(at)
-        before = [h for h in markers if h < own]
+        # A hit on a heading line of its own (a caption) measures from every earlier
+        # heading line, so the caption still beats the List of Tables entry; only
+        # copies elsewhere skip run-in lines.
+        before = [h for h in (headings if own in headings else markers) if h < own]
         gap = at - before[-1] if before else len(report)
         return not opens(at), gap, own not in headings, at
 
