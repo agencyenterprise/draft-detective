@@ -13,6 +13,7 @@ wide around it (see test_admin_dashboard_failures.py).
 import random
 import uuid
 from collections import Counter
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -40,6 +41,9 @@ from lib.services.admin_dashboard.window import DashboardWindow
 from lib.workflows.models import WorkflowRunType
 
 SLUG = WorkflowRunType.FIGURES_TABLES_CHECK.value
+
+# The window that holds only the fixture's runs, and their ids.
+EdgeRuns = tuple[DashboardWindow, list[uuid.UUID]]
 
 
 def _either_side(pages: int) -> tuple[int, int]:
@@ -70,7 +74,7 @@ def _bucket_label(pages: int | None) -> str:
 
 
 @pytest_asyncio.fixture
-async def edge_runs():
+async def edge_runs() -> AsyncIterator[EdgeRuns]:
     """One user, and per document length one project with one failed run."""
     tag = uuid.uuid4().hex[:12]
     base = (
@@ -154,7 +158,9 @@ async def edge_runs():
 
 
 @pytest.mark.asyncio
-async def test_listed_pages_and_size_buckets_agree_at_every_edge(edge_runs):
+async def test_listed_pages_and_size_buckets_agree_at_every_edge(
+    edge_runs: EdgeRuns,
+) -> None:
     window, run_ids = edge_runs
 
     async with get_async_db_session() as session:
@@ -170,7 +176,9 @@ async def test_listed_pages_and_size_buckets_agree_at_every_edge(edge_runs):
 
 
 @pytest.mark.asyncio
-async def test_an_edge_starts_one_character_past_a_full_page(edge_runs):
+async def test_an_edge_starts_one_character_past_a_full_page(
+    edge_runs: EdgeRuns,
+) -> None:
     """19 full pages of text is under 20 pages; one more character starts page 20."""
     window, _ = edge_runs
 
