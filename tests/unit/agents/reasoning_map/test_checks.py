@@ -312,3 +312,45 @@ def test_a_bold_lead_in_paragraph_is_not_its_own_heading() -> None:
     assert _lines(
         locate("Rents rose 20 percent in two years.", report, section="Housing costs")
     ) == (7, 7)
+
+
+def test_an_anchor_matches_whole_numbers_and_words_only() -> None:
+    report = "12 percent of respondents agreed.\n"
+
+    assert locate("2 percent of respondents agreed.", report) is None
+    assert _lines(locate("12 percent of respondents agreed.", report)) == (1, 1)
+
+
+def test_a_range_wrapped_at_a_line_end_still_matches() -> None:
+    report = "Rents rose in the 2019–\n2020 period by 10 –\n20 percent.\n"
+
+    assert _lines(locate("in the 2019-2020 period by 10-20 percent", report)) == (1, 3)
+
+
+def test_a_summary_line_that_opens_with_the_section_words_is_not_the_heading() -> None:
+    report = (
+        "# Summary\n\n- Rent burden rose in every region.\n\n"
+        "## Rent burden\n\nAcross the panel, Rent burden rose in every region.\n"
+    )
+
+    assert _lines(
+        locate("Rent burden rose in every region.", report, section="Rent burden")
+    ) == (7, 7)
+
+
+def test_with_run_in_heads_the_line_that_opens_with_the_section_wins() -> None:
+    report = (
+        "Rents rose 20 percent in two years.\n\n"
+        "**Housing costs.** Rents rose 20 percent in two years.\n"
+    )
+
+    assert _lines(
+        locate("Rents rose 20 percent in two years.", report, section="Housing costs")
+    ) == (3, 3)
+
+
+def test_a_caption_after_a_page_break_inside_a_hyphenated_word_still_matches() -> None:
+    # From a real PDF: "pan-" ends a page and the next table's caption follows it.
+    report = "indicating that pan-\nTable 3. Needs Identified\n\nTier 1 needs\n"
+
+    assert _lines(locate("Table 3. Needs Identified", report)) == (2, 2)
