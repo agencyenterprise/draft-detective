@@ -20,6 +20,8 @@ export interface PlanItem {
   /** For an argument check: the item it tests and the premise. */
   target?: string;
   premise?: string;
+  /** For a map item: the section of the report it comes from. */
+  section?: string;
 }
 
 const KINDS: Record<string, string> = {
@@ -47,6 +49,11 @@ export function planCatalog(plan: string | undefined): Record<string, PlanItem> 
     const fields: Record<string, string> = {};
     for (let i = 1; i < parts.length; i += 2) fields[parts[i]] = parts[i + 1].trim().replace(/\.$/, '');
     const item: PlanItem = { id, kind: KINDS[id[0]], text: parts[0].trim() };
+    // A map item's label is its section: "**F1 (Results).**". Maps from before the JSON
+    // also gave the lines, which mean nothing to a reader.
+    const section = id.startsWith('A') ? null : label.match(/^\s*\((.+?)(?:;\s*lines?\s[^)]*)?\)\s*\.?\s*$/);
+    // An older map's data source had its lines alone in its label ("**D1 (lines 3–4).**").
+    if (section && !/^lines?\s/.test(section[1])) item.section = section[1].trim();
     const because = fields['Because:'];
     if (because) {
       const basis = because.match(/\((stated[^)]*|inferred|not explicit)\)\s*$/);

@@ -13,9 +13,10 @@ import {
   listLiveReportFilesApiLiveReportsThreadIdFilesGet,
 } from '@/lib/generated-api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { authorQuestions, FILE_OF, fileContent, MESSAGES, researchItems, type Exchange } from './live-report-state';
-import { missingOutputs, stepOf } from './run-step';
+import { finishesMapAlone, intakeTime, missingOutputs, stepOf } from './run-step';
+import { forgetStop, rememberStop, stoppedOn } from './stopped-turns';
 
 export const liveReportKey = (threadId: string | null) => ['live-report', threadId] as const;
 
@@ -54,6 +55,21 @@ export function conversationOf(messages: ChatMessage[]): Exchange[] {
  * buttons take on it. While the agent works the page polls, so files appear as
  * they are written, including each research note.
  */
+/** One query's read, as React Query reports it. */
+interface Read {
+  isFetching: boolean;
+  dataUpdatedAt: number;
+}
+
+/**
+ * Whether ``reads`` (the files and messages) were read after the thread was last
+ * looked at, and nothing is reading still. When a turn ends the page reads them again:
+ * until then they may predate what the turn wrote last, such as the map's decisions.
+ */
+export function readSince(thread: Read, ...reads: Read[]): boolean {
+  return !thread.isFetching && reads.every((read) => !read.isFetching && read.dataUpdatedAt >= thread.dataUpdatedAt);
+}
+
 export function useLiveReport(threadId: string | null) {
   const queryClient = useQueryClient();
   // The layout keeps this hook mounted from one report to the next, so a turn's
@@ -61,6 +77,10 @@ export function useLiveReport(threadId: string | null) {
   // must not show this one's turn or its error there.
   const [sendingFor, setSendingFor] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  // Reports whose turn the person stopped: the page doesn't carry their work on alone.
+  const [stoppedFor, setStoppedFor] = useState<ReadonlySet<string>>(new Set());
+  // The mapping passes whose checks the page carried on, by report and intake: once each.
+  const carriedOn = useRef(new Set<string>());
   const key = threadId ?? NEW;
   const enabled = threadId !== null;
 
@@ -83,14 +103,15 @@ export function useLiveReport(threadId: string | null) {
   const thread = useQuery({
     queryKey: threadKey,
     queryFn: async () => {
-      const wasRunning = queryClient.getQueryData<{ is_running: boolean }>(threadKey)?.is_running;
       const next = await getThreadApiChatThreadsThreadIdGet({ path: { thread_id: threadId! } });
-      // As /chat's followThread does: when the turn just ended, or this is the first
-      // look and it may have ended while the files and messages were being read,
-      // read them once more. A read already in flight may predate the end, so it is
-      // cancelled first (refetching alone would reuse it while there's no data yet).
-      // Never the thread's own key: refetching it from inside its fetch would loop.
-      if (wasRunning !== false && !next.is_running) {
+      // As /chat's followThread does: whenever the thread is read idle (the turn just
+      // ended, this is the first look, or a reload found it idle), read the files and
+      // messages once more, so they are never older than this read: what the page does
+      // next on its own (`readSince`) waits for that. A read already in flight may
+      // predate the end, so it is cancelled first (refetching alone would reuse it
+      // while there's no data yet). An idle thread isn't polled, so this runs only on
+      // a look. Never the thread's own key: refetching it from inside its fetch would loop.
+      if (!next.is_running) {
         for (const part of ['files', 'messages', 'cost']) {
           const key = [...liveReportKey(threadId), part];
           void queryClient.cancelQueries({ queryKey: key }).then(() => queryClient.refetchQueries({ queryKey: key }));
@@ -138,6 +159,8 @@ export function useLiveReport(threadId: string | null) {
     if (!id) return;
     setSending(id, true);
     setError(id, null);
+    setStoppedFor((prev) => new Set([...prev].filter((stopped) => stopped !== id)));
+    forgetStop(id);
     try {
       for await (const event of streamChatTurn({ threadId: id, message, attachments })) {
         if (event.t === 'error') setError(id, event.v);
@@ -147,13 +170,38 @@ export function useLiveReport(threadId: string | null) {
     } catch (caught) {
       setError(id, getErrorMessage(caught, 'The agent could not take that message.'));
     } finally {
-      setSending(id, false);
+      // Working until the turn's files and messages are read again: what the page does
+      // next, such as carrying the map's checks on, must see what the turn wrote last.
       await queryClient.invalidateQueries({ queryKey: liveReportKey(id) });
+      setSending(id, false);
     }
   }
 
+  const loading = enabled && (thread.isPending || files.isPending || messages.isPending);
+  // A turn that ended before the map's checks finished (its worker restarted, say) is
+  // carried on as soon as the page sees it: the turn lives on the server, outside React.
+  // Only on files and messages read since the turn was seen to end, or a turn that did
+  // finish the checks would look as if it hadn't.
+  const finishMap =
+    !loading &&
+    readSince(thread, files, messages) &&
+    finishesMapAlone(fileList, {
+      step,
+      working,
+      lastSent: sent.at(-1),
+      stopped: stoppedFor.has(key) || (threadId !== null && stoppedOn(threadId, intakeTime(fileList))),
+    });
+  const pass = `${threadId}:${intakeTime(fileList)}`;
+  useEffect(() => {
+    if (!finishMap || carriedOn.current.has(pass)) return;
+    carriedOn.current.add(pass);
+    void send(MESSAGES.finishMapChecks);
+    // `send` is a new function each render; the pass decides whether to send.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishMap, pass]);
+
   return {
-    loading: enabled && (thread.isPending || files.isPending || messages.isPending),
+    loading,
     failed: loadFailure(thread.error ?? files.error ?? messages.error, thread.data?.kind),
     /** The report's file name, as the thread was titled when it started. */
     title: thread.data?.title ?? null,
@@ -180,6 +228,8 @@ export function useLiveReport(threadId: string | null) {
     refresh,
     async stop() {
       if (!threadId) return;
+      setStoppedFor((prev) => new Set(prev).add(threadId));
+      rememberStop(threadId, intakeTime(fileList));
       try {
         await cancelChatTurnApiChatThreadsThreadIdCancelPost({ path: { thread_id: threadId } });
       } catch (caught) {

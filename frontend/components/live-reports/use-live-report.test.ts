@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api-error';
 import type { ChatMessage } from '@/lib/chat/turn';
-import { conversationOf, loadFailure } from './use-live-report';
+import { conversationOf, loadFailure, readSince } from './use-live-report';
 
 describe('loadFailure', () => {
   it('is not found for a missing thread, or one that is not a live report', () => {
@@ -35,5 +35,19 @@ describe('conversationOf', () => {
       { from: 'you', text: 'Please bring this report up to date.' },
       { from: 'agent', text: 'Intake written.' },
     ]);
+  });
+});
+
+describe('readSince', () => {
+  const read = (dataUpdatedAt: number, isFetching = false) => ({ dataUpdatedAt, isFetching });
+
+  it('holds once the files and messages were read after the thread was last seen', () => {
+    expect(readSince(read(100), read(120), read(130))).toBe(true);
+  });
+
+  it('waits for files or messages read before the turn was seen to end, or still being read', () => {
+    expect(readSince(read(100), read(90), read(130))).toBe(false);
+    expect(readSince(read(100), read(120, true), read(130))).toBe(false);
+    expect(readSince(read(100, true), read(120), read(130))).toBe(false);
   });
 });

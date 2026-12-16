@@ -167,7 +167,8 @@ def test_a_table_fact_reports_figures_under_the_tables_title() -> None:
             "section": "Table 2. Rent Burden by Region",
             "text": "In the North, 41 percent of renters were rent-burdened.",
             "anchor": "Table 2. Rent Burden by Region",
-            "from_table": True,
+            "kind": "table",
+            "label": "Table 2",
             "derived": {"method": "survey tabulation", "data": ["D1"]},
         }
     )
@@ -175,8 +176,8 @@ def test_a_table_fact_reports_figures_under_the_tables_title() -> None:
     reasoning_map = ReasoningMap.model_validate(m)
 
     assert check_map(reasoning_map, report) == []
-    # Without the flag, the same fact fails: its text doesn't quote the title.
-    m["facts"][2]["from_table"] = False
+    # As a quote, the same fact fails: its text doesn't quote the title.
+    m["facts"][2].update(kind="quote", label=None)
     assert check_map(ReasoningMap.model_validate(m), report)
 
 

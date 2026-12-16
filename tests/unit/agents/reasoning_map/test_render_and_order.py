@@ -13,7 +13,7 @@ def _placed(**changes: object) -> ReasoningMap:
     return reasoning_map
 
 
-def test_the_readable_map_keeps_the_skills_format_with_lines_and_supports() -> None:
+def test_the_readable_map_keeps_the_skills_format_with_sections_and_supports() -> None:
     markdown = render_map(_placed())
 
     assert markdown.startswith("# Reasoning map\n\nHow the report reasons")
@@ -22,11 +22,11 @@ def test_the_readable_map_keeps_the_skills_format_with_lines_and_supports() -> N
         "- **D1.** The 2024 national renter panel survey. Supports F1, F2." in markdown
     )
     assert (
-        "- **F1 (Findings; lines 10–11).** Rents rose faster than wages in every region "
+        "- **F1 (Findings).** Rents rose faster than wages in every region "
         "[the authors] studied. Derived: comparison of rent and wage growth over D1. Supports C1."
     ) in markdown
     assert (
-        "- **C1 (Conclusions; line 15).** Housing has become unaffordable for most renters. "
+        "- **C1 (Conclusions).** Housing has become unaffordable for most renters. "
         "Rests on F1, F2. Because: a household is cost-burdened above 30 percent "
         "(stated, Methods). Supports R1."
     ) in markdown
@@ -100,6 +100,6 @@ def test_an_asterisk_in_a_heading_doesnt_break_the_label() -> None:
     m = a_map()
     m["recommendations"][0]["section"] = "Recommendations for *current*\nrenters"
 
-    assert "- **R1 (Recommendations for current renters; line 19).**" in render_map(
+    assert "- **R1 (Recommendations for current renters).**" in render_map(
         _placed(recommendations=m["recommendations"])
     )

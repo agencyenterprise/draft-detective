@@ -32,8 +32,9 @@ export function useDocumentReferences(cites: 'brief' | 'addendum'): References |
 
 /**
  * An id or a citation in the text, as a pill. Clicking it opens what it stands
- * for: the item's text and reason, or the source's full reference. Verdicts stay
- * in the brief and the notes; the card is only for reference.
+ * for: the item's text, where in the report it comes from and its reason, or the
+ * source's full reference. Verdicts stay in the brief and the notes; the card is
+ * only for reference.
  */
 export function ReferencePill({ label, kind, refs }: { label: string; kind: 'item' | 'source'; refs: References }) {
   const item = kind === 'item' ? refs.items[label] : undefined;
@@ -63,6 +64,7 @@ function ItemCard({ item }: { item: PlanItem }) {
         {item.id} · {item.kind}
       </p>
       <p>{item.text}</p>
+      {item.section && <p className="text-muted-foreground text-xs">In the report: {item.section}</p>}
       {item.premise && (
         <p className="text-muted-foreground">
           Tests {item.target}&apos;s premise that {item.premise}
