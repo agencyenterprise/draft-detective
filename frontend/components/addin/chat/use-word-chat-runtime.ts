@@ -131,6 +131,9 @@ export function useWordChatRuntime(
       completed = true;
     } catch (error) {
       if (isApiError(error, 401)) expire();
+      // Another pane switched the conversation: the one shown next may hold an older
+      // copy of the document, or none, so the next message sends it again.
+      if (isApiError(error, 412)) sentRef.current = null;
       if (controller.signal.aborted) turn.cancel();
       else turn.fail(getErrorMessage(error, 'The turn failed.'));
       setInflight(shown(turn));
@@ -190,7 +193,13 @@ export function useWordChatRuntime(
     try {
       await run(
         new TurnAccumulator(placeholder),
-        async (signal) => streamWordChatResume({ authorization: await authorize(), url: documentUrl, signal }),
+        async (signal) =>
+          streamWordChatResume({
+            authorization: await authorize(),
+            url: documentUrl,
+            threadId: history.data?.threadId,
+            signal,
+          }),
         (turn) => turn.assistantMessages,
       );
     } finally {

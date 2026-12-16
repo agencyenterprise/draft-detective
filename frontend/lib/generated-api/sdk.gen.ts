@@ -2393,11 +2393,15 @@ export const getThreadApiMicrosoftWordChatThreadGet = <ThrowOnError extends bool
  * Starts the conversation if there is none. Events are those of
  * ``POST /api/chat/threads/{id}/stream``.
  *
- * Refused with 409 when the message comes without the document and the conversation
- * has none, or is not the one the pane shows: the pane only knows what it sent, not
- * which conversation the message lands in (a document just saved gets a new one, and
- * so does another account or a chat cleared in another pane; another pane can reopen
- * an earlier one, holding an older copy). It sends again with the document.
+ * Refused with 412 when ``thread_id`` is no longer the current conversation: another
+ * pane reopened an earlier one or cleared it, and the message would be answered in a
+ * conversation it was not written for. Refused with 409 when the message comes
+ * without the document and the conversation has none: the pane only knows what it
+ * sent, not which conversation the message lands in (a document just saved gets a new
+ * one, and so does another account). It sends again with the document.
+ *
+ * Both are refused before anything is created: no thread, conversation or user for a
+ * request that cannot run.
  */
 export const streamTurnApiMicrosoftWordChatThreadStreamPost = <ThrowOnError extends boolean = true>(
   options: Options<StreamTurnApiMicrosoftWordChatThreadStreamPostData, ThrowOnError, unknown>,
@@ -2425,8 +2429,9 @@ export const streamTurnApiMicrosoftWordChatThreadStreamPost = <ThrowOnError exte
  * Carry on the answer that paused on its card, once the card is applied or dismissed.
  *
  * Streamed as ``POST /thread/stream`` is. The agent reads the outcome from the card
- * itself; nothing the pane sends is taken as the outcome. 409 when nothing is paused,
- * or when the card is still waiting.
+ * itself; nothing the pane sends is taken as the outcome. 412 when the conversation
+ * the pane shows is no longer the current one, 409 when nothing is paused, or when the
+ * card is still waiting.
  */
 export const resumeTurnApiMicrosoftWordChatThreadResumePost = <ThrowOnError extends boolean = true>(
   options: Options<ResumeTurnApiMicrosoftWordChatThreadResumePostData, ThrowOnError, unknown>,

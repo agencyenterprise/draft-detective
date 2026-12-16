@@ -241,6 +241,45 @@ class TestATurn:
         run.assert_not_called()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("with_document", [True, False], ids=["with", "without"])
+    @pytest.mark.parametrize(
+        "current",
+        [a_thread(), None],
+        ids=["another pane reopened another one", "another pane cleared it"],
+    )
+    async def test_a_message_for_a_conversation_no_longer_current_is_refused(
+        self, current: MicrosoftWordChatThread | None, with_document: bool
+    ) -> None:
+        # The pane shows a conversation another pane has set aside: the message would
+        # be answered with another conversation's context, or none.
+        with (
+            patch.object(
+                word_chat.chat_threads, "current", AsyncMock(return_value=current)
+            ),
+            patch.object(
+                word_chat.pane_document,
+                "from_docx",
+                AsyncMock(return_value=LoadedDocument(name="d", url=URL, markdown="")),
+            ),
+            patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
+            patch.object(word_chat.chat_threads, "current_or_new") as start,
+            patch.object(word_chat, "run_word_chat_turn") as run,
+        ):
+            with pytest.raises(HTTPException) as raised:
+                await word_chat.stream_turn(
+                    url=URL,
+                    message="And this one?",
+                    thread_id=uuid.uuid4(),
+                    document=upload(b"a .docx") if with_document else None,
+                    caller=caller(),
+                )
+
+        assert raised.value.status_code == 412
+        assert raised.value.detail == word_chat.THREAD_CHANGED
+        start.assert_not_called()
+        run.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_a_file_that_is_not_a_document_is_refused_before_anything_runs(
         self,
     ) -> None:
@@ -325,6 +364,36 @@ class TestResuming:
         assert raised.value.status_code == 409
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "thread",
+        [a_thread(), None],
+        ids=["another pane reopened another one", "another pane cleared it"],
+    )
+    async def test_a_conversation_no_longer_shown_is_not_carried_on(
+        self, thread: MicrosoftWordChatThread | None
+    ) -> None:
+        # Another pane made an earlier conversation current: its paused answer, if it
+        # has one, is not the one this pane's card belongs to.
+        with (
+            patch.object(
+                word_chat.chat_threads, "current", AsyncMock(return_value=thread)
+            ),
+            patch.object(
+                word_chat, "pending_suggestion", AsyncMock(return_value=uuid.uuid4())
+            ),
+            patch.object(word_chat, "run_word_chat_resume") as run,
+        ):
+            with pytest.raises(HTTPException) as raised:
+                await word_chat.resume_turn(
+                    WordChatResumeRequest(url=URL, thread_id=uuid.uuid4()),
+                    caller=caller(),
+                )
+
+        assert raised.value.status_code == 412
+        assert raised.value.detail == word_chat.THREAD_CHANGED
+        run.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_a_card_still_waiting_is_a_409(self) -> None:
         card = MagicMock(status="pending")
         with (
@@ -368,7 +437,9 @@ class TestResuming:
             patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()) as begin,
             patch.object(word_chat, "run_word_chat_resume") as run,
         ):
-            await word_chat.resume_turn(WordChatResumeRequest(url=URL), caller=caller())
+            await word_chat.resume_turn(
+                WordChatResumeRequest(url=URL, thread_id=thread.id), caller=caller()
+            )
 
         lookup.assert_awaited_once_with(card_id, ANA)
         # Not a new turn: cards that settled meanwhile are still news on the next one.
@@ -593,14 +664,14 @@ class TestTheRequestThePaneSends:
 
     @pytest.mark.parametrize(
         ("shown", "status"),
-        [("other", 409), ("current", 200)],
+        [("other", 412), ("current", 200)],
         ids=["another one is current", "the one shown is current"],
     )
     def test_a_message_without_the_document_must_be_for_the_current_conversation(
         self, shown: str, status: int
     ) -> None:
-        # Another pane reopened an earlier conversation: it has a document, but an
-        # older copy than this pane last sent, so this pane must send it again.
+        # Another pane reopened an earlier conversation: the message was written for
+        # the one this pane shows, so it is refused rather than answered there.
         current = a_thread()
         thread_id = uuid.uuid4() if shown == "other" else current.id
         with (
@@ -628,8 +699,8 @@ class TestTheRequestThePaneSends:
             )
 
         assert response.status_code == status
-        if status == 409:
-            assert response.json()["detail"] == word_chat.DOCUMENT_NEEDED
+        if status == 412:
+            assert response.json()["detail"] == word_chat.THREAD_CHANGED
 
     def test_the_form_the_pane_sends_reaches_the_turn(self) -> None:
         # The pane builds this form by hand (frontend/lib/addin/word-chat-stream.ts),

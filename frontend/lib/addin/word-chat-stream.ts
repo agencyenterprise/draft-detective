@@ -1,6 +1,7 @@
 import { baseUrl } from '@/lib/api';
 import { apiErrorFrom, isApiError } from '@/lib/api-error';
 import { ChatStreamEvent, parseEventStream } from '@/lib/chat/stream';
+import type { WordChatResumeRequest } from '@/lib/generated-api';
 
 type WordChatTurnOptions = {
   authorization: string;
@@ -13,8 +14,8 @@ type WordChatTurnOptions = {
   document?: Blob;
   selection?: string;
   /**
-   * The conversation the pane shows. Without the document, the server refuses the
-   * message (409) when another one became current meanwhile, so the document is sent.
+   * The conversation the pane shows. The server refuses the message (412) when another
+   * one became current meanwhile, rather than answer it there.
    */
   threadId?: string | null;
   signal?: AbortSignal;
@@ -56,21 +57,25 @@ export async function* streamWordChatTurn({
 
 /**
  * Carry on an answer that paused on its card, once the card is applied or dismissed.
- * The same events as a turn; the agent reads the card's outcome itself.
+ * The same events as a turn; the agent reads the card's outcome itself. Refused (412)
+ * when `threadId`, the conversation the pane shows, is no longer the current one.
  */
 export async function* streamWordChatResume({
   authorization,
   url,
+  threadId,
   signal,
 }: {
   authorization: string;
   url: string;
+  threadId?: string | null;
   signal?: AbortSignal;
 }): AsyncGenerator<ChatStreamEvent> {
+  const body: WordChatResumeRequest = threadId ? { url, thread_id: threadId } : { url };
   const response = await fetch(`${baseUrl}/api/microsoft/word/chat/thread/resume`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: authorization },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify(body),
     signal,
   });
   if (!response.ok || !response.body) throw await apiErrorFrom(response);
@@ -80,9 +85,9 @@ export async function* streamWordChatResume({
 /**
  * A turn's events, sent again with the document when the server answers that the
  * conversation does not have it (409). The pane only knows what it sent, not which
- * conversation the message lands in: a document just saved, another account, or a chat
- * cleared in another pane each start one without the document, and another pane can
- * reopen an earlier one with an older copy.
+ * conversation the message lands in: a document just saved or another account each
+ * start one without the document. Never on the 412 for a conversation no longer
+ * current: sent again, the message would still be for the one the pane shows.
  *
  * Only before the first event: the refusal comes before anything runs, so nothing of
  * the first try is stored.

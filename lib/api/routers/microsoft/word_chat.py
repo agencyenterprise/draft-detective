@@ -73,6 +73,13 @@ DOCUMENT_NEEDED = (
     "This conversation does not have the document yet: send it with the message."
 )
 
+# Sent with a 412 when the conversation the pane names is no longer the current one:
+# another pane reopened an earlier one or cleared it. The pane shows the current one.
+THREAD_CHANGED = (
+    "Another window switched this document to a different conversation. It is shown "
+    "here now: send your message again if it still applies."
+)
+
 # A document never saved has no URL: the pane sends a key of its own instead
 # (``chatDocumentKey`` in ``frontend/lib/addin/pane-document.ts``).
 URL_DESCRIPTION = (
@@ -146,8 +153,8 @@ async def stream_turn(
         UUID | None,
         Form(
             description=(
-                "The conversation the pane shows, if any. A message without the "
-                "document is refused when that is no longer the current one."
+                "The conversation the pane shows, if any. The message is refused "
+                "(412) when that is no longer the current one."
             )
         ),
     ] = None,
@@ -167,23 +174,24 @@ async def stream_turn(
     Starts the conversation if there is none. Events are those of
     ``POST /api/chat/threads/{id}/stream``.
 
-    Refused with 409 when the message comes without the document and the conversation
-    has none, or is not the one the pane shows: the pane only knows what it sent, not
-    which conversation the message lands in (a document just saved gets a new one, and
-    so does another account or a chat cleared in another pane; another pane can reopen
-    an earlier one, holding an older copy). It sends again with the document.
+    Refused with 412 when ``thread_id`` is no longer the current conversation: another
+    pane reopened an earlier one or cleared it, and the message would be answered in a
+    conversation it was not written for. Refused with 409 when the message comes
+    without the document and the conversation has none: the pane only knows what it
+    sent, not which conversation the message lands in (a document just saved gets a new
+    one, and so does another account). It sends again with the document.
+
+    Both are refused before anything is created: no thread, conversation or user for a
+    request that cannot run.
     """
 
     loaded = await _read_document(url, document)
     account = _account(caller)
-    if loaded is None:
-        # Refused before anything is created: no thread, conversation or user for a
-        # request that cannot run.
+    if loaded is None or thread_id is not None:
         existing = await chat_threads.current(account, url)
-        if (
-            existing is None
-            or (thread_id is not None and existing.id != thread_id)
-            or not await _has_document(existing.id)
+        _refuse_if_moved(existing, thread_id)
+        if loaded is None and (
+            existing is None or not await _has_document(existing.id)
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -334,6 +342,17 @@ class _ClaimedStream(StreamingResponse):
             await chat_threads.release(*self._claim)
 
 
+def _refuse_if_moved(
+    current: MicrosoftWordChatThread | None, shown: UUID | None
+) -> None:
+    """412 when the pane names a conversation that is no longer the current one."""
+
+    if shown is not None and (current is None or current.id != shown):
+        raise HTTPException(
+            status_code=status.HTTP_412_PRECONDITION_FAILED, detail=THREAD_CHANGED
+        )
+
+
 async def _has_document(thread_id: UUID) -> bool:
     return (
         await read_thread_file(str(thread_id), DOCUMENT_PATH, reader=word_chat_reader)
@@ -384,6 +403,13 @@ def _target(caller: AddinIdentity, thread: MicrosoftWordChatThread) -> Suggestio
 
 class WordChatResumeRequest(BaseModel):
     url: str = Field(description=URL_DESCRIPTION)
+    thread_id: UUID | None = Field(
+        default=None,
+        description=(
+            "The conversation the pane shows. Refused (412) when that is no longer the "
+            "current one, so another conversation's paused answer is never carried on."
+        ),
+    )
 
 
 @router.post(
@@ -398,11 +424,13 @@ async def resume_turn(
     """Carry on the answer that paused on its card, once the card is applied or dismissed.
 
     Streamed as ``POST /thread/stream`` is. The agent reads the outcome from the card
-    itself; nothing the pane sends is taken as the outcome. 409 when nothing is paused,
-    or when the card is still waiting.
+    itself; nothing the pane sends is taken as the outcome. 412 when the conversation
+    the pane shows is no longer the current one, 409 when nothing is paused, or when the
+    card is still waiting.
     """
 
     thread = await chat_threads.current(_account(caller), request.url)
+    _refuse_if_moved(thread, request.thread_id)
     waiting_on = await pending_suggestion(thread.id) if thread else None
     if thread is None or waiting_on is None:
         raise HTTPException(

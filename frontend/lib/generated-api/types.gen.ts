@@ -1126,7 +1126,7 @@ export type BodyStreamTurnApiMicrosoftWordChatThreadStreamPost = {
   /**
    * Thread Id
    *
-   * The conversation the pane shows, if any. A message without the document is refused when that is no longer the current one.
+   * The conversation the pane shows, if any. The message is refused (412) when that is no longer the current one.
    */
   thread_id?: string | null;
   /**
@@ -5117,6 +5117,12 @@ export type WordChatResumeRequest = {
    * The document URL Word reports, or `unsaved:<id>` for a document never saved
    */
   url: string;
+  /**
+   * Thread Id
+   *
+   * The conversation the pane shows. Refused (412) when that is no longer the current one, so another conversation's paused answer is never carried on.
+   */
+  thread_id?: string | null;
 };
 
 /**

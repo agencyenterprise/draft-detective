@@ -196,6 +196,21 @@ describe('useWordChatRuntime', () => {
     expect(stream.mock.calls[2][0].message).toBe('second');
   });
 
+  it('a message refused because another pane switched the conversation sends the document next time', async () => {
+    history.mockResolvedValue({ thread_id: 't-1', messages: [] });
+    await send('first');
+    // Another pane reopened an earlier conversation, which may hold an older copy.
+    stream.mockImplementationOnce(() => {
+      throw new ApiError(412, 'switched');
+    });
+    history.mockResolvedValue({ thread_id: 't-past', messages: [] });
+    await send('second');
+    await send('second, again');
+
+    expect(sentDocuments()).toEqual(['v1', undefined, 'v1']);
+    expect(stream.mock.calls.map(([options]) => options.threadId)).toEqual([null, 't-1', 't-past']);
+  });
+
   it('a refused sign-in sends the pane back to sign in', async () => {
     stream.mockImplementationOnce(() => {
       throw new ApiError(401);
@@ -271,7 +286,9 @@ describe('useWordChatRuntime', () => {
     await act(async () => seen.current!.resume());
     await flush();
 
-    expect(resumeStream).toHaveBeenCalledWith(expect.objectContaining({ url: URL, authorization: 'Bearer tok' }));
+    expect(resumeStream).toHaveBeenCalledWith(
+      expect.objectContaining({ url: URL, threadId: 't', authorization: 'Bearer tok' }),
+    );
     expect(stream).not.toHaveBeenCalled();
     expect(seen.current!.pendingSuggestionId).toBeNull();
   });

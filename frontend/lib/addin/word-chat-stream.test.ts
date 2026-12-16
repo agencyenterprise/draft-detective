@@ -121,6 +121,17 @@ describe('streamWordChatResume', () => {
     expect(out).toEqual([{ t: 'text', v: 'Applied.' }]);
   });
 
+  it('names the conversation the pane shows, so another one is never carried on', async () => {
+    fetchMock.mockResolvedValue(events({ t: 'text', v: 'Applied.' }));
+
+    await collect(streamWordChatResume({ authorization: 'Bearer tok', url: URL, threadId: 't-1' }));
+
+    expect(JSON.parse(sent().init.body as string)).toEqual({
+      url: URL,
+      thread_id: 't-1',
+    } satisfies WordChatResumeRequest);
+  });
+
   it('turns a refused sign-in into an ApiError, so the pane can sign in again', async () => {
     fetchMock.mockResolvedValue(new Response('', { status: 401 }));
 
@@ -156,6 +167,8 @@ describe('withDocumentOnRequest', () => {
     // Already sent: asking again would loop.
     { case: 'when the document was already sent', status: 409, before: [], withDocument: true, canAdd: true },
     { case: 'when there is no document to add', status: 409, before: [], withDocument: false, canAdd: false },
+    // Another pane switched the conversation: sent again, it would still be for the one shown.
+    { case: 'when the conversation is no longer current', status: 412, before: [], withDocument: false, canAdd: true },
     { case: 'for any other refusal', status: 500, before: [], withDocument: false, canAdd: true },
   ])('does not send again $case', async ({ status, before, withDocument, canAdd }) => {
     const open = vi.fn(async function* (): AsyncGenerator<ChatStreamEvent> {
