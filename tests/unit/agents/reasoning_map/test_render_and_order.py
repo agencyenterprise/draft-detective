@@ -71,10 +71,13 @@ def test_a_data_source_without_an_anchor_sits_where_its_first_fact_does() -> Non
 def test_ids_in_prose_follow_the_renumbering() -> None:
     m = a_map()
     m["claims"][0]["because"]["reason"] = "F1 and F2 together show the burden"
+    m["claims"][0]["because"]["where"] = "Methods, Appendix Table F1"
     ordered = in_report_order(_placed(claims=m["claims"]))
 
-    # F1 and F2 swap places, so the reason names them the other way round.
+    # F1 and F2 swap places, so the reason names them the other way round; the
+    # report's own reference in "where" keeps its spelling.
     assert ordered.claims[0].because.reason == "F2 and F1 together show the burden"
+    assert ordered.claims[0].because.where == "Methods, Appendix Table F1"
 
 
 def test_items_on_the_same_line_are_ordered_by_where_they_start() -> None:

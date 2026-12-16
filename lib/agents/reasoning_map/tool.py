@@ -96,13 +96,20 @@ def check_reasoning_map_tool(where: MapFiles) -> Any:
         reasoning_map, problems = checked(files, where)
         if reasoning_map is None or problems:
             return summary(problems, lambda: "")
-        markdown = _written(files, where.markdown, render_map(reasoning_map))
+        rendered = render_map(reasoning_map)
         message = (
             f"The map is sound: {_counts(reasoning_map)}. Rendered {where.markdown}."
         )
+        # An unchanged map keeps its file and its time, so later steps don't look stale.
+        unchanged = _text(files, where.markdown) == rendered
+        written = (
+            {}
+            if unchanged
+            else {where.markdown: _written(files, where.markdown, rendered)}
+        )
         return Command(
             update={
-                "files": {where.markdown: markdown},
+                "files": written,
                 "messages": [ToolMessage(message, tool_call_id=runtime.tool_call_id)],
             }
         )

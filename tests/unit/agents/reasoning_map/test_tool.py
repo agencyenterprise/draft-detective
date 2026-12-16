@@ -185,3 +185,12 @@ def test_an_unchanged_map_is_not_rewritten() -> None:
     files = _update(again)["files"]
     assert files[WHERE.map_json] is settled[WHERE.map_json]
     assert files[WHERE.markdown] is settled[WHERE.markdown]
+
+
+def test_the_tool_leaves_an_unchanged_readable_map_alone() -> None:
+    first = _run_tool(_files(as_json(a_map())))
+    markdown = _update(first)["files"][WHERE.markdown]
+    again = _run_tool({**_files(as_json(a_map())), WHERE.markdown: markdown})
+
+    assert _update(again)["files"] == {}
+    assert _update(again)["messages"][0].content.startswith("The map is sound")

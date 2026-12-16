@@ -108,17 +108,20 @@ def _under_heading(hits: list[int], report: str, section: str | None) -> int:
     heading = comparable(section or "").strip(" .,;:")
     if len(hits) == 1 or not heading:
         return hits[0]
-    starts = [0] + [m.end() for m in re.finditer("\n", report)]
+    # Each line on its own: a blank line before a heading must not read as one.
+    lines = [(m.start(), m.group(0)) for m in re.finditer(r"[^\n]*", report)]
     headings = [
         s
-        for s in starts
-        if comparable(report[s : s + 4 * len(heading) + 8])
-        .lstrip("# ")
-        .startswith(heading)
+        for s, line in lines
+        if line.strip() and comparable(line).lstrip("# ").startswith(heading)
     ]
 
     def gap(at: int) -> int:
-        before = [h for h in headings if h <= at]
+        # A heading counts only on a line before the hit's own: a title anchored to
+        # itself (a table's caption) would otherwise be its own heading, and the
+        # List of Tables would win over the caption.
+        own_line = report.rfind("\n", 0, at) + 1
+        before = [h for h in headings if h < own_line]
         return at - before[-1] if before else len(report)
 
     return min(hits, key=lambda at: (gap(at), at))

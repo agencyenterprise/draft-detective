@@ -255,3 +255,13 @@ def test_a_conclusion_without_evidence_rests_on_nothing() -> None:
     )
 
     assert _problems(claims=m["claims"]) == []
+
+
+def test_a_table_title_pins_to_its_caption_not_the_list_of_tables() -> None:
+    report = (
+        "List of Tables\n\nTable 2. Rent Burden by Region\n\n# Findings\n\n"
+        "Table 2. Rent Burden by Region\n\n| North | 41% |\n"
+    )
+    title = "Table 2. Rent Burden by Region"
+
+    assert _lines(locate(title, report, section=title)) == (7, 7)

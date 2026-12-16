@@ -56,7 +56,8 @@ def _relabeled(
 
     def retagged(text: str | None) -> str | None:
         """Ids the mapper wrote in prose ("F2 and F3 show…"), renamed with the rest;
-        the report's own words (text, anchor) are left as they are."""
+        the report's own words (text, anchor, where, cited, method) are left as
+        they are."""
 
         if not text:
             return text
@@ -69,12 +70,11 @@ def _relabeled(
             data["rests_on"] = new(data["rests_on"])
         if data.get("derived"):
             data["derived"]["data"] = new(data["derived"]["data"])
-            data["derived"]["method"] = retagged(data["derived"]["method"])
+        # Only the mapper's own reasoning is retagged: "where", "cited" and the
+        # method quote the report's references ("Appendix Table C2"), which a
+        # map id's spelling can match by chance.
         if data.get("because"):
-            for field in ("reason", "where"):
-                data["because"][field] = retagged(data["because"][field])
-        if data.get("cited"):
-            data["cited"] = retagged(data["cited"])
+            data["because"]["reason"] = retagged(data["because"]["reason"])
         return data
 
     dumped = m.model_dump()
