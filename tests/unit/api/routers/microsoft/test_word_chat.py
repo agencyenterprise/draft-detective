@@ -898,11 +898,24 @@ class TestPanesLoadedBeforeTheyNamedTheirConversation:
         latest.assert_awaited_once_with(ANA, URL)
         assert run.call_args.args[0] == thread.id
 
-    def test_new_chat_is_answered_and_changes_nothing(self) -> None:
+    def test_new_chat_starts_an_empty_conversation_the_next_message_goes_to(
+        self,
+    ) -> None:
         app = FastAPI()
         app.include_router(word_chat_old_panes.router)
         app.dependency_overrides[get_addin_identity] = caller
-
-        response = TestClient(app).post("/chat/thread/clear", json={"url": URL})
+        user_id = uuid.uuid4()
+        with (
+            patch.object(
+                word_chat_old_panes, "linked_user", AsyncMock(return_value=user_id)
+            ),
+            patch.object(
+                word_chat_old_panes.chat_threads,
+                "start",
+                AsyncMock(return_value=a_thread()),
+            ) as start,
+        ):
+            response = TestClient(app).post("/chat/thread/clear", json={"url": URL})
 
         assert response.status_code == 204
+        start.assert_awaited_once_with(ANA, URL, user_id)

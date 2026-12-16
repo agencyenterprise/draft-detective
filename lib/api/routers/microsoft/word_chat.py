@@ -214,7 +214,7 @@ async def stream_turn(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=DOCUMENT_NEEDED
         )
-    user_id = await _linked_user(caller)
+    user_id = await linked_user(caller)
     # Before the thread: a message that cannot be answered starts nothing.
     api_key = await _api_key(user_id)
     thread = named or await chat_threads.start(account, url, user_id)
@@ -253,7 +253,7 @@ NO_API_KEY = (
 )
 
 
-async def _linked_user(caller: AddinIdentity) -> UUID | None:
+async def linked_user(caller: AddinIdentity) -> UUID | None:
     """The Draft Detective user this account is, by its email (``linked_users``).
 
     Found on every request rather than read off the conversation, which is linked only
@@ -479,7 +479,7 @@ async def resume_turn(
             status_code=status.HTTP_409_CONFLICT,
             detail="The card has not been applied or dismissed yet.",
         )
-    api_key = await _api_key(await _linked_user(caller))
+    api_key = await _api_key(await linked_user(caller))
     token = await _claim(thread.id)
     events = _released(
         run_word_chat_resume(thread.id, _target(caller, thread), api_key),
