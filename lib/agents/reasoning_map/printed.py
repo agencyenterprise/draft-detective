@@ -8,7 +8,7 @@ in the converted report, so a number read off a chart can't be told from one mad
 """
 
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, Overflow, localcontext
 
 from lib.agents.reasoning_map.folding import without_marks
 from lib.agents.reasoning_map.schema import Fact
@@ -132,9 +132,13 @@ def _value(number: str) -> Decimal:
     exponent = _POWER.search(plain)
     if not exponent:
         return Decimal(plain)  # "1,666", "-0.4", "1e-5"
-    # "10²" is a hundred, "10⁻³" a thousandth.
-    power = int(exponent.group(0).translate(_SUPERSCRIPT))
-    return Decimal(plain[: exponent.start()]) ** power
+    # "10²" is a hundred, "10⁻³" a thousandth. A power that has no value ("0⁰", often
+    # typed for a degree sign) or runs out of range reads as its base, without raising.
+    base = Decimal(plain[: exponent.start()])
+    with localcontext() as context:
+        context.traps[InvalidOperation] = context.traps[Overflow] = False
+        power = base ** int(exponent.group(0).translate(_SUPERSCRIPT))
+    return power if power.is_finite() else base
 
 
 def _values(lines: list[str]) -> set[Decimal]:

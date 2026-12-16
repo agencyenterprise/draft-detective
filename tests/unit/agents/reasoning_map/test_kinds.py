@@ -467,3 +467,18 @@ def test_an_unpunctuated_caption_ends_the_table_before_it() -> None:
         )
         == []
     )
+
+
+def test_a_power_without_a_value_reads_as_its_base() -> None:
+    report = (
+        REPORT
+        + "\nTable 2. Storage\n\n| Room | Temperature |\n| --- | --- |\n| Cold | 0⁰C |\n| Big | 9⁹⁹⁹⁹⁹⁹⁹ |\n"
+    )
+    fact = _table_fact(
+        "The cold room was kept at 0⁰C.",
+        anchor="Table 2. Storage",
+        section="Table 2. Storage",
+    )
+
+    assert _check(fact, report) == []
+    assert _check({**fact, "text": "The cold room was kept at 5 degrees."}, report)
