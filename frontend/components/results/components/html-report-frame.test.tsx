@@ -85,8 +85,15 @@ describe('HtmlReportFrame isolation', () => {
 
     expect(first?.tagName).toBe('META');
     expect(first?.getAttribute('http-equiv')).toBe('Content-Security-Policy');
-    expect(first?.getAttribute('content')).toMatch(/^default-src 'none';/);
-    expect(first?.getAttribute('content')).not.toMatch(/https?:|\*/);
+    const directives = (first?.getAttribute('content') ?? '')
+      .split(';')
+      .map((directive) => directive.trim().split(/\s+/))
+      .filter(([name]) => name);
+    expect(directives[0]).toEqual(['default-src', "'none'"]);
+    // A host source needs no scheme (`img-src attacker.example`), so every source
+    // is checked against the ones that load nothing from the network.
+    const sources = directives.flatMap(([, ...values]) => values);
+    expect(sources.filter((source) => !["'none'", "'unsafe-inline'", 'data:'].includes(source))).toEqual([]);
   });
 
   it('strips script, handlers, javascript: links and resource-loading elements', async () => {
