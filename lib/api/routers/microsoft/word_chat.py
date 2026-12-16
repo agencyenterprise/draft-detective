@@ -90,6 +90,11 @@ THREAD_ID_HEADER = "X-Thread-Id"
 
 THREAD_ID_DESCRIPTION = "One of GET /threads for the same document"
 
+# OLD_PANES: a pane loaded before the pane named its conversation sends no thread id,
+# and means the latest one: a message or resume without one goes there. Remove, with
+# ``word_chat_old_panes.py``, once every pane has reloaded (the release after the one
+# that ships this).
+
 
 def _account(caller: AddinIdentity) -> Account:
     return Account(oid=caller.oid, tid=caller.tid)
@@ -166,10 +171,20 @@ async def stream_turn(
         Form(
             description=(
                 f"The conversation the pane shows: {THREAD_ID_DESCRIPTION}. Left "
-                "out, the message starts a new one."
+                "out, see new_conversation."
             )
         ),
     ] = None,
+    new_conversation: Annotated[
+        bool,
+        Form(
+            description=(
+                "Start a new conversation, when thread_id is left out. Without either, "
+                "the message goes to the latest one, as a pane loaded before this "
+                "contract expects."
+            )
+        ),
+    ] = False,
     document: Annotated[
         UploadFile | None,
         File(
@@ -183,8 +198,8 @@ async def stream_turn(
 ) -> StreamingResponse:
     """Answer a message about the open document, streamed as server-sent events.
 
-    Goes to the conversation named, or starts one; the response names it in the
-    ``X-Thread-Id`` header. Events are those of ``POST /api/chat/threads/{id}/stream``.
+    Goes to the conversation named, or starts one for ``new_conversation``; the response
+    names it in the ``X-Thread-Id`` header. Events are those of ``POST /api/chat/threads/{id}/stream``.
 
     404 when the caller has no conversation with that id about this document. 409 when
     the message comes without the document and the conversation has none (a new one, or
@@ -194,7 +209,7 @@ async def stream_turn(
 
     loaded = await _read_document(url, document)
     account = _account(caller)
-    named = await _named(account, url, thread_id) if thread_id is not None else None
+    named = await _conversation(account, url, thread_id, new_conversation)
     if loaded is None and (named is None or not await _has_document(named.id)):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=DOCUMENT_NEEDED
@@ -344,6 +359,17 @@ class _ClaimedStream(StreamingResponse):
             await chat_threads.release(*self._claim)
 
 
+async def _conversation(
+    account: Account, url: str, thread_id: UUID | None, new: bool
+) -> MicrosoftWordChatThread | None:
+    """The conversation a message goes to: the one named, none for a new one, else the
+    latest (OLD_PANES)."""
+
+    if thread_id is not None:
+        return await _named(account, url, thread_id)
+    return None if new else await chat_threads.latest(account, url)
+
+
 async def _named(
     account: Account, url: str, thread_id: UUID
 ) -> MicrosoftWordChatThread:
@@ -408,8 +434,12 @@ def _target(caller: AddinIdentity, thread: MicrosoftWordChatThread) -> Suggestio
 
 class WordChatResumeRequest(BaseModel):
     url: str = Field(description=URL_DESCRIPTION)
-    thread_id: UUID = Field(
-        description=f"The conversation the pane shows: {THREAD_ID_DESCRIPTION}"
+    thread_id: UUID | None = Field(
+        default=None,
+        description=(
+            f"The conversation the pane shows: {THREAD_ID_DESCRIPTION}. Left out, the "
+            "latest, as a pane loaded before this contract expects"
+        ),
     )
 
 
@@ -430,9 +460,15 @@ async def resume_turn(
     the card is still waiting.
     """
 
-    thread = await _named(_account(caller), request.url, request.thread_id)
-    waiting_on = await pending_suggestion(thread.id)
-    if waiting_on is None:
+    account = _account(caller)
+    if request.thread_id is not None:
+        thread: MicrosoftWordChatThread | None = await _named(
+            account, request.url, request.thread_id
+        )
+    else:
+        thread = await chat_threads.latest(account, request.url)  # OLD_PANES
+    waiting_on = await pending_suggestion(thread.id) if thread else None
+    if thread is None or waiting_on is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This conversation is not waiting on a card.",

@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from lib.api.addin_auth import AddinIdentity, get_addin_identity
-from lib.api.routers.microsoft import word_chat, word_chat_history
+from lib.api.routers.microsoft import word_chat, word_chat_history, word_chat_old_panes
 from lib.services.microsoft.teams import bot
 from lib.services.microsoft.word import handoffs
 from lib.services.microsoft.word.handoffs import (
@@ -34,6 +34,7 @@ from lib.services.microsoft.word.handoffs import (
 router = APIRouter(prefix="/word", tags=["microsoft", "word"])
 router.include_router(word_chat.router)
 router.include_router(word_chat_history.router)
+router.include_router(word_chat_old_panes.router)
 
 
 def _account(caller: AddinIdentity) -> Account:

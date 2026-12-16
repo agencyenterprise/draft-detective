@@ -82,7 +82,7 @@ describe('streamWordChatTurn', () => {
       selection: 'the only option',
       thread_id: 't-1',
       document: 'docx bytes',
-    } satisfies Record<keyof BodyStreamTurnApiMicrosoftWordChatThreadStreamPost, string>);
+    } satisfies Record<Exclude<keyof BodyStreamTurnApiMicrosoftWordChatThreadStreamPost, 'new_conversation'>, string>);
     expect(out).toEqual([{ t: 'text', v: 'Hi' }]);
   });
 
@@ -109,7 +109,10 @@ describe('streamWordChatTurn', () => {
     await collect(streamWordChatTurn({ authorization: 'Bearer tok', url: URL, message: 'hello', messageId: 'm-1' }));
 
     const form = sent().init.body as FormData;
-    expect([...form.keys()]).toEqual(['url', 'message', 'message_id']);
+    const startsOne: keyof BodyStreamTurnApiMicrosoftWordChatThreadStreamPost = 'new_conversation';
+    // Naming no conversation, it asks for a new one outright.
+    expect([...form.keys()]).toEqual(['url', 'message', 'message_id', startsOne]);
+    expect(form.get(startsOne)).toBe('true');
   });
 
   it('turns a refusal into an ApiError carrying its status and detail', async () => {

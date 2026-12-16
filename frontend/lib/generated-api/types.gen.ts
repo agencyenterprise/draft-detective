@@ -1126,9 +1126,15 @@ export type BodyStreamTurnApiMicrosoftWordChatThreadStreamPost = {
   /**
    * Thread Id
    *
-   * The conversation the pane shows: One of GET /threads for the same document. Left out, the message starts a new one.
+   * The conversation the pane shows: One of GET /threads for the same document. Left out, see new_conversation.
    */
   thread_id?: string | null;
+  /**
+   * New Conversation
+   *
+   * Start a new conversation, when thread_id is left out. Without either, the message goes to the latest one, as a pane loaded before this contract expects.
+   */
+  new_conversation?: boolean;
   /**
    * Document
    *
@@ -5090,9 +5096,9 @@ export type WordChatResumeRequest = {
   /**
    * Thread Id
    *
-   * The conversation the pane shows: One of GET /threads for the same document
+   * The conversation the pane shows: One of GET /threads for the same document. Left out, the latest, as a pane loaded before this contract expects
    */
-  thread_id: string;
+  thread_id?: string | null;
 };
 
 /**

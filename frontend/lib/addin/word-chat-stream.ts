@@ -13,7 +13,7 @@ type WordChatTurnOptions = {
   /** The document's .docx, when it changed since it was last sent in this thread. */
   document?: Blob;
   selection?: string;
-  /** The conversation the pane shows. Left out, the message starts a new one. */
+  /** The conversation the pane shows. Left out, the message starts a new one (`new_conversation`). */
   threadId?: string | null;
   /** Told the conversation the message went to, before the first event: a new one has no id until then. */
   onThread?: (threadId: string) => void;
@@ -42,7 +42,10 @@ export async function* streamWordChatTurn({
   form.append('message', message);
   form.append('message_id', messageId);
   if (selection) form.append('selection', selection);
+  // Said outright: a request naming neither goes to the latest one, for panes loaded
+  // before the pane named its conversation.
   if (threadId) form.append('thread_id', threadId);
+  else form.append('new_conversation', 'true');
   if (document) form.append('document', document, 'document.docx');
   const response = await fetch(`${baseUrl}/api/microsoft/word/chat/thread/stream`, {
     method: 'POST',

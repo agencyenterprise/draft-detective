@@ -2386,8 +2386,8 @@ export const getThreadApiMicrosoftWordChatThreadGet = <ThrowOnError extends bool
  *
  * Answer a message about the open document, streamed as server-sent events.
  *
- * Goes to the conversation named, or starts one; the response names it in the
- * ``X-Thread-Id`` header. Events are those of ``POST /api/chat/threads/{id}/stream``.
+ * Goes to the conversation named, or starts one for ``new_conversation``; the response
+ * names it in the ``X-Thread-Id`` header. Events are those of ``POST /api/chat/threads/{id}/stream``.
  *
  * 404 when the caller has no conversation with that id about this document. 409 when
  * the message comes without the document and the conversation has none (a new one, or
