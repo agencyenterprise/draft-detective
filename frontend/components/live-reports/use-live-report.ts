@@ -13,9 +13,9 @@ import {
   listLiveReportFilesApiLiveReportsThreadIdFilesGet,
 } from '@/lib/generated-api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { authorQuestions, FILE_OF, fileContent, MESSAGES, researchItems, type Exchange } from './live-report-state';
-import { missingOutputs, stepOf } from './run-step';
+import { finishesMapAlone, intakeTime, missingOutputs, stepOf } from './run-step';
 
 export const liveReportKey = (threadId: string | null) => ['live-report', threadId] as const;
 
@@ -61,6 +61,10 @@ export function useLiveReport(threadId: string | null) {
   // must not show this one's turn or its error there.
   const [sendingFor, setSendingFor] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  // Reports whose turn the person stopped: the page doesn't carry their work on alone.
+  const [stoppedFor, setStoppedFor] = useState<ReadonlySet<string>>(new Set());
+  // The mapping passes whose checks the page carried on, by report and intake: once each.
+  const carriedOn = useRef(new Set<string>());
   const key = threadId ?? NEW;
   const enabled = threadId !== null;
 
@@ -138,6 +142,7 @@ export function useLiveReport(threadId: string | null) {
     if (!id) return;
     setSending(id, true);
     setError(id, null);
+    setStoppedFor((prev) => new Set([...prev].filter((stopped) => stopped !== id)));
     try {
       for await (const event of streamChatTurn({ threadId: id, message, attachments })) {
         if (event.t === 'error') setError(id, event.v);
@@ -152,8 +157,22 @@ export function useLiveReport(threadId: string | null) {
     }
   }
 
+  const loading = enabled && (thread.isPending || files.isPending || messages.isPending);
+  // A turn that ended before the map's checks finished (its worker restarted, say) is
+  // carried on as soon as the page sees it: the turn lives on the server, outside React.
+  const finishMap =
+    !loading && finishesMapAlone(fileList, { step, working, lastSent: sent.at(-1), stopped: stoppedFor.has(key) });
+  const pass = `${threadId}:${intakeTime(fileList)}`;
+  useEffect(() => {
+    if (!finishMap || carriedOn.current.has(pass)) return;
+    carriedOn.current.add(pass);
+    void send(MESSAGES.finishMapChecks);
+    // `send` is a new function each render; the pass decides whether to send.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishMap, pass]);
+
   return {
-    loading: enabled && (thread.isPending || files.isPending || messages.isPending),
+    loading,
     failed: loadFailure(thread.error ?? files.error ?? messages.error, thread.data?.kind),
     /** The report's file name, as the thread was titled when it started. */
     title: thread.data?.title ?? null,
@@ -180,6 +199,7 @@ export function useLiveReport(threadId: string | null) {
     refresh,
     async stop() {
       if (!threadId) return;
+      setStoppedFor((prev) => new Set(prev).add(threadId));
       try {
         await cancelChatTurnApiChatThreadsThreadIdCancelPost({ path: { thread_id: threadId } });
       } catch (caught) {
