@@ -17,7 +17,13 @@ MAX_LINES = 120
 
 # A number as written, with its sign: "1,666", "0.64", ".64", "-0.26", "41" (in
 # "41%"). Not the digits of a word or a label's part ("N95", "A.1", "COVID-19"'s sign).
-_NUMBER = re.compile(r"(?<![\w.])[-−]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)")
+_NUMBER = re.compile(
+    r"(?<![\w.])[-−]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)"
+    # An exponent is part of the value: "1e-5", "10²", "10⁻³".
+    r"(?:[eE][-+−]?\d+(?![\w.])|[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?"
+)
+_SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_POWER = re.compile(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+$")
 # A number spelled out, two to ninety-nine: a count the mapper made ("nine of 27") is
 # checked like one in digits. "One" and "zero" read too often as words.
 _UNITS = "two three four five six seven eight nine".split()
@@ -64,17 +70,14 @@ def _blank(line: str) -> bool:
     return not text or bool(_IMAGE.match(text))
 
 
-def unprinted(fact: Fact, report: str, line: int) -> list[str]:
+def unprinted(fact: Fact, report: str, first: int, last: int) -> list[str]:
     """The numbers in ``fact``'s text the report doesn't print with its table or
-    figure, whose title is on ``line``, as the text writes them. A number in
-    [brackets] is scope taken from elsewhere: it need only be in the report."""
+    figure, whose title runs from line ``first`` to ``last``, as the text writes them.
+    A number in [brackets] is scope taken from elsewhere: it need only be in the report."""
 
     lines = report.split("\n")
-    nearby = _values(
-        _with_table(lines, line - 1)
-        if fact.kind == "table"
-        else _with_figure(lines, line - 1)
-    )
+    read = _with_table if fact.kind == "table" else _with_figure
+    nearby = _values(read(lines, first - 1, last - 1))
     anywhere: set[Decimal] | None = None
     missing = []
     for part, bracketed in _parts(fact.text):
@@ -104,10 +107,7 @@ def _numbers(text: str) -> list[tuple[str, Decimal]]:
     however they are printed: "0.40" and ".4", "1,666" and "1666", "nine" and "9"."""
 
     text = _REFERENCE.sub(" ", text)
-    found = [
-        (n, Decimal(n.replace(",", "").replace("−", "-")))
-        for n in _NUMBER.findall(text)
-    ]
+    found = [(n, _value(n)) for n in _NUMBER.findall(text)]
     for m in _WORD.finditer(text):
         tens, unit, small = (g.lower() if g else g for g in m.groups())
         # A tens word adds its unit, "one" included ("forty-one"), though "one" alone
@@ -118,6 +118,16 @@ def _numbers(text: str) -> list[tuple[str, Decimal]]:
             value = _TENS[tens] + (_SMALL.get(unit, 1) if unit else 0)
         found.append((m.group(0), Decimal(value)))
     return found
+
+
+def _value(number: str) -> Decimal:
+    plain = number.replace(",", "").replace("−", "-")
+    exponent = _POWER.search(plain)
+    if not exponent:
+        return Decimal(plain)  # "1,666", "-0.4", "1e-5"
+    # "10²" is a hundred, "10⁻³" a thousandth.
+    power = int(exponent.group(0).translate(_SUPERSCRIPT))
+    return Decimal(plain[: exponent.start()]) ** power
 
 
 def _values(lines: list[str]) -> set[Decimal]:
@@ -138,14 +148,15 @@ def _ends(text: str) -> bool:
     return bool(_HEADING.match(text) or _CAPTION.match(text))
 
 
-def _with_table(lines: list[str], i: int) -> list[str]:
+def _with_table(lines: list[str], i: int, title_end: int) -> list[str]:
     """A table: the paragraph that introduces it, its title, and its rows and notes,
     up to the first other text after them. A table flattened to plain lines (as a PDF
     converts) runs to the next heading or title."""
 
-    out, rows = [*_paragraph_before(lines, i), lines[i]], False
+    # The whole title, which may span lines ("TABLE 3.1" over "## Survey Results").
+    out, rows = [*_paragraph_before(lines, i), *lines[i : title_end + 1]], False
     note = False  # inside a note or source, whose lines may wrap
-    for line in lines[i + 1 : i + 1 + MAX_LINES]:
+    for line in lines[title_end + 1 : title_end + 1 + MAX_LINES]:
         text = line.strip()
         if _ends(text):
             break
@@ -161,14 +172,14 @@ def _with_table(lines: list[str], i: int) -> list[str]:
     return out
 
 
-def _with_figure(lines: list[str], i: int) -> list[str]:
+def _with_figure(lines: list[str], i: int, title_end: int) -> list[str]:
     """A figure: its caption, the paragraph before it, its notes and sources, and the
     first paragraph after them."""
 
-    out = [*_paragraph_before(lines, i), lines[i]]
+    out = [*_paragraph_before(lines, i), *lines[i : title_end + 1]]
     paragraph = False  # inside the first paragraph that isn't a note
     note = False  # inside a note or source, whose lines may wrap
-    for line in lines[i + 1 : i + 1 + MAX_LINES]:
+    for line in lines[title_end + 1 : title_end + 1 + MAX_LINES]:
         text = line.strip()
         if _blank(line):
             if paragraph:

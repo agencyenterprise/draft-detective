@@ -335,3 +335,56 @@ def test_a_table_the_report_doesnt_number_needs_no_label() -> None:
 
     assert _check(fact, report) == []
     assert _check({**fact, "text": "Median rent in the North was 1,300."}, report)
+
+
+def test_a_title_over_two_lines_is_read_whole() -> None:
+    # As a converter splits a title: its number, then the title as a heading.
+    report = (
+        REPORT
+        + "\nTABLE 3.1\n\n## Survey Results\n\n| Group | Share |\n| --- | --- |\n| A | 41% |\n"
+    )
+    fact = {
+        "kind": "table",
+        "label": "Table 3.1",
+        "section": "Survey Results",
+        "anchor": "TABLE 3.1 Survey Results",
+        "text": "Group A answered 41 percent.",
+    }
+
+    assert _check(fact, report) == []
+
+
+def test_an_exponent_is_part_of_the_value() -> None:
+    report = (
+        REPORT
+        + "\nTable 2. Rates\n\n| Rate | Value |\n| --- | --- |\n| A | 1e-5 |\n| B | 10² |\n"
+    )
+
+    assert (
+        _check(
+            _table_fact(
+                "A was 1e-5 and B 10².",
+                anchor="Table 2. Rates",
+                section="Table 2. Rates",
+            ),
+            report,
+        )
+        == []
+    )
+    assert (
+        _check(
+            _table_fact(
+                "B was 100.", anchor="Table 2. Rates", section="Table 2. Rates"
+            ),
+            report,
+        )
+        == []
+    )
+    assert _check(
+        _table_fact("A was 5.", anchor="Table 2. Rates", section="Table 2. Rates"),
+        report,
+    )
+    assert _check(
+        _table_fact("B was 10.", anchor="Table 2. Rates", section="Table 2. Rates"),
+        report,
+    )

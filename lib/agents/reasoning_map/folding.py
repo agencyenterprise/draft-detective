@@ -36,6 +36,9 @@ _NOISE = re.compile(
     # A note number set in superscript after a word ("rent¹²"); after a digit, or
     # another superscript digit, it is an exponent ("10²", "10¹²") and stays.
     r"|(?<=[^\d\s⁰¹²³⁴⁵⁶⁷⁸⁹])(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|<sup>[\d,\s]+</sup>)"
+    # A Markdown heading's marker, so a title split over a number line and a heading
+    # ("TABLE 3.1" over "## Survey Results") reads as one.
+    r"|^[ \t]*#{1,6}[ \t]+"
     # A Markdown table's separator row ("| --- | :---: |").
     r"|^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*(?::?-{3,}:?[ \t]*)?$"
     # Inline formatting, inside a word or beside its punctuation ("<strong>rose</strong>,"),

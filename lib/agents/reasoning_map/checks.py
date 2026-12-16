@@ -199,7 +199,7 @@ def _against_report(
         )
         return [
             f"{item.id}: its text gives {number}, which {where}. {fix}"
-            for number in unprinted(item, report, found.start)
+            for number in unprinted(item, report, found.start, found.end)
         ]
     if not isinstance(item, (Fact, Claim)):
         return []  # a data source's anchor only places it
