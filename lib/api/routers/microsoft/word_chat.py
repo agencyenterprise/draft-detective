@@ -182,11 +182,13 @@ async def stream_turn(
     one, and so does another account). It sends again with the document.
 
     Both are refused before anything is created: no thread, conversation or user for a
-    request that cannot run.
+    request that cannot run. The turn runs on the conversation those checks passed, not
+    on one looked up again: another pane may switch it meanwhile.
     """
 
     loaded = await _read_document(url, document)
     account = _account(caller)
+    existing: MicrosoftWordChatThread | None = None
     if loaded is None or thread_id is not None:
         existing = await chat_threads.current(account, url)
         _refuse_if_moved(existing, thread_id)
@@ -200,7 +202,9 @@ async def stream_turn(
     user_id = await _linked_user(caller)
     # Before the thread: a message that cannot be answered starts nothing.
     api_key = await _api_key(user_id)
-    thread = await chat_threads.current_or_new(account, url, lambda: _given(user_id))
+    thread = existing or await chat_threads.current_or_new(
+        account, url, lambda: _given(user_id)
+    )
     token = await _claim(thread.id)
     try:
         if loaded is not None:

@@ -211,6 +211,18 @@ describe('useWordChatRuntime', () => {
     expect(stream.mock.calls.map(([options]) => options.threadId)).toEqual([null, 't-1', 't-past']);
   });
 
+  it('a conversation another pane switched to mid-turn gets the document with the next message', async () => {
+    history.mockResolvedValue({ thread_id: 't-1', messages: [] });
+    await send('first');
+    // The turn ends normally, but another pane reopened an earlier one meanwhile.
+    history.mockResolvedValue({ thread_id: 't-past', messages: [] });
+    await send('second');
+    await send('third');
+
+    expect(sentDocuments()).toEqual(['v1', undefined, 'v1']);
+    expect(stream.mock.calls.map(([options]) => options.threadId)).toEqual([null, 't-1', 't-past']);
+  });
+
   it('a refused sign-in sends the pane back to sign in', async () => {
     stream.mockImplementationOnce(() => {
       throw new ApiError(401);

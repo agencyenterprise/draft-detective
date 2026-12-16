@@ -99,9 +99,11 @@ export function useWordChatRuntime(
   // The card the answer was paused on while it carries on, null when it is not.
   const [resumedCard, setResumedCard] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  // The document last sent, and under which key: another key is another conversation,
-  // which has not been sent it (a first save or Save As changes the key).
-  const sentRef = useRef<{ url: string; fingerprint: string } | null>(null);
+  // The document last sent, under which key and to which conversation (null until the
+  // history names the one a first message started): another key or conversation has
+  // not been sent it (a first save or Save As changes the key; another pane can reopen
+  // an earlier conversation, holding an older copy).
+  const sentRef = useRef<{ url: string; fingerprint: string; threadId: string | null } | null>(null);
 
   const messages = useMemo(() => [...(history.data?.messages ?? []), ...inflight], [history.data, inflight]);
   const threadMessages = useExternalMessageConverter({ callback: convertChatMessage, messages, isRunning });
@@ -131,9 +133,6 @@ export function useWordChatRuntime(
       completed = true;
     } catch (error) {
       if (isApiError(error, 401)) expire();
-      // Another pane switched the conversation: the one shown next may hold an older
-      // copy of the document, or none, so the next message sends it again.
-      if (isApiError(error, 412)) sentRef.current = null;
       if (controller.signal.aborted) turn.cancel();
       else turn.fail(getErrorMessage(error, 'The turn failed.'));
       setInflight(shown(turn));
@@ -141,10 +140,25 @@ export function useWordChatRuntime(
       // As on /chat: the stored turn replaces the local one in a single render, and
       // after a failure only the assistant side, with its status, stays local.
       const stored = await fetchHistory(url).catch(() => null);
-      if (stored) queryClient.setQueryData(keyFor(url), stored);
+      if (stored) {
+        queryClient.setQueryData(keyFor(url), stored);
+        followSent(url, stored.threadId);
+      }
       setInflight(completed && stored ? [] : stored ? turn.assistantMessages : shown(turn));
       setIsRunning(false);
     }
+  };
+
+  /**
+   * Keep the document counted as sent only while the conversation shown is the one it
+   * went to. Another pane can switch it, refused with a 412 or mid-turn: the one shown
+   * then may hold an older copy, or none, so the next message sends it again.
+   */
+  const followSent = (url: string, shown: string | null) => {
+    const sent = sentRef.current;
+    if (!sent || sent.url !== url) return;
+    if (sent.threadId === null) sentRef.current = { ...sent, threadId: shown };
+    else if (sent.threadId !== shown) sentRef.current = null;
   };
 
   const onNew = async (message: AppendMessage) => {
@@ -170,7 +184,7 @@ export function useWordChatRuntime(
             threadId,
             signal,
           });
-        return markSent(withDocumentOnRequest(open, changed, !!document), document, url);
+        return markSent(withDocumentOnRequest(open, changed, !!document), document, url, threadId);
       },
       (turn) => turn.messages,
       url,
@@ -178,9 +192,14 @@ export function useWordChatRuntime(
   };
 
   /** The document is mounted before the first event, so from then on it counts as sent. */
-  async function* markSent(events: AsyncGenerator<ChatStreamEvent>, document: PaneDocument | null, url: string) {
+  async function* markSent(
+    events: AsyncGenerator<ChatStreamEvent>,
+    document: PaneDocument | null,
+    url: string,
+    threadId: string | null,
+  ) {
     for await (const event of events) {
-      if (document) sentRef.current = { url, fingerprint: document.fingerprint };
+      if (document) sentRef.current = { url, fingerprint: document.fingerprint, threadId };
       yield event;
     }
   }

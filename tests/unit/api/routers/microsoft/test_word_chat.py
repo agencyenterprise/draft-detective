@@ -116,11 +116,6 @@ class TestATurn:
     ) -> None:
         thread = a_thread()
         with (
-            patch.object(
-                word_chat.chat_threads,
-                "current_or_new",
-                AsyncMock(return_value=thread),
-            ) as start,
             patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()) as begin,
             patch.object(
                 word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
@@ -132,7 +127,7 @@ class TestATurn:
             patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
             patch.object(
                 word_chat.chat_threads, "current", AsyncMock(return_value=thread)
-            ),
+            ) as current,
         ):
             await word_chat.stream_turn(
                 url=URL,
@@ -141,8 +136,8 @@ class TestATurn:
                 caller=caller(),
             )
 
-        assert start.await_args is not None
-        assert start.await_args.args[:2] == (ANA, URL)
+        # Without the document, the conversation checked to have one is the one run.
+        current.assert_awaited_once_with(ANA, URL)
         # The message titles a conversation that has no title yet.
         begin.assert_awaited_once_with(thread.id, "Hi")
         news.assert_called_once_with([])
@@ -278,6 +273,48 @@ class TestATurn:
         assert raised.value.detail == word_chat.THREAD_CHANGED
         start.assert_not_called()
         run.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_the_turn_runs_on_the_conversation_that_passed_the_check(
+        self,
+    ) -> None:
+        # Another pane reopens Y between the check and the turn: the message still goes
+        # to X, the conversation it was written for, not to whichever is current now.
+        shown, reopened = a_thread(), a_thread()
+        with (
+            patch.object(
+                word_chat.chat_threads, "current", AsyncMock(return_value=shown)
+            ),
+            patch.object(
+                word_chat.pane_document,
+                "from_docx",
+                AsyncMock(return_value=LoadedDocument(name="d", url=URL, markdown="")),
+            ),
+            patch.object(word_chat, "_swap_images", AsyncMock()),
+            patch.object(
+                word_chat.linked_users, "user_for", AsyncMock(return_value=None)
+            ),
+            patch.object(
+                word_chat.chat_threads,
+                "current_or_new",
+                AsyncMock(return_value=reopened),
+            ) as start,
+            patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()) as begin,
+            patch.object(
+                word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
+            ),
+            patch.object(word_chat, "run_word_chat_turn", side_effect=no_events),
+        ):
+            await word_chat.stream_turn(
+                url=URL,
+                message="And this one?",
+                thread_id=shown.id,
+                document=upload(b"a .docx"),
+                caller=caller(),
+            )
+
+        start.assert_not_called()
+        begin.assert_awaited_once_with(shown.id, "And this one?")
 
     @pytest.mark.asyncio
     async def test_a_file_that_is_not_a_document_is_refused_before_anything_runs(
