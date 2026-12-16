@@ -1,6 +1,7 @@
 /** What the failure detail derives from the API: labels, filters, rates. */
 
 import {
+  DashboardFailedRun,
   DashboardFailuresResponse,
   DashboardFailureCause,
   DashboardSizeBucket,
@@ -75,6 +76,14 @@ export function sizeBucketsFor(data: DashboardFailuresResponse, workflowType: st
     data.size_buckets_by_workflow[workflowType] ??
     data.size_buckets.map((bucket) => ({ ...bucket, runs: 0, failed: 0 }))
   );
+}
+
+/**
+ * When a run failed, the time the table orders by. A run without an end time
+ * counts from its creation, as the backend's order does.
+ */
+export function failedAt(run: Pick<DashboardFailedRun, 'failed_at' | 'created_at'>): Date | string {
+  return run.failed_at ?? run.created_at;
 }
 
 /** Share of a bucket's runs that failed, or null when nothing ran on such documents. */

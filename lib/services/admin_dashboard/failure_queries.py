@@ -34,9 +34,11 @@ from lib.services.admin_dashboard.failure_models import DashboardFailedRun
 from lib.services.admin_dashboard.queries import (
     _in_current,
     _run_owner_not_ignored,
+    manifests_by_slug,
+    workflow_display_name,
 )
 from lib.services.admin_dashboard.window import DashboardWindow
-from lib.workflows.registry import get_all_manifests
+from lib.workflows.manifest import WorkflowManifest
 
 # Grouping reads the failed runs in the window, newest first. A failure storm
 # (a gateway outage failing every run for a day) must not turn the page into a
@@ -102,7 +104,7 @@ async def get_failure_rows(
     return [
         FailureRow(
             run_id=run_id,
-            workflow_type=_slug(run_type),
+            workflow_type=str(run_type),
             reason=reason,
             message=message,
             created_at=created_at,
@@ -112,11 +114,6 @@ async def get_failure_rows(
             await session.execute(stmt)
         ).all()
     ]
-
-
-def _slug(workflow_type: object) -> str:
-    """The persisted slug, whether the driver hands back the enum or the string."""
-    return str(getattr(workflow_type, "value", workflow_type))
 
 
 def _main_document_of_run() -> ColumnElement[bool]:
@@ -158,14 +155,11 @@ async def get_failed_run_details(
         .where(col(WorkflowRun.id).in_(list(run_ids)))
         .order_by(_failed_at().desc())
     )
-    names = {
-        workflow_type.value: manifest.name
-        for workflow_type, manifest in get_all_manifests().items()
-    }
-    return [_failed_run(row, names) for row in (await session.execute(stmt)).all()]
+    manifests = manifests_by_slug()
+    return [_failed_run(row, manifests) for row in (await session.execute(stmt)).all()]
 
 
-def _failed_run(row: Row, names: dict[str, str]) -> DashboardFailedRun:
+def _failed_run(row: Row, manifests: dict[str, WorkflowManifest]) -> DashboardFailedRun:
     """One row of `get_failed_run_details`, in its column order."""
     (
         run_id,
@@ -182,12 +176,12 @@ def _failed_run(row: Row, names: dict[str, str]) -> DashboardFailedRun:
         document_bytes,
         document_characters,
     ) = row
-    slug = _slug(workflow_type)
+    slug = str(workflow_type)
     signature = failure_signature(message)
     return DashboardFailedRun(
         run_id=run_id,
         workflow_type=slug,
-        workflow_name=names.get(slug, slug.replace("_", " ").title()),
+        workflow_name=workflow_display_name(slug, manifests.get(slug)),
         created_at=created_at,
         started_at=started_at,
         failed_at=failed_at,
