@@ -37,13 +37,15 @@ MAPPER = "mapper"
 
 class MapFiles(BaseModel):
     """Where a live report keeps its map: the JSON the mapper writes, the readable
-    map rendered from it, and the folder the map's checks write to."""
+    map rendered from it, the folder the map's checks write to, and the intake a
+    mapping pass starts from."""
 
     model_config = ConfigDict(frozen=True)
 
     map_json: str
     markdown: str
     checks_dir: str
+    intake: str
 
 
 def _text(files: Mapping[str, Any], path: str) -> str | None:
@@ -143,24 +145,40 @@ class ReasoningMapMiddleware(AgentMiddleware[Any, Any, Any]):
             return _with_note(result, note)
         if self._first_draft(held):
             reasoning_map = in_report_order(reasoning_map)
-        files = {
-            **returned,
-            self.where.map_json: _written(
-                returned,
-                self.where.map_json,
-                reasoning_map.model_dump_json(indent=2, exclude_none=True),
+        current = {**held, **returned}
+        files = dict(returned)
+        rendered = {
+            self.where.map_json: reasoning_map.model_dump_json(
+                indent=2, exclude_none=True
             ),
-            self.where.markdown: _written(
-                {**held, **returned}, self.where.markdown, render_map(reasoning_map)
-            ),
+            self.where.markdown: render_map(reasoning_map),
         }
+        for path, content in rendered.items():
+            # Unchanged stays untouched: a rewrite would move the file's time, and the
+            # page reads a later step as stale when an earlier file is newer.
+            if _text(current, path) != content:
+                files[path] = _written(current, path, content)
         return dataclasses.replace(result, update={**result.update, "files": files})
 
     def _first_draft(self, held: Mapping[str, Any]) -> bool:
-        """No check written yet, so no finding or decision cites an id: ids can still
-        change freely (a draft the mapper is still fixing included)."""
+        """No check of this mapping pass written yet, so no finding or decision cites
+        an id: ids can still change freely (a draft the mapper is still fixing
+        included). A pass starts when the intake was last written, as on the page:
+        checks older than that checked an earlier map."""
 
-        return not any(path.startswith(f"{self.where.checks_dir}/") for path in held)
+        since = _modified(held.get(self.where.intake))
+        return not any(
+            path.startswith(f"{self.where.checks_dir}/") and _modified(data) >= since
+            for path, data in held.items()
+        )
+
+
+def _modified(data: Any) -> str:
+    """A file's last write time, ISO 8601 in UTC, so times compare as text."""
+
+    return (
+        str((data or {}).get("modified_at") or "") if isinstance(data, Mapping) else ""
+    )
 
 
 def _with_note(result: Command, note: str) -> Command:

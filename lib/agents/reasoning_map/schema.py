@@ -11,7 +11,7 @@ supports is the reverse of what rests on it, so the map doesn't state it twice.
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 Basis = Literal["stated", "inferred", "not explicit"]
 
@@ -51,6 +51,15 @@ class MapItem(_Strict):
         min_length=1, description="The report's sentence, edits in brackets."
     )
     lines: Lines | None = Field(default=None, description="Computed by code.")
+    # Where the anchor starts in the report, to order items that share a line.
+    _offset: int | None = PrivateAttr(default=None)
+
+    def set_offset(self, offset: int) -> None:
+        self._offset = offset
+
+    @property
+    def offset(self) -> int | None:
+        return self._offset
 
 
 class AnchoredItem(MapItem):
@@ -84,7 +93,9 @@ class Fact(AnchoredItem):
 
 
 class Claim(AnchoredItem):
-    rests_on: list[str] = Field(min_length=1)
+    # Empty for a conclusion the report states without evidence: the "because"
+    # then says so (not explicit), and the map's checks judge it.
+    rests_on: list[str] = []
     because: Because
 
 

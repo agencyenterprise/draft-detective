@@ -7,15 +7,22 @@ sentence that names the item and says what to fix.
 """
 
 import json
+import re
 from collections.abc import Callable
 
 from pydantic import ValidationError
 
 from lib.agents.reasoning_map.anchors import locate, normalize, unquoted_fragments
-from lib.agents.reasoning_map.schema import Claim, Fact, Lines, ReasoningMap
+from lib.agents.reasoning_map.schema import Claim, DataSource, Fact, Lines, ReasoningMap
 
 # Enough to fix in one pass; the rest come back on the next check.
 MAX_PROBLEMS = 40
+
+# Where an attached report lives: the map's anchors are checked against nothing else.
+REPORTS_DIR = "/attachments/"
+
+# An id as the page parses it: a layer's letter and ASCII digits.
+_ID = re.compile(r"[RCFD][0-9]+")
 
 
 def parse_map(text: str) -> tuple[ReasoningMap | None, list[str]]:
@@ -39,7 +46,12 @@ def check_map(reasoning_map: ReasoningMap, report: str | None) -> list[str]:
 
     problems = _ids(reasoning_map)
     problems += _links(reasoning_map)
-    if report is None:
+    if not reasoning_map.report.startswith(REPORTS_DIR):
+        problems.append(
+            f"report: {reasoning_map.report!r} isn't an attached report. Give the path "
+            f"under {REPORTS_DIR} you were given."
+        )
+    elif report is None:
         problems.append(f"The report {reasoning_map.report!r} isn't among the files.")
     else:
         problems += _anchors(reasoning_map, report)
@@ -50,7 +62,7 @@ def _ids(m: ReasoningMap) -> list[str]:
     problems, seen = [], set()
     for prefix, layer in m.layers().items():
         for item in layer:
-            if not (item.id.startswith(prefix) and item.id[1:].isdigit()):
+            if not (item.id.startswith(prefix) and _ID.fullmatch(item.id)):
                 problems.append(
                     f"{item.id}: an id here is {prefix} and a number ({prefix}1, {prefix}2…)."
                 )
@@ -92,7 +104,8 @@ def _links(m: ReasoningMap) -> list[str]:
 
 
 def _fact_source(f: Fact) -> list[str]:
-    if (f.derived is None) == (f.cited is None):
+    cited = bool(f.cited and f.cited.strip())
+    if (f.derived is None) == (not cited):
         return [
             f"{f.id}: say where it comes from, either derived (method and data) or cited, not both."
         ]
@@ -108,6 +121,9 @@ def _because(item: Claim) -> list[str]:
 def _anchors(m: ReasoningMap, report: str) -> list[str]:
     norm, problems = normalize(report), []
     for item in m.items():
+        # Only lines code finds survive: a model-written value, or one left from an
+        # anchor since removed, would be shown and ordered by.
+        item.lines = None
         anchor = getattr(item, "anchor", None)
         if not anchor:
             continue
@@ -118,10 +134,11 @@ def _anchors(m: ReasoningMap, report: str) -> list[str]:
                 f"{_short(anchor)!r}"
             )
             continue
-        item.lines = Lines(start=found[0], end=found[1])
+        item.lines = Lines(start=found.start, end=found.end)
+        item.set_offset(found.offset)
         # A table's figures are reported in a sentence of the mapper's own, under the
         # table's title; every other item quotes its anchor.
-        if item.id[0] != "D" and not getattr(item, "from_table", False):
+        if not isinstance(item, DataSource) and not getattr(item, "from_table", False):
             for missing in unquoted_fragments(item.text, anchor):
                 problems.append(
                     f"{item.id}: its text says {_short(missing)!r}, which its anchor doesn't. "
@@ -134,7 +151,7 @@ _KIND = {"R": "recommendation", "C": "claim", "F": "fact", "D": "data source"}
 
 
 def _order(item_id: str) -> int:
-    return int(item_id[1:]) if item_id[1:].isdigit() else 0
+    return int(item_id[1:]) if _ID.fullmatch(item_id) else 0
 
 
 def _short(text: str, limit: int = 120) -> str:

@@ -66,3 +66,37 @@ def test_a_data_source_without_an_anchor_sits_where_its_first_fact_does() -> Non
     assert ordered.facts[1].derived is not None and ordered.facts[1].derived.data == [
         "D2"
     ]
+
+
+def test_ids_in_prose_follow_the_renumbering() -> None:
+    m = a_map()
+    m["claims"][0]["because"]["reason"] = "F1 and F2 together show the burden"
+    ordered = in_report_order(_placed(claims=m["claims"]))
+
+    # F1 and F2 swap places, so the reason names them the other way round.
+    assert ordered.claims[0].because.reason == "F2 and F1 together show the burden"
+
+
+def test_items_on_the_same_line_are_ordered_by_where_they_start() -> None:
+    m = a_map()
+    m["facts"][0]["anchor"] = "wages in every region we studied."
+    m["facts"][0]["text"] = (
+        "[Rents rose faster than] wages in every region [the authors] studied."
+    )
+    m["facts"][1]["anchor"] = "Rents rose faster than wages"
+    m["facts"][1]["text"] = "Rents rose faster than wages."
+    ordered = in_report_order(_placed(facts=m["facts"]))
+
+    assert [f.anchor for f in ordered.facts] == [
+        "Rents rose faster than wages",
+        "wages in every region we studied.",
+    ]
+
+
+def test_an_asterisk_in_a_heading_doesnt_break_the_label() -> None:
+    m = a_map()
+    m["recommendations"][0]["section"] = "Recommendations for *current*\nrenters"
+
+    assert "- **R1 (Recommendations for current renters; line 19).**" in render_map(
+        _placed(recommendations=m["recommendations"])
+    )

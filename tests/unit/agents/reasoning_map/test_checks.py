@@ -1,9 +1,18 @@
 """What code catches in a reasoning map before anyone reads it."""
 
-from lib.agents.reasoning_map.anchors import locate
+from lib.agents.reasoning_map.anchors import (
+    Located,
+    locate,
+    normalize,
+    unquoted_fragments,
+)
 from lib.agents.reasoning_map.checks import check_map, parse_map, summary
 from lib.agents.reasoning_map.schema import ReasoningMap
 from tests.unit.agents.reasoning_map.map_fixture import REPORT, a_map, as_json
+
+
+def _lines(found: Located | None) -> tuple[int, int] | None:
+    return (found.start, found.end) if found else None
 
 
 def _problems(**changes: object) -> list[str]:
@@ -26,10 +35,10 @@ def test_invalid_json_and_misspelled_fields_are_reported() -> None:
     assert parse_map("{not json")[1][0].startswith("The file is not valid JSON")
 
     broken = a_map()
-    broken["claims"][0]["restson"] = broken["claims"][0].pop("rests_on")
+    broken["claims"][0]["becuase"] = broken["claims"][0].pop("because")
     _, problems = parse_map(as_json(broken))
-    assert any("claims.0.restson" in p for p in problems)
-    assert any("claims.0.rests_on" in p for p in problems)
+    assert any("claims.0.becuase" in p for p in problems)
+    assert any("claims.0.because" in p for p in problems)
 
 
 def test_links_must_reach_the_layer_below() -> None:
@@ -92,7 +101,10 @@ def test_the_text_must_quote_its_anchor_outside_brackets() -> None:
 def test_typography_doesnt_stop_an_anchor_matching() -> None:
     report = "The panel’s *final* estimate — 12 percent — held.\n"
 
-    assert locate("The panel's final estimate - 12 percent - held", report) == (1, 1)
+    assert _lines(locate("The panel's final estimate - 12 percent - held", report)) == (
+        1,
+        1,
+    )
 
 
 def test_a_missing_report_is_reported() -> None:
@@ -139,10 +151,107 @@ def test_a_table_fact_reports_figures_under_the_tables_title() -> None:
 def test_a_repeated_sentence_pins_under_the_section_the_item_names() -> None:
     report = (
         "# Summary\n\nHousing has become unaffordable for most renters.\n\n"
+        # A caption that mentions "summary" is not the Summary heading.
+        "Table 4. Summary of conclusions\n\n"
         "# Conclusions\n\nHousing has become unaffordable for most renters.\n"
     )
     anchor = "Housing has become unaffordable for most renters."
 
-    assert locate(anchor, report, section="Conclusions") == (7, 7)
-    assert locate(anchor, report, section="Summary") == (3, 3)
-    assert locate(anchor, report) == (3, 3)
+    assert _lines(locate(anchor, report, section="Conclusions")) == (9, 9)
+    assert _lines(locate(anchor, report, section="Summary")) == (3, 3)
+    assert _lines(locate(anchor, report)) == (3, 3)
+
+
+def test_a_compound_hyphenated_at_a_line_end_still_matches() -> None:
+    report = "We expect long-\nterm effects on the develop-\nment of rents.\n"
+
+    assert _lines(
+        locate("We expect long-term effects on the development of rents.", report)
+    ) == (1, 3)
+
+
+def test_lowercasing_that_adds_characters_keeps_offsets() -> None:
+    report = "İstanbul rents rose.\nRents in Ankara fell.\n"
+    norm = normalize(report)
+
+    assert len(norm.text) == len(norm.origin)
+    assert _lines(locate("Rents in Ankara fell.", report, norm)) == (2, 2)
+
+
+def test_words_added_or_reordered_outside_brackets_are_caught() -> None:
+    anchor = "Rents rose faster than wages in every region we studied."
+
+    assert unquoted_fragments(
+        "Rents rose not faster than wages in every region we studied.", anchor
+    )
+    assert unquoted_fragments(
+        "In every region we studied … rents rose faster than wages.", anchor
+    )
+    assert (
+        unquoted_fragments(
+            "[The authors found that] rents rose faster than wages … in every region we studied.",
+            anchor,
+        )
+        == []
+    )
+
+
+def test_an_empty_citation_is_no_source() -> None:
+    m = a_map()
+    m["facts"][0].pop("derived")
+    m["facts"][0]["cited"] = "  "
+
+    assert any(
+        p.startswith("F1: say where it comes from") for p in _problems(facts=m["facts"])
+    )
+
+
+def test_lines_the_model_wrote_are_replaced_by_what_code_finds() -> None:
+    m = a_map()
+    m["data"][0]["lines"] = {"start": 1, "end": 2}
+    m["facts"][0]["lines"] = {"start": 99, "end": 99}
+    reasoning_map = ReasoningMap.model_validate(m)
+    check_map(reasoning_map, REPORT)
+
+    assert reasoning_map.data[0].lines is None
+    assert (
+        reasoning_map.facts[0].lines is not None
+        and reasoning_map.facts[0].lines.start == 10
+    )
+
+
+def test_malformed_ids_are_reported_not_raised() -> None:
+    m = a_map()
+    m["facts"][1]["id"] = ""
+    m["data"].append({"id": "D²", "text": "A stray source."})
+    problems = _problems(facts=m["facts"], data=m["data"])
+
+    assert any(p.startswith(": an id here is F") for p in problems)
+    assert any(p.startswith("D²: an id here is D") for p in problems)
+
+
+def test_the_report_must_be_an_attachment() -> None:
+    problems = _problems(report="/live-report/intake.md")
+
+    assert problems == [
+        "report: '/live-report/intake.md' isn't an attached report. Give the path under /attachments/ you were given."
+    ]
+
+
+def test_a_conclusion_without_evidence_rests_on_nothing() -> None:
+    m = a_map()
+    m["claims"].append(
+        {
+            "id": "C2",
+            "section": "Conclusions",
+            "text": "Housing has become unaffordable for most renters.",
+            "anchor": "Housing has become unaffordable for most renters.",
+            "rests_on": [],
+            "because": {
+                "reason": "the report gives no evidence for it",
+                "basis": "not explicit",
+            },
+        }
+    )
+
+    assert _problems(claims=m["claims"]) == []

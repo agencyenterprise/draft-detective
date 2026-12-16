@@ -72,14 +72,16 @@ reply in a conversation, and read each step's instructions under \
 names its path. Read it with your file tools; `grep` and `read_file` with an \
 offset let you work through a long report.
 - Write every file the skill names under `{LIVE_REPORT_DIR}/` \
-(`{LIVE_REPORT_DIR}/intake.md`, `{LIVE_REPORT_DIR}/reasoning-map.md`, and so on). \
+(`{LIVE_REPORT_DIR}/intake.md`, `{LIVE_REPORT_DIR}/research-plan.md`, and so on). \
 The user sees these files beside the conversation, so edit them in place and \
 never keep a second copy.
 - The reasoning map: hand the report's path, the intake and the user's answers \
 to the `mapper` subagent, which writes `{LIVE_REPORT_DIR}/reasoning-map.json`; \
 `{LIVE_REPORT_DIR}/reasoning-map.md`, the readable map everyone reads, is rendered \
 from it. If the mapper's reply comes back with problems in the map, hand them back \
-to the mapper to fix before anything else. Then \
+to the mapper to fix before anything else. Never edit either map file yourself: \
+when the user asks for a change to the map, hand it to the `mapper`, which edits \
+the JSON, so the readable map stays in step. Then \
 start one `map-checker` per claim and recommendation of the map, and one for the \
 map as a whole, all in the same response so they run in parallel, each with the \
 report's path, the id it checks and its findings file \
@@ -167,7 +169,11 @@ or reject each finding, apply the accepted ones in one rewrite of \
 it is sound, and write every decision to \
 `{LIVE_REPORT_DIR}/map-checks/decisions.md`. Then reply in a few lines: the map's \
 counts, how many findings were accepted and rejected, and the most important of \
-each.\
+each.
+
+When you are given a change the user asked for, make it in \
+`{LIVE_REPORT_DIR}/reasoning-map.json`, keeping the ids of the items that stay, \
+check it until it is sound, and reply in a line with what changed.\
 """
 
 MAP_CHECKER_PROMPT = f"""\
@@ -198,6 +204,7 @@ MAP_FILES = MapFiles(
     map_json=f"{LIVE_REPORT_DIR}/reasoning-map.json",
     markdown=f"{LIVE_REPORT_DIR}/reasoning-map.md",
     checks_dir=MAP_CHECKS_DIR,
+    intake=f"{LIVE_REPORT_DIR}/intake.md",
 )
 # The mapper drafts the map, then decides the checks' findings and records why. It
 # writes the JSON only: the readable map is rendered from it, never edited by hand.
@@ -247,7 +254,8 @@ def live_report_subagents(model: LLMModel) -> list[SubAgent]:
                 "from it). Give it the report's path and "
                 "the user's answers to the intake's questions. After the checks, "
                 "give it the findings files: it decides them, revises the map once "
-                "and writes map-checks/decisions.md."
+                "and writes map-checks/decisions.md. Any change the user asks for "
+                "in the map goes through it too."
             ),
             "system_prompt": MAPPER_PROMPT,
             "tools": [check_reasoning_map_tool(MAP_FILES)],

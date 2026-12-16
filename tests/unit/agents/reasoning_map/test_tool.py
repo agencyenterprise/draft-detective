@@ -26,6 +26,7 @@ WHERE = MapFiles(
     map_json="/r/reasoning-map.json",
     markdown="/r/reasoning-map.md",
     checks_dir="/r/map-checks",
+    intake="/r/intake.md",
 )
 GUARD = ReasoningMapMiddleware(WHERE)
 
@@ -150,3 +151,37 @@ def test_other_subagents_and_calls_without_a_map_pass_through() -> None:
     assert (
         isinstance(nothing, Command) and WHERE.markdown not in _update(nothing)["files"]
     )
+
+
+def _file(text: str, when: str) -> dict[str, Any]:
+    return {**create_file_data(text), "modified_at": when}
+
+
+def test_checks_from_an_earlier_pass_dont_stop_a_new_draft_being_renumbered() -> None:
+    held = {
+        REPORT_PATH: create_file_data(REPORT),
+        "/r/map-checks/C1.md": _file("C1: no findings", "2026-12-01T00:00:00+00:00"),
+        "/r/intake.md": _file("# Intake", "2026-12-02T00:00:00+00:00"),
+    }
+    written = _written_map(
+        _mapper_call(held, {WHERE.map_json: create_file_data(as_json(a_map()))})
+    )
+
+    assert [f["text"][:6] for f in written["facts"]] == ["In the", "Rents "]
+
+
+def test_an_unchanged_map_is_not_rewritten() -> None:
+    first = _mapper_call(
+        {REPORT_PATH: create_file_data(REPORT)},
+        {WHERE.map_json: create_file_data(as_json(a_map()))},
+    )
+    settled = _update(first)["files"]
+    held = {REPORT_PATH: create_file_data(REPORT), **settled}
+    # The mapper writes only its decisions; the task hands back the map it inherited.
+    again = _mapper_call(
+        held, {**settled, "/r/map-checks/decisions.md": create_file_data("…")}
+    )
+
+    files = _update(again)["files"]
+    assert files[WHERE.map_json] is settled[WHERE.map_json]
+    assert files[WHERE.markdown] is settled[WHERE.markdown]

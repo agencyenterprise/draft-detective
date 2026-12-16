@@ -7,9 +7,12 @@ where the first fact derived from it does. Items with no place keep their order,
 after the placed ones. Every link is rewritten to the new ids.
 """
 
+import re
+
 from lib.agents.reasoning_map.schema import MapItem, ReasoningMap
 
-_UNPLACED = 10**9
+_UNPLACED = 10**12
+_ID = re.compile(r"\b[RCFD][0-9]+\b")
 
 
 def in_report_order(m: ReasoningMap) -> ReasoningMap:
@@ -39,7 +42,10 @@ def in_report_order(m: ReasoningMap) -> ReasoningMap:
 
 
 def _position(item: MapItem) -> int:
-    return item.lines.start if item.lines else _UNPLACED
+    """Where the item's anchor starts in the report, by character: items that share
+    a line (a paragraph, a table row) are ordered too."""
+
+    return item.offset if item.offset is not None else _UNPLACED
 
 
 def _relabeled(
@@ -48,6 +54,14 @@ def _relabeled(
     def new(ids: list[str]) -> list[str]:
         return [renamed.get(i, i) for i in ids]
 
+    def retagged(text: str | None) -> str | None:
+        """Ids the mapper wrote in prose ("F2 and F3 show…"), renamed with the rest;
+        the report's own words (text, anchor) are left as they are."""
+
+        if not text:
+            return text
+        return _ID.sub(lambda hit: renamed.get(hit.group(0), hit.group(0)), text)
+
     def copy(item: MapItem) -> dict:
         data = item.model_dump()
         data["id"] = renamed[item.id]
@@ -55,9 +69,16 @@ def _relabeled(
             data["rests_on"] = new(data["rests_on"])
         if data.get("derived"):
             data["derived"]["data"] = new(data["derived"]["data"])
+            data["derived"]["method"] = retagged(data["derived"]["method"])
+        if data.get("because"):
+            for field in ("reason", "where"):
+                data["because"][field] = retagged(data["because"][field])
+        if data.get("cited"):
+            data["cited"] = retagged(data["cited"])
         return data
 
     dumped = m.model_dump()
+    dumped["notes"], dumped["audience"] = retagged(m.notes), retagged(m.audience)
     for prefix, name in (
         ("D", "data"),
         ("F", "facts"),

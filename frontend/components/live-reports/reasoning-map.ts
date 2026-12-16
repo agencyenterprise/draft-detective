@@ -24,7 +24,7 @@ export function mapItemTexts(map: string | undefined): Record<string, string> {
 }
 
 /** Where an item's own text ends and its links begin: after a sentence, what it rests on, why, where it's from. */
-export const ITEM_LINKS = /(?<=[."”)])\s+(?:Rests on|Because:|Derived:|Cited:|Supports|From:)[\s\S]*$/;
+export const ITEM_LINKS = /(?<=[."”)?!])\s+(?:Rests on|Because:|Derived:|Cited:|Supports|From:)[\s\S]*$/;
 
 /** Where the checks of the map write: one findings file per check, and the mapper's decisions. */
 export const MAP_DECISIONS = 'map-checks/decisions.md';

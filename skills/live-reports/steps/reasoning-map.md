@@ -133,7 +133,7 @@ Write the map as JSON to `reasoning-map.json`, so it can be read and checked as 
 - `basis` is `stated` (with `where`), `inferred` or `not explicit`, as under "The argument".
 - A fact is either `derived` (a method and the data it runs over) or `cited` (the source), never both.
 - A fact that reports a table's or figure's figures sets `"from_table": true`: its text is your sentence and its anchor the title, so the text needn't quote the anchor. Every other item's text quotes its anchor.
-- Links run one way, down: a recommendation rests on claims, a claim on facts, a derived fact on data. What an item supports is worked out from them, so don't write it.
+- Links run one way, down: a recommendation rests on claims, a claim on facts, a derived fact on data. What an item supports is worked out from them, so don't write it. A conclusion the report states without evidence rests on nothing (`"rests_on": []`), and its "because" says so (`not explicit`).
 - Every fact and data source is something an item rests on; leave out any that nothing does.
 - A data source may carry an `anchor` too, when the report names it in a sentence worth pointing to.
 - Use an empty list for a layer with nothing in it. `notes`, a string, holds anything the reader needs before the items, such as scope or reading notes.
@@ -186,10 +186,10 @@ Then decide the findings and revise the map, in one pass: the helper that drafte
 
 When two findings conflict, decide from the report, not from which check is more confident.
 
-Apply every accepted finding in one rewrite of `reasoning-map.json`, not one edit at a time, and check it again when you can. A new item takes the next free id of its kind, every link that should point to it is updated both ways, and the ids of the items that stay don't change. Then write `map-checks/decisions.md`: every finding, by the item it is about, with "accepted" or "rejected" and a few words on why, so the user can see what the checks raised and contest a rejection.
+Apply every accepted finding in one rewrite of `reasoning-map.json`, not one edit at a time. Then check it again when you can; otherwise write `reasoning-map.md` again from the revised JSON, so the readable map is the revised one. A new item takes the next free id of its kind, every link that should point to it is updated both ways, and the ids of the items that stay don't change. Then write `map-checks/decisions.md`: every finding, by the item it is about, with "accepted" or "rejected" and a few words on why, so the user can see what the checks raised and contest a rejection.
 
 ## Present the map
 
 Tell the user in a few sentences what the map holds (how many data sources, facts, claims and recommendations), how many findings the checks raised, and how many were accepted and rejected, naming the most important of each. Ask them to correct anything the map gets wrong about how the report reasons: a missing fact or claim, a wrong link, an argument the authors don't make. The research plan follows once they approve it.
 
-When the user asks for a change, edit the map in place and keep the ids of the items that stay, so earlier references still make sense. A new item takes the next free id of its kind.
+When the user asks for a change, edit `reasoning-map.json` in place and keep the ids of the items that stay, so earlier references still make sense; a new item takes the next free id of its kind. Then check it, or write `reasoning-map.md` again from it, so the two files never disagree. When a helper drafted the map, hand the change to that helper.

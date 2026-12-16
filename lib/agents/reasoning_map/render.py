@@ -45,7 +45,8 @@ def _supports(m: ReasoningMap) -> dict[str, list[str]]:
 def _line(item: MapItem, supports: dict[str, list[str]]) -> str:
     links = []
     if isinstance(item, Claim):
-        links.append(f"Rests on {', '.join(item.rests_on)}.")
+        if item.rests_on:
+            links.append(f"Rests on {', '.join(item.rests_on)}.")
         b = item.because
         basis = f"stated, {b.where}" if b.basis == "stated" and b.where else b.basis
         links.append(f"Because: {_sentence(b.reason, end=False)} ({basis}).")
@@ -63,7 +64,12 @@ def _line(item: MapItem, supports: dict[str, list[str]]) -> str:
 
 
 def _where(item: MapItem) -> str:
-    place = [item.section] if isinstance(item, AnchoredItem) else []
+    # An asterisk inside the bold label would end it early for the page's parser.
+    place = (
+        [" ".join(item.section.replace("*", "").split())]
+        if isinstance(item, AnchoredItem)
+        else []
+    )
     if item.lines:
         span = (
             item.lines.start
