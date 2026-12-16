@@ -195,7 +195,7 @@ RESEARCHER_PERMISSIONS = [
 MAP_CHECKS_DIR = f"{LIVE_REPORT_DIR}/map-checks"
 MAP_DECISIONS = f"{MAP_CHECKS_DIR}/decisions.md"
 MAP_FILES = MapFiles(
-    json=f"{LIVE_REPORT_DIR}/reasoning-map.json",
+    map_json=f"{LIVE_REPORT_DIR}/reasoning-map.json",
     markdown=f"{LIVE_REPORT_DIR}/reasoning-map.md",
     checks_dir=MAP_CHECKS_DIR,
 )
@@ -204,7 +204,7 @@ MAP_FILES = MapFiles(
 MAPPER_PERMISSIONS = [
     FilesystemPermission(
         operations=["write"],
-        paths=[MAP_FILES.json, MAP_DECISIONS],
+        paths=[MAP_FILES.map_json, MAP_DECISIONS],
         mode="allow",
     ),
     FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),

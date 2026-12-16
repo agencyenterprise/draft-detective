@@ -74,6 +74,13 @@ class DataSource(MapItem):
 class Fact(AnchoredItem):
     derived: Derived | None = None
     cited: str | None = None
+    from_table: bool = Field(
+        default=False,
+        description=(
+            "True for a fact that reports a table's or figure's figures: its text is "
+            "a sentence of its own, and its anchor the table's or figure's title."
+        ),
+    )
 
 
 class Claim(AnchoredItem):

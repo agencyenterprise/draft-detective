@@ -119,7 +119,7 @@ Write the map as JSON to `reasoning-map.json`, so it can be read and checked as 
   ],
   "facts": [
     {"id": "F1", "section": "<section heading>", "text": "<the report's sentence, edits in brackets>", "anchor": "<the report's sentence, verbatim>", "derived": {"method": "<method>", "data": ["D1"]}},
-    {"id": "F2", "section": "<Table 3, its title>", "text": "<one sentence reporting the table's figures>", "anchor": "<Table 3's title, verbatim>", "cited": "<the source as the report cites it>"}
+    {"id": "F2", "section": "<Table 3, its title>", "text": "<one sentence reporting the table's figures>", "anchor": "<Table 3's title, verbatim>", "from_table": true, "cited": "<the source as the report cites it>"}
   ],
   "claims": [
     {"id": "C1", "section": "<section heading>", "text": "<the report's sentence, edits in brackets>", "anchor": "<the report's sentence, verbatim>", "rests_on": ["F1", "F2"], "because": {"reason": "<the argument>", "basis": "stated", "where": "<where the report states it>"}}
@@ -132,6 +132,7 @@ Write the map as JSON to `reasoning-map.json`, so it can be read and checked as 
 
 - `basis` is `stated` (with `where`), `inferred` or `not explicit`, as under "The argument".
 - A fact is either `derived` (a method and the data it runs over) or `cited` (the source), never both.
+- A fact that reports a table's or figure's figures sets `"from_table": true`: its text is your sentence and its anchor the title, so the text needn't quote the anchor. Every other item's text quotes its anchor.
 - Links run one way, down: a recommendation rests on claims, a claim on facts, a derived fact on data. What an item supports is worked out from them, so don't write it.
 - Every fact and data source is something an item rests on; leave out any that nothing does.
 - A data source may carry an `anchor` too, when the report names it in a sentence worth pointing to.

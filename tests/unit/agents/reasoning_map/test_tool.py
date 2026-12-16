@@ -23,7 +23,7 @@ from tests.unit.agents.reasoning_map.map_fixture import (
 )
 
 WHERE = MapFiles(
-    json="/r/reasoning-map.json",
+    map_json="/r/reasoning-map.json",
     markdown="/r/reasoning-map.md",
     checks_dir="/r/map-checks",
 )
@@ -38,7 +38,7 @@ def _update(result: object) -> dict[str, Any]:
 def _files(map_json: str, **more: str) -> dict[str, Any]:
     return {
         REPORT_PATH: create_file_data(REPORT),
-        WHERE.json: create_file_data(map_json),
+        WHERE.map_json: create_file_data(map_json),
         **{path: create_file_data(text) for path, text in more.items()},
     }
 
@@ -96,13 +96,13 @@ def _mapper_call(
 
 def _written_map(result: ToolResult) -> dict[str, Any]:
     assert isinstance(result, Command)
-    return json.loads(file_data_to_string(_update(result)["files"][WHERE.json]))
+    return json.loads(file_data_to_string(_update(result)["files"][WHERE.map_json]))
 
 
 def test_a_first_draft_is_renumbered_in_report_order_and_rendered() -> None:
     result = _mapper_call(
         {REPORT_PATH: create_file_data(REPORT)},
-        {WHERE.json: create_file_data(as_json(a_map()))},
+        {WHERE.map_json: create_file_data(as_json(a_map()))},
     )
 
     written = _written_map(result)
@@ -120,7 +120,7 @@ def test_after_the_checks_the_ids_stay_as_the_mapper_left_them() -> None:
         "/r/map-checks/C1.md": create_file_data("C1: no findings"),
     }
     written = _written_map(
-        _mapper_call(held, {WHERE.json: create_file_data(as_json(a_map()))})
+        _mapper_call(held, {WHERE.map_json: create_file_data(as_json(a_map()))})
     )
 
     assert [f["text"][:6] for f in written["facts"]] == ["Rents ", "In the"]
@@ -131,7 +131,7 @@ def test_a_map_with_problems_goes_back_to_the_orchestrator() -> None:
     broken["recommendations"][0]["anchor"] = "States must act."
     result = _mapper_call(
         {REPORT_PATH: create_file_data(REPORT)},
-        {WHERE.json: create_file_data(as_json(broken))},
+        {WHERE.map_json: create_file_data(as_json(broken))},
     )
 
     assert isinstance(result, Command)
@@ -142,7 +142,7 @@ def test_a_map_with_problems_goes_back_to_the_orchestrator() -> None:
 
 
 def test_other_subagents_and_calls_without_a_map_pass_through() -> None:
-    returned = {WHERE.json: create_file_data(as_json(a_map()))}
+    returned = {WHERE.map_json: create_file_data(as_json(a_map()))}
     untouched = _mapper_call({}, returned, subagent="map-checker")
     assert isinstance(untouched, Command) and _update(untouched)["files"] == returned
 

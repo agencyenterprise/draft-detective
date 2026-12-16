@@ -109,3 +109,40 @@ def test_the_summary_caps_what_the_mapper_reads() -> None:
     assert text.startswith("The map has 50 problem(s)")
     assert "…and 10 more" in text
     assert summary([], lambda: "sound") == "sound"
+
+
+def test_a_table_fact_reports_figures_under_the_tables_title() -> None:
+    report = (
+        REPORT
+        + "\nTable 2. Rent Burden by Region\n\n| Region | Share |\n| North | 41% |\n"
+    )
+    m = a_map()
+    m["facts"].append(
+        {
+            "id": "F3",
+            "section": "Table 2. Rent Burden by Region",
+            "text": "In the North, 41 percent of renters were rent-burdened.",
+            "anchor": "Table 2. Rent Burden by Region",
+            "from_table": True,
+            "derived": {"method": "survey tabulation", "data": ["D1"]},
+        }
+    )
+    m["claims"][0]["rests_on"].append("F3")
+    reasoning_map = ReasoningMap.model_validate(m)
+
+    assert check_map(reasoning_map, report) == []
+    # Without the flag, the same fact fails: its text doesn't quote the title.
+    m["facts"][2]["from_table"] = False
+    assert check_map(ReasoningMap.model_validate(m), report)
+
+
+def test_a_repeated_sentence_pins_under_the_section_the_item_names() -> None:
+    report = (
+        "# Summary\n\nHousing has become unaffordable for most renters.\n\n"
+        "# Conclusions\n\nHousing has become unaffordable for most renters.\n"
+    )
+    anchor = "Housing has become unaffordable for most renters."
+
+    assert locate(anchor, report, section="Conclusions") == (7, 7)
+    assert locate(anchor, report, section="Summary") == (3, 3)
+    assert locate(anchor, report) == (3, 3)

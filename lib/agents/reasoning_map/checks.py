@@ -111,7 +111,7 @@ def _anchors(m: ReasoningMap, report: str) -> list[str]:
         anchor = getattr(item, "anchor", None)
         if not anchor:
             continue
-        found = locate(anchor, report, norm)
+        found = locate(anchor, report, norm, getattr(item, "section", None))
         if found is None:
             problems.append(
                 f"{item.id}: its anchor isn't in the report. Copy the report's words exactly: "
@@ -119,7 +119,9 @@ def _anchors(m: ReasoningMap, report: str) -> list[str]:
             )
             continue
         item.lines = Lines(start=found[0], end=found[1])
-        if item.id[0] != "D":
+        # A table's figures are reported in a sentence of the mapper's own, under the
+        # table's title; every other item quotes its anchor.
+        if item.id[0] != "D" and not getattr(item, "from_table", False):
             for missing in unquoted_fragments(item.text, anchor):
                 problems.append(
                     f"{item.id}: its text says {_short(missing)!r}, which its anchor doesn't. "

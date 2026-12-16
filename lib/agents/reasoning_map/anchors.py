@@ -7,15 +7,17 @@ a PDF hyphenated across lines. Everything else must match: an anchor is a quote.
 """
 
 import re
-from dataclasses import dataclass
+
+from pydantic import BaseModel, ConfigDict
 
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
 _DROPPED = set("*_`\\")
 
 
-@dataclass(frozen=True)
-class Normalized:
+class Normalized(BaseModel):
     """A text's normalized form, with each of its characters' offset in the original."""
+
+    model_config = ConfigDict(frozen=True)
 
     text: str
     origin: list[int]
@@ -46,7 +48,7 @@ def normalize(text: str) -> Normalized:
     if out and out[-1] == " ":
         out.pop()
         origin.pop()
-    return Normalized("".join(out), origin)
+    return Normalized(text="".join(out), origin=origin)
 
 
 def comparable(text: str) -> str:
@@ -54,24 +56,45 @@ def comparable(text: str) -> str:
 
 
 def locate(
-    anchor: str, report: str, report_norm: Normalized | None = None
+    anchor: str,
+    report: str,
+    report_norm: Normalized | None = None,
+    section: str | None = None,
 ) -> tuple[int, int] | None:
     """The 1-indexed first and last lines of the report the anchor covers, or None.
 
     Trailing punctuation and quotes on the anchor are ignored, so an anchor that ends
-    a sentence the report continues with a footnote marker still matches.
+    a sentence the report continues with a footnote marker still matches. When the
+    report says the same words more than once (a summary repeating its conclusions),
+    the anchor resolves to the occurrence under ``section``, the heading the item
+    names: the one its nearest preceding mention of that heading belongs to.
     """
 
     needle = comparable(anchor).strip(" .,;:\"'")
     if not needle:
         return None
     norm = report_norm or normalize(report)
-    at = norm.text.find(needle)
-    if at < 0:
+    hits = [m.start() for m in re.finditer(re.escape(needle), norm.text)]
+    if not hits:
         return None
+    at = _under_section(hits, norm.text, comparable(section or "").strip(" .,;:"))
     start = norm.origin[at]
     end = norm.origin[at + len(needle) - 1]
     return report.count("\n", 0, start) + 1, report.count("\n", 0, end) + 1
+
+
+def _under_section(hits: list[int], text: str, heading: str) -> int:
+    """Of several places, the one whose preceding mention of ``heading`` is nearest;
+    the first place when the heading is never mentioned before any of them."""
+
+    if len(hits) == 1 or not heading:
+        return hits[0]
+
+    def gap(at: int) -> int:
+        before = text.rfind(heading, 0, at)
+        return at - before if before >= 0 else len(text)
+
+    return min(hits, key=lambda at: (gap(at), at))
 
 
 _EDIT = re.compile(r"\[[^\]]*\]|…|\.\.\.")

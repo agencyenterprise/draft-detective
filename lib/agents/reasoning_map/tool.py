@@ -24,6 +24,7 @@ from langchain.tools import ToolRuntime, tool
 from langchain.tools.tool_node import ToolCallRequest
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
+from pydantic import BaseModel, ConfigDict
 
 from lib.agents.reasoning_map.checks import check_map, parse_map, summary
 from lib.agents.reasoning_map.order import in_report_order
@@ -34,12 +35,13 @@ from lib.agents.subagent_files import TASK_TOOL, ToolResult
 MAPPER = "mapper"
 
 
-@dataclasses.dataclass(frozen=True)
-class MapFiles:
+class MapFiles(BaseModel):
     """Where a live report keeps its map: the JSON the mapper writes, the readable
     map rendered from it, and the folder the map's checks write to."""
 
-    json: str
+    model_config = ConfigDict(frozen=True)
+
+    map_json: str
     markdown: str
     checks_dir: str
 
@@ -54,9 +56,9 @@ def checked(
 ) -> tuple[ReasoningMap | None, list[str]]:
     """The map in ``files``, with its lines filled in, and its problems."""
 
-    text = _text(files, where.json)
+    text = _text(files, where.map_json)
     if text is None:
-        return None, [f"There is no {where.json} yet: write the map there first."]
+        return None, [f"There is no {where.map_json} yet: write the map there first."]
     reasoning_map, problems = parse_map(text)
     if reasoning_map is None:
         return None, problems
@@ -132,7 +134,7 @@ class ReasoningMapMiddleware(AgentMiddleware[Any, Any, Any]):
         if not isinstance(result, Command) or not isinstance(result.update, Mapping):
             return result
         returned = result.update.get("files") or {}
-        if self.where.json not in returned:
+        if self.where.map_json not in returned:
             return result
         held = (request.state or {}).get("files") or {}
         reasoning_map, problems = checked({**held, **returned}, self.where)
@@ -143,9 +145,9 @@ class ReasoningMapMiddleware(AgentMiddleware[Any, Any, Any]):
             reasoning_map = in_report_order(reasoning_map)
         files = {
             **returned,
-            self.where.json: _written(
+            self.where.map_json: _written(
                 returned,
-                self.where.json,
+                self.where.map_json,
                 reasoning_map.model_dump_json(indent=2, exclude_none=True),
             ),
             self.where.markdown: _written(
