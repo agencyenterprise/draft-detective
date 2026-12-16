@@ -13,7 +13,8 @@ import {
   type Step,
 } from './live-report-state';
 import { MapChecks } from './map-checks';
-import { mapChecks } from './reasoning-map';
+import { MapView } from './map-view';
+import { mapChecks, mapJson } from './reasoning-map';
 import { intakeTime } from './run-step';
 import { Doc, ResearchProgress, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
@@ -94,7 +95,7 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
     const { decisions, findings } = mapChecks(files, intakeTime(files));
     return (
       <div className="flex flex-col gap-8">
-        <Doc markdown={content} onFileLink={onFileLink} />
+        <MapView markdown={content} json={mapJson(files)} onFileLink={onFileLink} />
         <MapChecks decisions={decisions} findings={findings} onFileLink={onFileLink} />
       </div>
     );

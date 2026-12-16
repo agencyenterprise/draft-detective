@@ -26,6 +26,24 @@ export function mapItemTexts(map: string | undefined): Record<string, string> {
 /** Where an item's own text ends and its links begin: after a sentence, what it rests on, why, where it's from. */
 export const ITEM_LINKS = /(?<=[."”)?!])\s+(?:Rests on|Because:|Derived:|Cited:|Supports|From:)[\s\S]*$/;
 
+/** The map as the mapper writes it; `reasoning-map.md` is rendered from it. */
+export const MAP_JSON = 'reasoning-map.json';
+
+/**
+ * The map's JSON as it stands, indented for reading, or null when the run has none
+ * (maps drafted before the JSON existed). JSON that doesn't parse is shown as written,
+ * so a map the mapper is still fixing can be read too.
+ */
+export function mapJson(files: RunFile[]): string | null {
+  const raw = files.find((f) => f.name === MAP_JSON)?.content;
+  if (!raw?.trim()) return null;
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
 /** Where the checks of the map write: one findings file per check, and the mapper's decisions. */
 export const MAP_DECISIONS = 'map-checks/decisions.md';
 

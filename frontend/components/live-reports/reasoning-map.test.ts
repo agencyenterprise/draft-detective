@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { mapItemTexts } from './reasoning-map';
+import { mapItemTexts, mapJson } from './reasoning-map';
+import type { RunFile } from './live-report-state';
 
 describe('mapItemTexts', () => {
   it('keeps only the item text, however the quoted sentence ends', () => {
@@ -16,5 +17,21 @@ describe('mapItemTexts', () => {
       R1: 'States must act now!',
       F1: 'Rents rose.',
     });
+  });
+});
+
+describe('mapJson', () => {
+  const file = (content: string): RunFile => ({ name: 'reasoning-map.json', content });
+
+  it('indents the map for reading', () => {
+    expect(mapJson([file('{"report":"/attachments/r.md","facts":[]}')])).toBe(
+      '{\n  "report": "/attachments/r.md",\n  "facts": []\n}',
+    );
+  });
+
+  it('shows JSON that does not parse as written, and nothing for a run without one', () => {
+    expect(mapJson([file('{"report": ')])).toBe('{"report": ');
+    expect(mapJson([{ name: 'reasoning-map.md', content: '# Reasoning map' }])).toBeNull();
+    expect(mapJson([file('  ')])).toBeNull();
   });
 });
