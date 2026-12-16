@@ -19,11 +19,12 @@ Two people mapping the same report should arrive at the same items in nearly the
 ### How an item is written
 
 - **In the report's words.** Each claim, recommendation and fact is the sentence the report states it in, quoted without quotation marks. Edit it only to make it stand alone, and mark every edit as a quotation would: square brackets for words you add or replace ("[The IRT model] fits the data better"), an ellipsis for words you cut. Always resolve a sentence that opens on "this", "these", "it", "they" or "such" ("[The IRT model] fits…"), and add in brackets scope the sentence leaves out but the report states nearby ("[In the 2024 survey,] 38 percent of renters…"). Brackets hold a few words, about ten at most: when a sentence needs more to stand alone, quote a different sentence that states the same thing, such as the one in the body that gives its scope. An ellipsis cuts words within one sentence; never use it to join sentences into one item. Keep hedges and modal verbs exactly as written ("may", "is likely to", "should consider").
-- **Where to quote from.** When the report says the same thing in several places, quote it from the place its layer calls for, so every mapping picks the same sentence: a recommendation from where the report lists its recommendations; a claim from the conclusions section (from the summary's key findings only when the conclusions don't state it); a fact from the body section that presents the evidence and states its scope, never from the summary or the conclusions' recap of it.
-- **Figures from a table or a figure.** When a fact exists only as numbers in a table or a figure, write one plain sentence that reports them, with the table's or figure's number and title in the location.
+- **Where to quote from.** When the report says the same thing in several places, quote it from the place its layer calls for, so every mapping picks the same sentence: a recommendation from where the report lists its recommendations (the first such list, when it lists them more than once, as below); a claim from the conclusions section (from the summary's key findings only when the conclusions don't state it); a fact from the body section that presents the evidence and states its scope, never from the summary or the conclusions' recap of it.
+- **Its anchor, verbatim.** Each claim, recommendation and fact also records its anchor: the report's words it comes from, copied exactly, character for character, with nothing added or left out. That is the sentence quoted, or the consecutive sentences when an item merges sentences that repeat one assertion. The item's text is the anchor with your edits: every word outside square brackets and ellipses must be in the anchor, in the same order. The anchor is how the item is found in the report, so copy it from the report, never from memory or from the summary's restatement.
+- **Figures from a table or a figure.** When a fact exists only as numbers in a table or a figure, write one plain sentence that reports them, with the table's or figure's number and title in the location. Its anchor is the table's or figure's title, as printed.
 - **One location.** The location in parentheses is the heading of the section the sentence comes from, as the report writes it: one section, not a list.
 - **The report's actors.** Name whoever should act as the report names them ("evaluators", "state attorneys general"); don't generalize or rename them.
-- **Report order.** Within each layer, list items in the order the report first states them, so ids follow the report.
+- **Report order.** Within each layer, list items in the order the report first states them, so ids follow the report. Where the map is checked by code, ids may be renumbered into that order after the first draft.
 
 ### How big an item is
 
@@ -41,6 +42,7 @@ Who the report is for, as the intake describes it, in a few sentences. Where the
 What the report says should be done, and by whom. Which statements count:
 
 - When the report presents its recommendations as such (a numbered or bulleted list, a "Recommendations", "Priority needs" or similar section, or a list in the summary), map exactly those, one item per entry, and nothing else as a recommendation. When an entry has sub-points, the sub-points are part of the entry, not items of their own.
+- When it presents them more than once (in the summary and again in a closing section, or in a list and again in a table), map the first such list in the report and quote every entry from it, even where a later one words an entry more fully. A later presentation adds no items and no anchors: use it only to understand an entry, or to add in brackets scope the first list leaves out. Take an entry from a later list only when the first one leaves it out.
 - When it presents a longer list of other needs, options or ideas beside its recommendations (a table of every need a workshop raised, say), that list is not a set of recommendations: map it as one fact, citing the table or section, if a claim rests on it.
 - Only when the report presents no recommendations as such, map the calls to action its conclusions make, one per sentence.
 
@@ -99,7 +101,43 @@ Mark where it comes from:
 
 Never present an inferred argument as the authors' own words.
 
-## Write `reasoning-map.md`
+## Write the map
+
+Write the map as JSON to `reasoning-map.json`, so it can be read and checked as data. The readable `reasoning-map.md` is made from it:
+
+- **When you have a way to check the map** (a tool that checks `reasoning-map.json`), write only the JSON, check it after every write or edit, and fix what the check reports until it says the map is sound. The check renders `reasoning-map.md` for you; never edit that file by hand.
+- **Otherwise,** write both files: the JSON, then `reasoning-map.md` from it in the format below. Check the JSON yourself against the rules under "The JSON" first.
+
+### The JSON
+
+```json
+{
+  "report": "<the report's path, as you were given it>",
+  "audience": "<who the report is for and what they are after, in a few sentences>",
+  "data": [
+    {"id": "D1", "text": "<the series or dataset as the report names it, its publisher, and the edition or year the report used>"}
+  ],
+  "facts": [
+    {"id": "F1", "section": "<section heading>", "text": "<the report's sentence, edits in brackets>", "anchor": "<the report's sentence, verbatim>", "derived": {"method": "<method>", "data": ["D1"]}},
+    {"id": "F2", "section": "<Table 3, its title>", "text": "<one sentence reporting the table's figures>", "anchor": "<Table 3's title, verbatim>", "cited": "<the source as the report cites it>"}
+  ],
+  "claims": [
+    {"id": "C1", "section": "<section heading>", "text": "<the report's sentence, edits in brackets>", "anchor": "<the report's sentence, verbatim>", "rests_on": ["F1", "F2"], "because": {"reason": "<the argument>", "basis": "stated", "where": "<where the report states it>"}}
+  ],
+  "recommendations": [
+    {"id": "R1", "section": "<section heading>", "text": "<the report's sentence, edits in brackets>", "anchor": "<the report's sentence, verbatim>", "rests_on": ["C1"], "because": {"reason": "<the goal or reasoning>", "basis": "inferred"}}
+  ]
+}
+```
+
+- `basis` is `stated` (with `where`), `inferred` or `not explicit`, as under "The argument".
+- A fact is either `derived` (a method and the data it runs over) or `cited` (the source), never both.
+- Links run one way, down: a recommendation rests on claims, a claim on facts, a derived fact on data. What an item supports is worked out from them, so don't write it.
+- Every fact and data source is something an item rests on; leave out any that nothing does.
+- A data source may carry an `anchor` too, when the report names it in a sentence worth pointing to.
+- Use an empty list for a layer with nothing in it. `notes`, a string, holds anything the reader needs before the items, such as scope or reading notes.
+
+### `reasoning-map.md`
 
 ```markdown
 # Reasoning map
@@ -132,7 +170,7 @@ How the report reasons, from its data up to its recommendations.
 - …
 ```
 
-Leave out a section that has nothing in it, such as Data for a report built on literature alone, or Recommendations and Audience for a report that makes no recommendations.
+Leave out a section that has nothing in it, such as Data for a report built on literature alone, or Recommendations and Audience for a report that makes no recommendations. When the map is rendered for you, the location also gives the lines of the report the anchor covers (`**F1 (Methods; lines 212–213).**`).
 
 Write ids as plain text, as the template does (`**F1 (Methods).**`, `Rests on F1, F2`): no HTML anchors and no Markdown links around them. Wherever the map is shown, the ids are linked for the reader.
 
@@ -147,7 +185,7 @@ Then decide the findings and revise the map, in one pass: the helper that drafte
 
 When two findings conflict, decide from the report, not from which check is more confident.
 
-Apply every accepted finding in one rewrite of the map, not one edit at a time. A new item takes the next free id of its kind, every link that should point to it is updated both ways, and the ids of the items that stay don't change. Then write `map-checks/decisions.md`: every finding, by the item it is about, with "accepted" or "rejected" and a few words on why, so the user can see what the checks raised and contest a rejection.
+Apply every accepted finding in one rewrite of `reasoning-map.json`, not one edit at a time, and check it again when you can. A new item takes the next free id of its kind, every link that should point to it is updated both ways, and the ids of the items that stay don't change. Then write `map-checks/decisions.md`: every finding, by the item it is about, with "accepted" or "rejected" and a few words on why, so the user can see what the checks raised and contest a rejection.
 
 ## Present the map
 
