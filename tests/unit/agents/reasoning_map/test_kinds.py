@@ -421,3 +421,49 @@ def test_a_footnote_prints_no_value_and_a_signed_exponent_stays() -> None:
     assert _check({**fact, "text": "North 7 percent."}, report)
     assert _check({**fact, "text": "North 6 percent."}, report)
     assert comparable("10⁻³") != comparable("10⁻⁵")
+
+
+def test_a_footnote_link_in_the_text_is_no_bracketed_scope() -> None:
+    report = (
+        REPORT
+        + "\nTable 2. Rents\n\n| Region | Share |\n| --- | --- |\n| North | 41%[[7]](#footnote-6) |\n"
+    )
+    fact = _table_fact(
+        "North 41%[[7]](#footnote-6).",
+        anchor="Table 2. Rents",
+        section="Table 2. Rents",
+    )
+
+    assert _check(fact, report) == []
+
+
+def test_an_unpunctuated_caption_ends_the_table_before_it() -> None:
+    report = (
+        REPORT
+        + "\nTABLE 1.1 Results\n\nNorth 41\n\nTABLE 1.2 Other Results\n\nSouth 99\n"
+    )
+    fact = _table_fact(
+        "North 41.",
+        label="Table 1.1",
+        anchor="TABLE 1.1 Results",
+        section="TABLE 1.1 Results",
+    )
+    prose = (
+        REPORT
+        + "\nTable 2. Rents\n\nNorth 41\n\nTable 2 shows that rents rose by 12 percent.\n"
+    )
+
+    assert _check(fact, report) == []
+    assert _check({**fact, "text": "North 99."}, report)
+    # Prose citing a table, lowercase after its number, doesn't end the table.
+    assert (
+        _check(
+            _table_fact(
+                "Rents rose by 12 percent.",
+                anchor="Table 2. Rents",
+                section="Table 2. Rents",
+            ),
+            prose,
+        )
+        == []
+    )

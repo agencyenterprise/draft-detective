@@ -57,8 +57,11 @@ _REFERENCE = re.compile(
 )
 _HEADING = re.compile(r"^#{1,6}\s")
 # Another table's or figure's title ends this one: "Table 3. Rents", "Figure 2:".
+# The number is followed by punctuation, the end of the line, or a capitalized title
+# ("TABLE 1.2 Other Results"); prose that cites a table ("Table 2 shows…") goes on in
+# lowercase and doesn't end anything.
 _CAPTION = re.compile(
-    r"^\W*(?:Table|Figure|Exhibit|Chart)\s+[A-Z]?[\d.]*\d[a-z]?\W*(?:[.:—–-]\s|$)", re.I
+    r"^\W*(?i:table|figure|exhibit|chart)\s+[A-Z]?[\d.]*\d[a-z]?\W*(?:[.:—–-]\s|$|\s+[A-Z])"
 )
 _NOTE = re.compile(r"^\W*(?:notes?|sources?)\b\W*:", re.I)
 # Where a converter left an image: "<!-- image -->", "![Figure 1](…)". Read as a blank
@@ -81,7 +84,9 @@ def unprinted(fact: Fact, report: str, first: int, last: int) -> list[str]:
     nearby = _values(read(lines, first - 1, last - 1))
     anywhere: set[Decimal] | None = None
     missing = []
-    for part, bracketed in _parts(fact.text):
+    # A footnote link copied into the text ("41%[[7]](#footnote-6)") holds brackets of
+    # its own: it goes before the text is split at its [bracketed] scope.
+    for part, bracketed in _parts(without_marks(fact.text)):
         for written, value in _numbers(part):
             if value in nearby:
                 continue
