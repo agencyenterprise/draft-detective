@@ -11,7 +11,7 @@ import {
   verdictOf,
   type RunFile,
 } from './live-report-state';
-import { mapChecks } from './reasoning-map';
+import { mapChecked } from './reasoning-map';
 
 const file = (name: string, content = '') => ({ name, content });
 
@@ -214,37 +214,19 @@ describe('verdictKind', () => {
   });
 });
 
-describe('mapChecks', () => {
-  it('gives the decisions and each check, recommendations first and the whole map last', () => {
-    const files = [
-      file('reasoning-map.md', '# Reasoning map'),
-      file('map-checks/map.md', 'Map: no findings'),
-      file('map-checks/C10.md', 'C10: no findings'),
-      file('map-checks/decisions.md', '# Decisions'),
-      file('map-checks/C2.md', 'C2: 1 findings'),
-      file('map-checks/R1.md', 'R1: no findings'),
-    ];
-    const { decisions, findings } = mapChecks(files);
-    expect(decisions).toBe('# Decisions');
-    expect(findings.map((f) => f.name)).toEqual([
-      'map-checks/R1.md',
-      'map-checks/C2.md',
-      'map-checks/C10.md',
-      'map-checks/map.md',
-    ]);
+describe('mapChecked', () => {
+  const at = (name: string, modified_at: string) => ({ name, content: name, modified_at });
+
+  it('is true once the mapper has written its decisions on the checks', () => {
+    expect(
+      mapChecked([file('reasoning-map.md', '# Reasoning map'), file('map-checks/decisions.md', '# Decisions')]),
+    ).toBe(true);
   });
 
-  it("leaves out an earlier pass's checks, written before the intake changed", () => {
-    const at = (name: string, modified_at: string) => ({ name, content: name, modified_at });
-    const files = [
-      at('map-checks/decisions.md', '2026-12-09T10:00:00Z'),
-      at('map-checks/C1.md', '2026-12-09T09:50:00Z'),
-      at('map-checks/C2.md', '2026-12-09T11:10:00Z'),
-    ];
-    expect(mapChecks(files, '2026-12-09T11:00:00Z')).toEqual({ decisions: null, findings: [files[2]] });
-  });
-
-  it('is empty before the checks have run', () => {
-    expect(mapChecks([file('reasoning-map.md', '# Reasoning map')])).toEqual({ decisions: null, findings: [] });
+  it("is false before the checks finish, or with only an earlier pass's decisions", () => {
+    expect(mapChecked([file('reasoning-map.md', '# Reasoning map'), file('map-checks/C1.md', 'C1: no findings')])).toBe(
+      false,
+    );
+    expect(mapChecked([at('map-checks/decisions.md', '2026-12-09T10:00:00Z')], '2026-12-09T11:00:00Z')).toBe(false);
   });
 });

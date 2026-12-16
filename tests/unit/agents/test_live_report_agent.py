@@ -74,8 +74,10 @@ class TestBuild:
             "general-purpose",
         }
         assert subagents["researcher"]["tools"] == [{"type": "web_search"}]
-        for name in ("mapper", "map-checker", "synthesizer"):
+        for name in ("map-checker", "synthesizer"):
             assert subagents[name]["tools"] == [], name
+        # The mapper's one tool checks its map; it reads nothing outside the files.
+        assert [t.name for t in subagents["mapper"]["tools"]] == ["check_reasoning_map"]
 
     def test_every_subagent_records_its_model_calls_for_the_cost(self) -> None:
         # The general-purpose one included: build_deep_agent's own would not record.
@@ -167,11 +169,13 @@ class TestWhatSubagentsMayTouch:
             == "allow"
         )
 
-    def test_the_mapper_writes_only_the_map_and_its_decisions(self) -> None:
+    def test_the_mapper_writes_only_the_map_json_and_its_decisions(self) -> None:
         def check(operation: Any, path: str) -> str:
             return _check_fs_permission(MAPPER_PERMISSIONS, operation, path)
 
-        assert check("write", "/live-report/reasoning-map.md") == "allow"
+        assert check("write", "/live-report/reasoning-map.json") == "allow"
+        # The readable map is rendered from the JSON, never written by hand.
+        assert check("write", "/live-report/reasoning-map.md") == "deny"
         assert check("write", "/live-report/map-checks/decisions.md") == "allow"
         assert check("write", "/live-report/map-checks/C1.md") == "deny"
         assert check("write", "/live-report/intake.md") == "deny"

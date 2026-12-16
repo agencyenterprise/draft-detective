@@ -39,6 +39,11 @@ from lib.agents.deep_agent_setup import (
     general_purpose_subagent,
 )
 from lib.agents.llm_usage import LlmUsageMiddleware
+from lib.agents.reasoning_map.tool import (
+    MapFiles,
+    ReasoningMapMiddleware,
+    check_reasoning_map_tool,
+)
 from lib.agents.research_guard import ResearchGuardMiddleware
 from lib.config.llm_models import LLMModel, gpt_6_1_sol_model, web_search_tool
 from lib.services.chat.thread_state import READER_API_KEY
@@ -67,11 +72,16 @@ reply in a conversation, and read each step's instructions under \
 names its path. Read it with your file tools; `grep` and `read_file` with an \
 offset let you work through a long report.
 - Write every file the skill names under `{LIVE_REPORT_DIR}/` \
-(`{LIVE_REPORT_DIR}/intake.md`, `{LIVE_REPORT_DIR}/reasoning-map.md`, and so on). \
+(`{LIVE_REPORT_DIR}/intake.md`, `{LIVE_REPORT_DIR}/research-plan.md`, and so on). \
 The user sees these files beside the conversation, so edit them in place and \
 never keep a second copy.
 - The reasoning map: hand the report's path, the intake and the user's answers \
-to the `mapper` subagent, which writes `{LIVE_REPORT_DIR}/reasoning-map.md`. Then \
+to the `mapper` subagent, which writes `{LIVE_REPORT_DIR}/reasoning-map.json`; \
+`{LIVE_REPORT_DIR}/reasoning-map.md`, the readable map everyone reads, is rendered \
+from it. If the mapper's reply comes back with problems in the map, hand them back \
+to the mapper to fix before anything else. Never edit either map file yourself: \
+when the user asks for a change to the map, hand it to the `mapper`, which edits \
+the JSON, so the readable map stays in step. Then \
 start one `map-checker` per claim and recommendation of the map, and one for the \
 map as a whole, all in the same response so they run in parallel, each with the \
 report's path, the id it checks and its findings file \
@@ -144,18 +154,26 @@ its recommendations. Read `/skills/live-reports/SKILL.md` ("How a report is \
 built") and `/skills/live-reports/steps/reasoning-map.md` first and follow them, \
 up to "Check the map": others check the map, and the orchestrator presents it. \
 Read the report at the path you are given and the intake at \
-`{LIVE_REPORT_DIR}/intake.md`, with the user's answers you are given. Write \
-`{LIVE_REPORT_DIR}/reasoning-map.md` and touch no other file. Reply in one line: \
-how many data sources, facts, claims and recommendations the map holds.
+`{LIVE_REPORT_DIR}/intake.md`, with the user's answers you are given. Write the \
+map to `{LIVE_REPORT_DIR}/reasoning-map.json` and touch no other file: \
+`reasoning-map.md` is rendered from it for you. After every write or edit of the \
+map, call `check_reasoning_map` and fix what it reports, until it says the map is \
+sound. Reply in one line: how many data sources, facts, claims and \
+recommendations the map holds.
 
 When you are given the checks' findings files on a map you drafted, follow \
 "Check the map" in `steps/reasoning-map.md`: read every file, find each quoted \
 passage in the report (many searches in one response, not one per turn), accept \
 or reject each finding, apply the accepted ones in one rewrite of \
-`{LIVE_REPORT_DIR}/reasoning-map.md`, and write every decision to \
+`{LIVE_REPORT_DIR}/reasoning-map.json`, check it with `check_reasoning_map` until \
+it is sound, and write every decision to \
 `{LIVE_REPORT_DIR}/map-checks/decisions.md`. Then reply in a few lines: the map's \
 counts, how many findings were accepted and rejected, and the most important of \
-each.\
+each.
+
+When you are given a change the user asked for, make it in \
+`{LIVE_REPORT_DIR}/reasoning-map.json`, keeping the ids of the items that stay, \
+check it until it is sound, and reply in a line with what changed.\
 """
 
 MAP_CHECKER_PROMPT = f"""\
@@ -182,11 +200,18 @@ RESEARCHER_PERMISSIONS = [
 ]
 MAP_CHECKS_DIR = f"{LIVE_REPORT_DIR}/map-checks"
 MAP_DECISIONS = f"{MAP_CHECKS_DIR}/decisions.md"
-# The mapper drafts the map, then decides the checks' findings and records why.
+MAP_FILES = MapFiles(
+    map_json=f"{LIVE_REPORT_DIR}/reasoning-map.json",
+    markdown=f"{LIVE_REPORT_DIR}/reasoning-map.md",
+    checks_dir=MAP_CHECKS_DIR,
+    intake=f"{LIVE_REPORT_DIR}/intake.md",
+)
+# The mapper drafts the map, then decides the checks' findings and records why. It
+# writes the JSON only: the readable map is rendered from it, never edited by hand.
 MAPPER_PERMISSIONS = [
     FilesystemPermission(
         operations=["write"],
-        paths=[f"{LIVE_REPORT_DIR}/reasoning-map.md", MAP_DECISIONS],
+        paths=[MAP_FILES.map_json, MAP_DECISIONS],
         mode="allow",
     ),
     FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
@@ -225,13 +250,15 @@ def live_report_subagents(model: LLMModel) -> list[SubAgent]:
             "description": (
                 "Drafts the reasoning map (data, facts, claims, recommendations "
                 "and the arguments linking them) from the report and the approved "
-                "intake, and writes reasoning-map.md. Give it the report's path and "
+                "intake, and writes reasoning-map.json (reasoning-map.md is rendered "
+                "from it). Give it the report's path and "
                 "the user's answers to the intake's questions. After the checks, "
                 "give it the findings files: it decides them, revises the map once "
-                "and writes map-checks/decisions.md."
+                "and writes map-checks/decisions.md. Any change the user asks for "
+                "in the map goes through it too."
             ),
             "system_prompt": MAPPER_PROMPT,
-            "tools": [],
+            "tools": [check_reasoning_map_tool(MAP_FILES)],
             "permissions": MAPPER_PERMISSIONS,
         },
         {
@@ -292,6 +319,7 @@ def build_live_report_agent(
         tools=[],
         middleware=[
             ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research", MAP_CHECKS_DIR),
+            ReasoningMapMiddleware(MAP_FILES),
             LlmUsageMiddleware(),
         ],
         subagents=live_report_subagents(model),

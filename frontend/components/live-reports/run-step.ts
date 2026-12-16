@@ -19,7 +19,7 @@ import {
   type RunFile,
   type Step,
 } from './live-report-state';
-import { mapChecks } from './reasoning-map';
+import { mapChecked } from './reasoning-map';
 
 /** The messages that send the run into research. */
 const RESEARCH_GO: string[] = [MESSAGES.approvePlan, MESSAGES.resumeResearch, MESSAGES.approveRevisedPlan];
@@ -130,7 +130,7 @@ export function shownSteps(files: RunFile[], step: Step): Step[] {
  * would skip the checks.
  */
 export function mapAction(files: RunFile[], working: boolean): 'approve' | 'finish' {
-  return working || mapChecks(files, intakeTime(files)).decisions !== null ? 'approve' : 'finish';
+  return working || mapChecked(files, intakeTime(files)) ? 'approve' : 'finish';
 }
 
 /** When the intake was last written: the start of the current mapping pass. */
