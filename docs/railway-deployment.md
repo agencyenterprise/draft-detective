@@ -29,14 +29,14 @@ Create these services in your Railway project:
 
 The migrations enable the `vector` extension, which Railway's PostgreSQL image doesn't include. After adding the database, open its **Settings** and change the source image to `pgvector/pgvector:pg<major>`, where `<major>` is the PostgreSQL major version of the image Railway deployed (the tag on its source image, such as `17`). The data on the volume was initialized at that major, and an image of another major won't start on it. `docker-compose.yml` and `k8s/` run the same image, at `pg16`. The service keeps its volume and variables, `DATABASE_URL` among them. Without the change, the backend's first pre-deploy migration fails with `extension "vector" is not available`. Railway's in-place major version upgrade supports only its own image, so a later upgrade to a new major is a dump and restore.
 
-The two `railway.toml` files set each service's build and deploy settings: the Dockerfile builder, the start command, the health check and, for the backend, the migrations. They set nothing else. Variables and the uploads volume are set on each service in the dashboard, as below.
+The two `railway.toml` files set each service's build and deploy settings: the Dockerfile builder, the start command, the health check, the restart policy and, for the backend, the migrations. They set nothing else. Variables and the uploads volume are set on each service in the dashboard, as below.
 
-> **Note:** Railway has deprecated `railway.toml` (Config as Code) in favour of Infrastructure as Code (`.railway/railway.ts`). Services that already use the file keep it until 2026-12-01. A service created since the deprecation ignores the file, so enter its settings under the service's **Settings** instead:
+> **Note:** Railway has deprecated `railway.toml` (Config as Code) in favour of Infrastructure as Code (`.railway/railway.ts`). A service created since the deprecation can't opt into the file, and a service that already uses it stops reading it on 2027-01-01, Railway's hard cutoff. Enter these settings under the service's **Settings** instead, and on an existing service do it before the cutoff:
 >
-> - **Backend:** pre-deploy command `uv run alembic upgrade head` and health check path `/api/health`.
-> - **Frontend:** root directory `frontend/` and health check path `/api/health`.
+> - **Backend:** pre-deploy command `uv run alembic upgrade head`, health check path `/api/health` and restart policy **Always**.
+> - **Frontend:** root directory `frontend/`, health check path `/api/health` and restart policy **Always**.
 >
-> Both build from their Dockerfile, whose `CMD` already starts the service. Without the backend's pre-deploy command, no migrations run and the backend starts against an empty database.
+> Both build from their Dockerfile, whose `CMD` already starts the service. Without the backend's pre-deploy command, no migrations run: the backend starts against an empty database, or against the old schema after a release that adds a migration.
 
 ### 3. Add the Uploads Volume
 
