@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.14.0] - 2026-12-16
+
+### Added
+- Added a Failures tab to the usage dashboard, with failure causes, recent failed runs, document-size breakdowns, and assessment filters. (#1216)
+- Added the ability to view and reopen past Word pane conversations for the current document. (#1214)
+
+### Changed
+- Live reports now validate reasoning maps and link each claim, fact, and recommendation to its source in the report. (#1219)
+- Updated the chat library to version 0.15.40 and its related packages. (#1223)
+- Corrected the Railway configuration cutoff to January 1, 2027, and documented the settings to enter before then. (#1222)
+- Updated agent guidance to require approval before running migrations and clarified that model-changing PRs normally include migrations. (#1220)
+
+### Fixed
+- Fixed reasoning-map matching for ligatures and other Unicode forms in reports. (#1225)
+- Fixed messages being sent to another conversation when multiple Word panes are open. (#1218)
+- Fixed the failed-runs table to show when runs failed rather than when they were created. (#1217)
+
+### Security
+- Updated semver to address a security advisory. (#1223)
+- Added tests for the HTML report frame’s isolation and content sanitization. (#1221)
+
+
 ## [v2.13.1] - 2026-12-12
 
 ### Fixed
