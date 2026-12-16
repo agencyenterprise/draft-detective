@@ -406,3 +406,18 @@ def test_a_table_doesnt_borrow_the_one_before_it() -> None:
     assert _check(fact, report) == []
     assert _check({**fact, "text": "Respirator factor 200."}, report)
     assert _check({**fact, "text": "Tested in 2019."}, report)
+
+
+def test_a_footnote_prints_no_value_and_a_signed_exponent_stays() -> None:
+    report = (
+        REPORT
+        + "\nTable 2. Rents\n\n| Region | Share |\n| --- | --- |\n| North | 41%[[7]](#footnote-6) |\n"
+    )
+    fact = _table_fact(
+        "North 41 percent.", anchor="Table 2. Rents", section="Table 2. Rents"
+    )
+
+    assert _check(fact, report) == []
+    assert _check({**fact, "text": "North 7 percent."}, report)
+    assert _check({**fact, "text": "North 6 percent."}, report)
+    assert comparable("10⁻³") != comparable("10⁻⁵")

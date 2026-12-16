@@ -33,9 +33,10 @@ _NOISE = re.compile(
     # A Word footnote as the converter links it ("items.[[3]](#footnote-4) Rather"),
     # and a Markdown one ("[^3]").
     r"\[\[\d+\]\]\(#[^)\s]*\)|\[\^[^\]\s]+\]"
-    # A note number set in superscript after a word ("rent¹²"); after a digit, or
-    # another superscript digit, it is an exponent ("10²", "10¹²") and stays.
-    r"|(?<=[^\d\s⁰¹²³⁴⁵⁶⁷⁸⁹])(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|<sup>[\d,\s]+</sup>)"
+    # A note number set in superscript after a word ("rent¹²"); after a digit, another
+    # superscript digit or a superscript sign, it is an exponent ("10²", "10¹²",
+    # "10⁻³") and stays.
+    r"|(?<=[^\d\s⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺])(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|<sup>[\d,\s]+</sup>)"
     # A Markdown heading's marker, so a title split over a number line and a heading
     # ("TABLE 3.1" over "## Survey Results") reads as one.
     r"|^[ \t]*#{1,6}[ \t]+"

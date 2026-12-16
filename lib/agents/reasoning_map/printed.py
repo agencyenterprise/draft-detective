@@ -10,6 +10,7 @@ in the converted report, so a number read off a chart can't be told from one mad
 import re
 from decimal import Decimal
 
+from lib.agents.reasoning_map.folding import without_marks
 from lib.agents.reasoning_map.schema import Fact
 
 # How far past its title a table or figure is read, at most, when nothing ends it.
@@ -106,7 +107,8 @@ def _numbers(text: str) -> list[tuple[str, Decimal]]:
     """Each number in the text, as written and as a value. Equal values compare equal
     however they are printed: "0.40" and ".4", "1,666" and "1666", "nine" and "9"."""
 
-    text = _REFERENCE.sub(" ", text)
+    # A footnote's marker or link ("41%[[7]](#footnote-6)") prints no value.
+    text = without_marks(_REFERENCE.sub(" ", text))
     found = [(n, _value(n)) for n in _NUMBER.findall(text)]
     for m in _WORD.finditer(text):
         tens, unit, small = (g.lower() if g else g for g in m.groups())
