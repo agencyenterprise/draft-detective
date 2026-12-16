@@ -167,11 +167,12 @@ select(File).where(File.project_id == project_id)            # mypy error: bool
 
 ### Always ask before running Alembic
 
-Alembic changes the user's dev database, which every worker and private instance shares. Never run it without the user's approval. When you change a model in `lib/models/`:
+Alembic changes the user's dev database, which every worker and private instance shares. Never apply a migration without the user's approval. When you change a model in `lib/models/`:
 
-1. Ask the user whether you may generate and apply the migration, and say what it changes (e.g. "adds `title` to `microsoft_word_chat_threads`").
-2. Once they approve, generate it and read it. Autogenerate diffs the models against that database, so when the database lags or leads your branch it picks up changes that aren't yours: remove them.
-3. Apply it, and include it in your change.
+1. Generate the migration and read it. Generating only writes a file. Autogenerate diffs the models against the dev database, so when that database lags or leads your branch it picks up changes that aren't yours: remove them.
+2. Check that `down_revision` is the base branch's current head, and that `uv run alembic heads` shows one head after you merge the base in. Deploys run `alembic upgrade head`, which fails on two heads, and CI doesn't catch it.
+3. Ask the user whether you may apply it. List the operations it runs and call out any `drop_table` or `drop_column`. Until the branch merges, other checkouts' Alembic commands fail on the revision only your branch knows. Say so.
+4. Once they approve, apply it and include it in your change. If the change is dropped, ask before downgrading the database from your checkout: no other checkout has the file to undo it.
 
 ```bash
 uv run alembic revision --autogenerate -m "description"
@@ -180,7 +181,7 @@ uv run alembic upgrade head
 
 Ask the same way before any other command that changes the schema (`downgrade`, `stamp`, or `upgrade` to apply migrations a merge brought in).
 
-A pull request that changes a model normally includes its migration in `alembic/versions/`. That's expected: a reviewer should check that the migration matches the model change, not that it exists.
+A pull request that changes a model normally includes its migration in `alembic/versions/`. That's expected: a reviewer should check that the migration matches the model change and follows the base branch's head, not that it exists.
 
 The test database needs no approval: the integration tests migrate it themselves, and `uv run python -m tests.integration_db --reset` rebuilds it. Both only ever touch a database whose name ends in `_test`.
 
