@@ -55,6 +55,21 @@ export function conversationOf(messages: ChatMessage[]): Exchange[] {
  * buttons take on it. While the agent works the page polls, so files appear as
  * they are written, including each research note.
  */
+/** One query's read, as React Query reports it. */
+interface Read {
+  isFetching: boolean;
+  dataUpdatedAt: number;
+}
+
+/**
+ * Whether ``reads`` (the files and messages) were read after the thread was last
+ * looked at, and nothing is reading still. When a turn ends the page reads them again:
+ * until then they may predate what the turn wrote last, such as the map's decisions.
+ */
+export function readSince(thread: Read, ...reads: Read[]): boolean {
+  return !thread.isFetching && reads.every((read) => !read.isFetching && read.dataUpdatedAt >= thread.dataUpdatedAt);
+}
+
 export function useLiveReport(threadId: string | null) {
   const queryClient = useQueryClient();
   // The layout keeps this hook mounted from one report to the next, so a turn's
@@ -162,8 +177,11 @@ export function useLiveReport(threadId: string | null) {
   const loading = enabled && (thread.isPending || files.isPending || messages.isPending);
   // A turn that ended before the map's checks finished (its worker restarted, say) is
   // carried on as soon as the page sees it: the turn lives on the server, outside React.
+  // Only on files and messages read since the turn was seen to end, or a turn that did
+  // finish the checks would look as if it hadn't.
   const finishMap =
     !loading &&
+    readSince(thread, files, messages) &&
     finishesMapAlone(fileList, {
       step,
       working,
