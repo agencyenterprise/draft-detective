@@ -4,12 +4,11 @@ Matching is on a normalized form of both texts, so typography a model can't be
 expected to copy exactly doesn't count: case, curly against straight quotes, dash
 kinds, hyphens (a PDF breaks "development" and "long-term" alike at a line end),
 runs of whitespace and line breaks, Markdown emphasis and escapes, and the forms
-Unicode has for one character (ligatures, "…", the hyphen, minus and soft hyphen
-characters). Everything else must match: an anchor is a quote.
+Unicode has for a few characters (ligatures, "…", space, hyphen and minus
+characters, soft hyphens). Everything else must match: an anchor is a quote.
 """
 
 import re
-import unicodedata
 
 from pydantic import BaseModel, ConfigDict
 
@@ -20,16 +19,25 @@ _DROPPED = set("*_`\\")
 # behind. Next to a digit they carry meaning (a minus sign, "10–20") and are kept,
 # as "-".
 _HYPHENS = set("-–—")
-# Read as the ASCII forms above before anything else. A soft hyphen marks where a word
-# may break, as "-" does at a line end. NFKC leaves these alone; it does the rest
-# (``_fold``).
-_DASH_FORMS = {
-    "\u00ad": "-",
-    "\u2010": "-",
-    "\u2011": "-",
-    "\u2012": "–",
-    "\u2212": "-",
+# Characters printed alike that extraction keeps as the file had them and a model
+# copying them may not, read as one form before anything else (``_fold``). Only these:
+# a wider fold (Unicode's NFKC) would also read "10²" as "102" and "1½" as "11⁄2".
+_FORMS = {
+    **dict.fromkeys("\u2010\u2011\u2212", "-"),  # hyphens and the minus sign
+    "\u2012": "–",  # figure dash
+    **{chr(c): " " for c in (0xA0, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000)},
+    "…": "...",
+    "ﬀ": "ff",
+    "ﬁ": "fi",
+    "ﬂ": "fl",
+    "ﬃ": "ffi",
+    "ﬄ": "ffl",
+    "ﬅ": "st",
+    "ﬆ": "st",
 }
+# A soft hyphen only marks where a word may break: it and the line break after it go,
+# whatever the case of the letter that follows.
+_SOFT_HYPHEN = "\u00ad"
 
 
 class Normalized(BaseModel):
@@ -42,14 +50,18 @@ class Normalized(BaseModel):
 
 
 def _fold(text: str) -> tuple[str, list[int]]:
-    """The text with each character in its compatibility form ("ﬁ" as "fi", "…" as
-    "...", a non-breaking space as a space), and each character's offset in ``text``.
-    Extraction keeps whichever form the file had, and a model copying it may not."""
+    """The text with each of ``_FORMS`` in its plain form and soft hyphens gone, and
+    each character's offset in ``text``."""
 
     out: list[str] = []
     origin: list[int] = []
+    broken = False  # just after a soft hyphen: the line break that follows goes too
     for i, ch in enumerate(text):
-        folded = _DASH_FORMS.get(ch) or unicodedata.normalize("NFKC", ch)
+        if ch == _SOFT_HYPHEN or (broken and ch.isspace()):
+            broken = True
+            continue
+        broken = False
+        folded = _FORMS.get(ch, ch)
         out.extend(folded)
         origin.extend([i] * len(folded))
     return "".join(out), origin
