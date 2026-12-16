@@ -78,6 +78,10 @@ jobs:
       # The image docker-compose.yml runs locally, so pgvector is available to the migrations.
       postgres:
         image: pgvector/pgvector:pg16
+        # Anonymous pulls share the runner's rate limit and fail with 429.
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_DB: ai_reviewer
           POSTGRES_USER: ai_reviewer_user
