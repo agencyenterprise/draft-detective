@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { setApiKeyApiUsersMeApiKeyPut } from '@/lib/generated-api';
 import { USER_ME_QUERY_KEY } from '@/lib/hooks/use-user-me';
-import { getErrorDetail } from '@/lib/api-error';
+import { getErrorMessage } from '@/lib/api-error';
 import { Loader2 } from 'lucide-react';
 
 /** Lets the rest of the page see a save in flight (`useIsMutating`). */
@@ -40,7 +40,7 @@ export function ApiKeyForm({ submitLabel = 'Save key', disabled = false, onSubmi
       setError(null);
       await queryClient.invalidateQueries({ queryKey: USER_ME_QUERY_KEY });
     },
-    onError: (err: unknown) => setError(getErrorDetail(err, 'Failed to save API key. Please check that it is valid.')),
+    onError: (err: unknown) => setError(getErrorMessage(err, 'Failed to save API key. Please check that it is valid.')),
   });
 
   const handleSubmit = (e: React.FormEvent) => {

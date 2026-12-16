@@ -1,6 +1,6 @@
 'use client';
 
-import { getErrorDetail, isApiError } from '@/lib/api-error';
+import { getErrorMessage, isApiError } from '@/lib/api-error';
 import { fetchThreadMessages, FOLLOW_INTERVAL_MS } from '@/lib/chat/follow';
 import { streamChatTurn } from '@/lib/chat/stream';
 import type { ChatMessage } from '@/lib/chat/turn';
@@ -145,7 +145,7 @@ export function useLiveReport(threadId: string | null) {
         if (event.t === 'tool_result') queryClient.invalidateQueries({ queryKey: [...liveReportKey(id), 'files'] });
       }
     } catch (caught) {
-      setError(id, getErrorDetail(caught, 'The agent could not take that message.'));
+      setError(id, getErrorMessage(caught, 'The agent could not take that message.'));
     } finally {
       setSending(id, false);
       await queryClient.invalidateQueries({ queryKey: liveReportKey(id) });
@@ -183,7 +183,7 @@ export function useLiveReport(threadId: string | null) {
       try {
         await cancelChatTurnApiChatThreadsThreadIdCancelPost({ path: { thread_id: threadId } });
       } catch (caught) {
-        setError(threadId, getErrorDetail(caught, 'The agent may still be working: stopping it failed. Try again.'));
+        setError(threadId, getErrorMessage(caught, 'The agent may still be working: stopping it failed. Try again.'));
       }
       await refresh();
     },
@@ -198,7 +198,7 @@ export function useLiveReport(threadId: string | null) {
         onCreated(created.id);
         await send(MESSAGES.start, created.id, [{ name: file.name, text }]);
       } catch (caught) {
-        setError(NEW, getErrorDetail(caught, `Could not read "${file.name}".`));
+        setError(NEW, getErrorMessage(caught, `Could not read "${file.name}".`));
         setSending(NEW, false);
       }
     },
