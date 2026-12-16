@@ -16,6 +16,8 @@ describe('getErrorMessage', () => {
     ['an API error with no reason, not "HTTP <status>"', new ApiError(502)],
     ['an API error with a blank reason', new ApiError(422, '')],
     ['a network failure, not "Failed to fetch"', new TypeError('Failed to fetch')],
+    ["a cut-off stream, not the parser's text", new SyntaxError('Unexpected end of JSON input')],
+    ['an aborted request', new DOMException('The operation was aborted.', 'AbortError')],
     ['a non-error value', 'boom'],
   ])('shows the fallback for %s', (_case, error) => {
     expect(getErrorMessage(error, 'fallback')).toBe('fallback');
