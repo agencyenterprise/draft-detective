@@ -3,8 +3,9 @@
 Matching is on a normalized form of both texts, so typography a model can't be
 expected to copy exactly doesn't count: case, curly against straight quotes, dash
 kinds, hyphens (a PDF breaks "development" and "long-term" alike at a line end),
-runs of whitespace and line breaks, and Markdown emphasis and escapes. Everything
-else must match: an anchor is a quote.
+runs of whitespace and line breaks, Markdown emphasis and escapes, and the forms
+Unicode has for a few characters (ligatures, "…", space, hyphen and minus
+characters, soft hyphens). Everything else must match: an anchor is a quote.
 """
 
 import re
@@ -18,6 +19,25 @@ _DROPPED = set("*_`\\")
 # behind. Next to a digit they carry meaning (a minus sign, "10–20") and are kept,
 # as "-".
 _HYPHENS = set("-–—")
+# Characters printed alike that extraction keeps as the file had them and a model
+# copying them may not, read as one form before anything else (``_fold``). Only these:
+# a wider fold (Unicode's NFKC) would also read "10²" as "102" and "1½" as "11⁄2".
+_FORMS = {
+    **dict.fromkeys("\u2010\u2011\u2212", "-"),  # hyphens and the minus sign
+    "\u2012": "–",  # figure dash
+    **{chr(c): " " for c in (0xA0, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000)},
+    "…": "...",
+    "ﬀ": "ff",
+    "ﬁ": "fi",
+    "ﬂ": "fl",
+    "ﬃ": "ffi",
+    "ﬄ": "ffl",
+    "ﬅ": "st",
+    "ﬆ": "st",
+}
+# A soft hyphen only marks where a word may break: it and the line break after it go,
+# whatever the case of the letter that follows.
+_SOFT_HYPHEN = "\u00ad"
 
 
 class Normalized(BaseModel):
@@ -29,7 +49,26 @@ class Normalized(BaseModel):
     origin: list[int]
 
 
+def _fold(text: str) -> tuple[str, list[int]]:
+    """The text with each of ``_FORMS`` in its plain form and soft hyphens gone, and
+    each character's offset in ``text``."""
+
+    out: list[str] = []
+    origin: list[int] = []
+    broken = False  # just after a soft hyphen: the line break that follows goes too
+    for i, ch in enumerate(text):
+        if ch == _SOFT_HYPHEN or (broken and ch.isspace()):
+            broken = True
+            continue
+        broken = False
+        folded = _FORMS.get(ch, ch)
+        out.extend(folded)
+        origin.extend([i] * len(folded))
+    return "".join(out), origin
+
+
 def normalize(text: str) -> Normalized:
+    text, at = _fold(text)
     out: list[str] = []
     origin: list[int] = []
     joined = False  # just after a dash whose following whitespace is dropped
@@ -40,7 +79,7 @@ def normalize(text: str) -> Normalized:
                 out.pop()
                 origin.pop()
             out.append("-")
-            origin.append(i)
+            origin.append(at[i])
             joined = True
             continue
         if ch in _HYPHENS:
@@ -51,7 +90,7 @@ def normalize(text: str) -> Normalized:
                 # read "pre covid", "percent—the" reads "percent the", and a caption
                 # after a page break inside a word ("pan-\nTable 3") stays apart.
                 out.append(" ")
-                origin.append(i)
+                origin.append(at[i])
             continue
         if ch in _DROPPED:
             continue
@@ -61,12 +100,12 @@ def normalize(text: str) -> Normalized:
         if ch.isspace():
             if out and out[-1] != " ":
                 out.append(" ")
-                origin.append(i)
+                origin.append(at[i])
             continue
         # Lowercasing can give more than one character ("İ"): each keeps this offset.
         for lowered in ch.translate(_QUOTES).lower():
             out.append(lowered)
-            origin.append(i)
+            origin.append(at[i])
     if out and out[-1] == " ":
         out.pop()
         origin.pop()

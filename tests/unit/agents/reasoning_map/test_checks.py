@@ -107,6 +107,38 @@ def test_typography_doesnt_stop_an_anchor_matching() -> None:
     )
 
 
+def test_unicode_forms_of_one_character_dont_stop_an_anchor_matching() -> None:
+    # A ligature and a soft hyphen from a PDF, a non-breaking space, a non-breaking
+    # hyphen, a minus sign and an ellipsis character from Word.
+    report = (
+        "The ﬁnancial burden of long\u2011term care fell by \u22122 percent "
+        "in 2020\u00a0\u2026 though devel\u00adop\u00ad\nment slowed.\n"
+    )
+
+    assert _lines(
+        locate(
+            "The financial burden of long-term care fell by -2 percent in 2020 ... "
+            "though development slowed.",
+            report,
+        )
+    ) == (1, 2)
+    assert locate("fell by 2 percent", report) is None
+
+
+def test_a_soft_hyphen_breaks_a_capitalized_word_too() -> None:
+    report = "## DEVEL\u00ad\nOPMENT GOALS\n"
+
+    assert _lines(locate("Development goals", report)) == (1, 2)
+
+
+def test_superscripts_fractions_and_symbols_stay_as_written() -> None:
+    report = "The dose was 10⁶ units for 1½ percent of Microsoft Excel™ users.\n"
+
+    assert locate("The dose was 106 units", report) is None
+    assert locate("2 percent", report) is None
+    assert _lines(locate("of Microsoft Excel", report)) == (1, 1)
+
+
 def test_a_missing_report_is_reported() -> None:
     reasoning_map = ReasoningMap.model_validate(a_map())
 
