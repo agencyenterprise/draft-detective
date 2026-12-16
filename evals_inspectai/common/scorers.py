@@ -1,5 +1,6 @@
 import asyncio
 import re
+import secrets
 import statistics
 from collections.abc import Callable, Mapping, Sequence
 from typing import TypeVar
@@ -58,7 +59,9 @@ def model_graded_check(
         target_from_metadata: If set, reads the target criterion from
             ``state.metadata[target_from_metadata]`` instead of ``target.text``.
         template: Grading prompt template with ``{question}``, ``{answer}``,
-            ``{criterion}``, and ``{instructions}`` placeholders.
+            ``{criterion}``, and ``{instructions}`` placeholders, and optionally
+            ``{grader_nonce}``, a fresh random code per call that Inspect's
+            default template puts in every field's markers.
         grade_pattern: Regex used to extract the grade from the grader's output.
         instructions: Custom grading instructions. Defaults to the built-in
             instructions (with optional partial-credit wording).
@@ -93,6 +96,7 @@ def model_graded_check(
             answer=state.output.completion,
             criterion=target_text,
             instructions=instructions,
+            grader_nonce=secrets.token_hex(4),
         )
 
         # query the model for the score
@@ -252,6 +256,9 @@ async def _grade_one(
         answer=answer,
         criterion=criterion,
         instructions=default_instructions(partial_credit=True),
+        # Inspect's template marks each field with a per-call code, so text in the
+        # submission cannot pass for a field boundary.
+        grader_nonce=secrets.token_hex(4),
     )
     result = await grader.generate(prompt)
     match = re.search(DEFAULT_GRADE_PATTERN, result.completion)
