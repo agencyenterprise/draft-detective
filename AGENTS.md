@@ -69,7 +69,7 @@ Other workers' servers and the user's own (:8000, :3000) share this machine. For
 - The health route is `/api/health` (`/health` returns 404). Backend logs are plain text with timestamps: the script sets `LOG_RICH_HANDLER=false` unless you set it.
 - Shell variables override `.env` and `frontend/.env`. Flags such as `NEXT_PUBLIC_REQUIRE_OPENAI_API_KEY_CONFIG` stay on unless you set them: `NEXT_PUBLIC_REQUIRE_OPENAI_API_KEY_CONFIG=false scripts/e2e_instance.sh up`.
 - For a project to check against, `uv run python scripts/e2e_project.py create <file> --email <your sign-in email>` creates one through the app's endpoints and prints its id; `delete <id> --email ...` removes it. Small files to upload: `tests/evals/data/case_1/main_document.md`, `tests/evals/data/cryptocurrency-and-blockchain-minimal/main_document.docx`.
-- The instance uses the user's dev database from `.env`, so delete the projects you create. When that database lags your branch's migrations, routes that touch the new columns fail (the log shows `UndefinedColumn`). Never run Alembic. Tell the user instead.
+- The instance uses the user's dev database from `.env`, so delete the projects you create. When that database lags your branch's migrations, routes that touch the new columns fail (the log shows `UndefinedColumn`). Ask the user before applying the migrations (see "Always ask before running Alembic").
 - To call the API directly, use a Bearer token: `accessToken` from the page's `/api/auth/session`, or `_get_auth_token()` in `evals_inspectai/common/api_client.py`. `api_client.py` follows the frontend's calls, and is the reference for a new one. UI pages live at `/projects/{id}`, while many API routes use `/api/project/{id}`. `GET /api/workflows/{id}` returns `{run, state, cost, state_status}`, not the run itself.
 
 ---
@@ -165,16 +165,24 @@ db.query(File).filter(File.project_id == project_id).all()   # legacy 1.x
 select(File).where(File.project_id == project_id)            # mypy error: bool
 ```
 
-### Never run Alembic
+### Always ask before running Alembic
 
-When you change a model in `lib/models/`, change only the model file, then remind the user to generate and apply the migration. The user reviews migrations and applies them to their own database:
+Alembic changes the user's dev database, which every worker and private instance shares. Never run it without the user's approval. When you change a model in `lib/models/`:
+
+1. Ask the user whether you may generate and apply the migration, and say what it changes (e.g. "adds `title` to `microsoft_word_chat_threads`").
+2. Once they approve, generate it and read it. Autogenerate diffs the models against that database, so when the database lags or leads your branch it picks up changes that aren't yours: remove them.
+3. Apply it, and include it in your change.
 
 ```bash
 uv run alembic revision --autogenerate -m "description"
 uv run alembic upgrade head
 ```
 
-The one exception is the test database: the integration tests migrate it themselves, and `uv run python -m tests.integration_db --reset` rebuilds it. Both only ever touch a database whose name ends in `_test`.
+Ask the same way before any other command that changes the schema (`downgrade`, `stamp`, or `upgrade` to apply migrations a merge brought in).
+
+A pull request that changes a model normally includes its migration in `alembic/versions/`. That's expected: a reviewer should check that the migration matches the model change, not that it exists.
+
+The test database needs no approval: the integration tests migrate it themselves, and `uv run python -m tests.integration_db --reset` rebuilds it. Both only ever touch a database whose name ends in `_test`.
 
 ### Type hints
 
