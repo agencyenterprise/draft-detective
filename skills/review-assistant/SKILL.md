@@ -311,6 +311,12 @@ It has separate guidance for the critique voice and the author voice, phrase
 banks, and a list of generic-AI tells to avoid (sycophancy, hype, empty hedging,
 exclamation marks, em dashes, emoji).
 
+The em dash ban covers every line you write, not only running prose: headings,
+labels, table cells, and the verdict line under each point. Write
+"A3: Partially addressed", never "A3 — Partially addressed". Text you quote
+verbatim from a reviewer or an author stays exactly as written, em dashes
+included.
+
 Which voice applies depends on who is speaking in the output. The response memos
 are written as the author, so they use the author voice. The revision-planning
 summary and the coverage report are your own assessment, so they use the
