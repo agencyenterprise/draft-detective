@@ -23,9 +23,6 @@ import type {
   CancelWorkflowRunEndpointApiWorkflowRunsWorkflowRunIdCancelPostData,
   CancelWorkflowRunEndpointApiWorkflowRunsWorkflowRunIdCancelPostErrors,
   CancelWorkflowRunEndpointApiWorkflowRunsWorkflowRunIdCancelPostResponses,
-  ClearThreadApiMicrosoftWordChatThreadClearPostData,
-  ClearThreadApiMicrosoftWordChatThreadClearPostErrors,
-  ClearThreadApiMicrosoftWordChatThreadClearPostResponses,
   CoreHeadRouteTusUuidHeadData,
   CoreHeadRouteTusUuidHeadErrors,
   CoreHeadRouteTusUuidHeadResponses,
@@ -116,6 +113,12 @@ import type {
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetData,
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetErrors,
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetResponses,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetData,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+  GetFailureDetailApiAdminDashboardFailuresGetData,
+  GetFailureDetailApiAdminDashboardFailuresGetErrors,
+  GetFailureDetailApiAdminDashboardFailuresGetResponses,
   GetFeedbackApiFeedbackGetData,
   GetFeedbackApiFeedbackGetErrors,
   GetFeedbackApiFeedbackGetResponses,
@@ -210,6 +213,9 @@ import type {
   ListThreadsApiChatThreadsGetData,
   ListThreadsApiChatThreadsGetErrors,
   ListThreadsApiChatThreadsGetResponses,
+  ListThreadsApiMicrosoftWordChatThreadsGetData,
+  ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+  ListThreadsApiMicrosoftWordChatThreadsGetResponses,
   ListUsersApiUsersGetData,
   ListUsersApiUsersGetErrors,
   ListUsersApiUsersGetResponses,
@@ -367,6 +373,70 @@ export const getDashboardApiAdminDashboardGet = <ThrowOnError extends boolean = 
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/admin/dashboard',
+    ...options,
+  });
+
+/**
+ * Get Failure Detail
+ *
+ * Why runs failed over a rolling window: causes, and failure rate by document size.
+ *
+ * The same window and ignore list as `/api/admin/dashboard`, so these are the
+ * failures its per-workflow counts include. Served from the same kind of
+ * short cache.
+ *
+ * Messages are the ones each run recorded when it failed, shown to admins
+ * whatever the project's sharing setting: they are operational data, kept
+ * apart from the rule that gates opening a project. They can still carry a
+ * document's file name, or text a model quoted from it in a parse error.
+ */
+export const getFailureDetailApiAdminDashboardFailuresGet = <ThrowOnError extends boolean = true>(
+  options?: Options<GetFailureDetailApiAdminDashboardFailuresGetData, ThrowOnError>,
+): RequestResult<
+  GetFailureDetailApiAdminDashboardFailuresGetResponses,
+  GetFailureDetailApiAdminDashboardFailuresGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options?.client ?? client).get<
+    GetFailureDetailApiAdminDashboardFailuresGetResponses,
+    GetFailureDetailApiAdminDashboardFailuresGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/admin/dashboard/failures',
+    ...options,
+  });
+
+/**
+ * Get Failed Runs
+ *
+ * The most recent failed runs in the window, filtered by workflow and cause.
+ *
+ * The same window and ignore list as `/api/admin/dashboard/failures`, whose
+ * causes give the `cause_key` values. Served from the same kind of short cache.
+ * Messages follow the same rule as there: shown whatever the project's
+ * sharing setting.
+ */
+export const getFailedRunsApiAdminDashboardFailuresRunsGet = <ThrowOnError extends boolean = true>(
+  options?: Options<GetFailedRunsApiAdminDashboardFailuresRunsGetData, ThrowOnError>,
+): RequestResult<
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options?.client ?? client).get<
+    GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+    GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/admin/dashboard/failures/runs',
     ...options,
   });
 
@@ -2287,7 +2357,9 @@ export const setApiKeyApiUsersMeApiKeyPut = <ThrowOnError extends boolean = true
 /**
  * Get Thread
  *
- * The current conversation about this document, if there is one.
+ * A conversation about this document: the one named, else the one with the most
+ * recent message (what a pane opened afresh shows), else none. 404 when the caller
+ * has no conversation with that id about this document.
  */
 export const getThreadApiMicrosoftWordChatThreadGet = <ThrowOnError extends boolean = true>(
   options: Options<GetThreadApiMicrosoftWordChatThreadGetData, ThrowOnError>,
@@ -2314,13 +2386,13 @@ export const getThreadApiMicrosoftWordChatThreadGet = <ThrowOnError extends bool
  *
  * Answer a message about the open document, streamed as server-sent events.
  *
- * Starts the conversation if there is none. Events are those of
- * ``POST /api/chat/threads/{id}/stream``.
+ * Goes to the conversation named, or starts one for ``new_conversation``; the response
+ * names it in the ``X-Thread-Id`` header. Events are those of ``POST /api/chat/threads/{id}/stream``.
  *
- * Refused with 409 when the message comes without the document and the conversation
- * has none: the pane only knows what it sent, not which conversation the message
- * lands in (a document just saved gets a new one, and so does another account or a
- * chat cleared in another pane). It sends again with the document.
+ * 404 when the caller has no conversation with that id about this document. 409 when
+ * the message comes without the document and the conversation has none (a new one, or
+ * one whose first answer failed before storing it): the pane sends again with the
+ * document. Both before anything is created.
  */
 export const streamTurnApiMicrosoftWordChatThreadStreamPost = <ThrowOnError extends boolean = true>(
   options: Options<StreamTurnApiMicrosoftWordChatThreadStreamPostData, ThrowOnError, unknown>,
@@ -2348,8 +2420,9 @@ export const streamTurnApiMicrosoftWordChatThreadStreamPost = <ThrowOnError exte
  * Carry on the answer that paused on its card, once the card is applied or dismissed.
  *
  * Streamed as ``POST /thread/stream`` is. The agent reads the outcome from the card
- * itself; nothing the pane sends is taken as the outcome. 409 when nothing is paused,
- * or when the card is still waiting.
+ * itself; nothing the pane sends is taken as the outcome. 404 when the caller has no
+ * conversation with that id about this document, 409 when nothing is paused, or when
+ * the card is still waiting.
  */
 export const resumeTurnApiMicrosoftWordChatThreadResumePost = <ThrowOnError extends boolean = true>(
   options: Options<ResumeTurnApiMicrosoftWordChatThreadResumePostData, ThrowOnError, unknown>,
@@ -2363,35 +2436,6 @@ export const resumeTurnApiMicrosoftWordChatThreadResumePost = <ThrowOnError exte
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/microsoft/word/chat/thread/resume',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-
-/**
- * Clear Thread
- *
- * Set this document's conversation aside; the next message starts a new one.
- */
-export const clearThreadApiMicrosoftWordChatThreadClearPost = <ThrowOnError extends boolean = true>(
-  options: Options<ClearThreadApiMicrosoftWordChatThreadClearPostData, ThrowOnError>,
-): RequestResult<
-  ClearThreadApiMicrosoftWordChatThreadClearPostResponses,
-  ClearThreadApiMicrosoftWordChatThreadClearPostErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).post<
-    ClearThreadApiMicrosoftWordChatThreadClearPostResponses,
-    ClearThreadApiMicrosoftWordChatThreadClearPostErrors,
-    ThrowOnError,
-    'data'
-  >({
-    responseStyle: 'data',
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/microsoft/word/chat/thread/clear',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -2436,6 +2480,31 @@ export const listChecksApiMicrosoftWordChatChecksGet = <ThrowOnError extends boo
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/microsoft/word/chat/checks',
+    ...options,
+  });
+
+/**
+ * List Threads
+ *
+ * The caller's conversations about this document, the latest first.
+ */
+export const listThreadsApiMicrosoftWordChatThreadsGet = <ThrowOnError extends boolean = true>(
+  options: Options<ListThreadsApiMicrosoftWordChatThreadsGetData, ThrowOnError>,
+): RequestResult<
+  ListThreadsApiMicrosoftWordChatThreadsGetResponses,
+  ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    ListThreadsApiMicrosoftWordChatThreadsGetResponses,
+    ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/microsoft/word/chat/threads',
     ...options,
   });
 

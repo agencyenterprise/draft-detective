@@ -1,7 +1,11 @@
 """The Word add-in's chat with Draft Detective.
 
-One continuing conversation per signed-in Microsoft account and document
-(``lib/services/microsoft/word/chat_threads.py``), streamed the way the /chat page's
+Any number of conversations per signed-in Microsoft account and document
+(``lib/services/microsoft/word/chat_threads.py``), listed through
+``word_chat_history.py``. The pane names the one it shows on every request, and a
+message naming none starts one; a pane opened afresh shows the one with the most recent
+message. Nothing on the server says which is current, so two panes on one document
+cannot move each other's messages. Streamed the way the /chat page's
 is: server-sent events of the same shape, from ``lib/services/chat``. The pane sends
 the document's .docx along with a message whenever it changed, because only the pane
 can read the document mid-edit (``lib/services/microsoft/word/pane_document.py``).
@@ -27,7 +31,6 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
-    Response,
     UploadFile,
     status,
 )
@@ -81,6 +84,17 @@ URL_DESCRIPTION = (
 # A whole .docx, images included.
 MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
 
+# The response header a turn names its conversation in: a message naming none starts one,
+# and the pane shows it from then on. Exposed to the pane by ``lib/api/cors.py``.
+THREAD_ID_HEADER = "X-Thread-Id"
+
+THREAD_ID_DESCRIPTION = "One of GET /threads for the same document"
+
+# OLD_PANES: a pane loaded before the pane named its conversation sends no thread id,
+# and means the latest one: a message or resume without one goes there. Remove, with
+# ``word_chat_old_panes.py``, once every pane has reloaded (the release after the one
+# that ships this).
+
 
 def _account(caller: AddinIdentity) -> Account:
     return Account(oid=caller.oid, tid=caller.tid)
@@ -88,7 +102,7 @@ def _account(caller: AddinIdentity) -> Account:
 
 class WordChatHistory(BaseModel):
     thread_id: UUID | None = Field(
-        default=None, description="None until the first message to this document"
+        default=None, description="None when there is no conversation to show"
     )
     messages: list[dict[str, Any]] = Field(
         default_factory=list, description="In the shape the /chat page renders"
@@ -102,18 +116,29 @@ class WordChatHistory(BaseModel):
     )
 
 
-class WordChatClearRequest(BaseModel):
-    url: str = Field(description=URL_DESCRIPTION)
-
-
 @router.get("/thread", response_model=WordChatHistory)
 async def get_thread(
-    url: str = Query(description=URL_DESCRIPTION),
+    url: Annotated[str, Query(description=URL_DESCRIPTION)],
+    thread_id: Annotated[
+        UUID | None,
+        Query(
+            description=(
+                f"{THREAD_ID_DESCRIPTION}. Left out, the one with the most recent "
+                "message"
+            )
+        ),
+    ] = None,
     caller: AddinIdentity = Depends(get_addin_identity),
 ) -> WordChatHistory:
-    """The current conversation about this document, if there is one."""
+    """A conversation about this document: the one named, else the one with the most
+    recent message (what a pane opened afresh shows), else none. 404 when the caller
+    has no conversation with that id about this document."""
 
-    thread = await chat_threads.current(_account(caller), url)
+    account = _account(caller)
+    if thread_id is not None:
+        thread: MicrosoftWordChatThread | None = await _named(account, url, thread_id)
+    else:
+        thread = await chat_threads.latest(account, url)
     if thread is None:
         return WordChatHistory()
     messages = to_ui_messages(
@@ -141,6 +166,25 @@ async def stream_turn(
     selection: Annotated[
         str | None, Form(description="The text selected in Word, if any")
     ] = None,
+    thread_id: Annotated[
+        UUID | None,
+        Form(
+            description=(
+                f"The conversation the pane shows: {THREAD_ID_DESCRIPTION}. Left "
+                "out, see new_conversation."
+            )
+        ),
+    ] = None,
+    new_conversation: Annotated[
+        bool,
+        Form(
+            description=(
+                "Start a new conversation, when thread_id is left out. Without either, "
+                "the message goes to the latest one, as a pane loaded before this "
+                "contract expects."
+            )
+        ),
+    ] = False,
     document: Annotated[
         UploadFile | None,
         File(
@@ -154,35 +198,31 @@ async def stream_turn(
 ) -> StreamingResponse:
     """Answer a message about the open document, streamed as server-sent events.
 
-    Starts the conversation if there is none. Events are those of
-    ``POST /api/chat/threads/{id}/stream``.
+    Goes to the conversation named, or starts one for ``new_conversation``; the response
+    names it in the ``X-Thread-Id`` header. Events are those of ``POST /api/chat/threads/{id}/stream``.
 
-    Refused with 409 when the message comes without the document and the conversation
-    has none: the pane only knows what it sent, not which conversation the message
-    lands in (a document just saved gets a new one, and so does another account or a
-    chat cleared in another pane). It sends again with the document.
+    404 when the caller has no conversation with that id about this document. 409 when
+    the message comes without the document and the conversation has none (a new one, or
+    one whose first answer failed before storing it): the pane sends again with the
+    document. Both before anything is created.
     """
 
     loaded = await _read_document(url, document)
     account = _account(caller)
-    if loaded is None:
-        # Refused before anything is created: no thread, conversation or user for a
-        # request that cannot run.
-        existing = await chat_threads.current(account, url)
-        if existing is None or not await _has_document(existing.id):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=DOCUMENT_NEEDED,
-            )
-    user_id = await _linked_user(caller)
+    named = await _conversation(account, url, thread_id, new_conversation)
+    if loaded is None and (named is None or not await _has_document(named.id)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=DOCUMENT_NEEDED
+        )
+    user_id = await linked_user(caller)
     # Before the thread: a message that cannot be answered starts nothing.
     api_key = await _api_key(user_id)
-    thread = await chat_threads.current_or_new(account, url, lambda: _given(user_id))
+    thread = named or await chat_threads.start(account, url, user_id)
     token = await _claim(thread.id)
     try:
         if loaded is not None:
             await _swap_images(thread.id, loaded)
-        await chat_threads.begin_turn(thread.id)
+        await chat_threads.begin_turn(thread.id, message)
         suggestions = await chat_suggestions.for_thread(thread.id)
         unheard = [s.id for s in chat_suggestions.unheard(suggestions)]
         turn = WordChatTurn(
@@ -213,7 +253,7 @@ NO_API_KEY = (
 )
 
 
-async def _linked_user(caller: AddinIdentity) -> UUID | None:
+async def linked_user(caller: AddinIdentity) -> UUID | None:
     """The Draft Detective user this account is, by its email (``linked_users``).
 
     Found on every request rather than read off the conversation, which is linked only
@@ -222,10 +262,6 @@ async def _linked_user(caller: AddinIdentity) -> UUID | None:
     """
 
     return await linked_users.user_for(caller.email_claim, caller.name, caller.tid)
-
-
-async def _given(user_id: UUID | None) -> UUID | None:
-    return user_id
 
 
 async def _api_key(user_id: UUID | None) -> str | None:
@@ -307,7 +343,11 @@ class _ClaimedStream(StreamingResponse):
         super().__init__(
             sse_stream(events),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+                THREAD_ID_HEADER: str(thread_id),
+            },
         )
         self._claim = (thread_id, token)
 
@@ -317,6 +357,31 @@ class _ClaimedStream(StreamingResponse):
         finally:
             # A second release of the same claim changes nothing.
             await chat_threads.release(*self._claim)
+
+
+async def _conversation(
+    account: Account, url: str, thread_id: UUID | None, new: bool
+) -> MicrosoftWordChatThread | None:
+    """The conversation a message goes to: the one named, none for a new one, else the
+    latest (OLD_PANES)."""
+
+    if thread_id is not None:
+        return await _named(account, url, thread_id)
+    return None if new else await chat_threads.latest(account, url)
+
+
+async def _named(
+    account: Account, url: str, thread_id: UUID
+) -> MicrosoftWordChatThread:
+    """The caller's conversation with this id about this document, else 404."""
+
+    thread = await chat_threads.find(account, url, thread_id)
+    if thread is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No conversation with that id about this document",
+        )
+    return thread
 
 
 async def _has_document(thread_id: UUID) -> bool:
@@ -369,6 +434,13 @@ def _target(caller: AddinIdentity, thread: MicrosoftWordChatThread) -> Suggestio
 
 class WordChatResumeRequest(BaseModel):
     url: str = Field(description=URL_DESCRIPTION)
+    thread_id: UUID | None = Field(
+        default=None,
+        description=(
+            f"The conversation the pane shows: {THREAD_ID_DESCRIPTION}. Left out, the "
+            "latest, as a pane loaded before this contract expects"
+        ),
+    )
 
 
 @router.post(
@@ -383,11 +455,18 @@ async def resume_turn(
     """Carry on the answer that paused on its card, once the card is applied or dismissed.
 
     Streamed as ``POST /thread/stream`` is. The agent reads the outcome from the card
-    itself; nothing the pane sends is taken as the outcome. 409 when nothing is paused,
-    or when the card is still waiting.
+    itself; nothing the pane sends is taken as the outcome. 404 when the caller has no
+    conversation with that id about this document, 409 when nothing is paused, or when
+    the card is still waiting.
     """
 
-    thread = await chat_threads.current(_account(caller), request.url)
+    account = _account(caller)
+    if request.thread_id is not None:
+        thread: MicrosoftWordChatThread | None = await _named(
+            account, request.url, request.thread_id
+        )
+    else:
+        thread = await chat_threads.latest(account, request.url)  # OLD_PANES
     waiting_on = await pending_suggestion(thread.id) if thread else None
     if thread is None or waiting_on is None:
         raise HTTPException(
@@ -400,7 +479,7 @@ async def resume_turn(
             status_code=status.HTTP_409_CONFLICT,
             detail="The card has not been applied or dismissed yet.",
         )
-    api_key = await _api_key(await _linked_user(caller))
+    api_key = await _api_key(await linked_user(caller))
     token = await _claim(thread.id)
     events = _released(
         run_word_chat_resume(thread.id, _target(caller, thread), api_key),
@@ -408,17 +487,6 @@ async def resume_turn(
         token,
     )
     return _ClaimedStream(events, thread.id, token)
-
-
-@router.post("/thread/clear", status_code=status.HTTP_204_NO_CONTENT)
-async def clear_thread(
-    request: WordChatClearRequest,
-    caller: AddinIdentity = Depends(get_addin_identity),
-) -> Response:
-    """Set this document's conversation aside; the next message starts a new one."""
-
-    await chat_threads.clear(_account(caller), request.url)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/suggestions/{suggestion_id}", response_model=ChatSuggestion)

@@ -1,6 +1,7 @@
 import { baseUrl } from '@/lib/api';
 import { apiErrorFrom, isApiError } from '@/lib/api-error';
 import { ChatStreamEvent, parseEventStream } from '@/lib/chat/stream';
+import type { WordChatResumeRequest } from '@/lib/generated-api';
 
 type WordChatTurnOptions = {
   authorization: string;
@@ -12,6 +13,10 @@ type WordChatTurnOptions = {
   /** The document's .docx, when it changed since it was last sent in this thread. */
   document?: Blob;
   selection?: string;
+  /** The conversation the pane shows. Left out, the message starts a new one (`new_conversation`). */
+  threadId?: string | null;
+  /** Told the conversation the message went to, before the first event: a new one has no id until then. */
+  onThread?: (threadId: string) => void;
   signal?: AbortSignal;
 };
 
@@ -28,6 +33,8 @@ export async function* streamWordChatTurn({
   messageId,
   document,
   selection,
+  threadId,
+  onThread,
   signal,
 }: WordChatTurnOptions): AsyncGenerator<ChatStreamEvent> {
   const form = new FormData();
@@ -35,6 +42,10 @@ export async function* streamWordChatTurn({
   form.append('message', message);
   form.append('message_id', messageId);
   if (selection) form.append('selection', selection);
+  // Said outright: a request naming neither goes to the latest one, for panes loaded
+  // before the pane named its conversation.
+  if (threadId) form.append('thread_id', threadId);
+  else form.append('new_conversation', 'true');
   if (document) form.append('document', document, 'document.docx');
   const response = await fetch(`${baseUrl}/api/microsoft/word/chat/thread/stream`, {
     method: 'POST',
@@ -44,26 +55,32 @@ export async function* streamWordChatTurn({
     signal,
   });
   if (!response.ok || !response.body) throw await apiErrorFrom(response);
+  const thread = response.headers.get('X-Thread-Id');
+  if (thread) onThread?.(thread);
   yield* parseEventStream(response.body);
 }
 
 /**
  * Carry on an answer that paused on its card, once the card is applied or dismissed.
- * The same events as a turn; the agent reads the card's outcome itself.
+ * The same events as a turn; the agent reads the card's outcome itself. `threadId` is the
+ * conversation the pane shows, whose answer is paused.
  */
 export async function* streamWordChatResume({
   authorization,
   url,
+  threadId,
   signal,
 }: {
   authorization: string;
   url: string;
+  threadId: string;
   signal?: AbortSignal;
 }): AsyncGenerator<ChatStreamEvent> {
+  const body: WordChatResumeRequest = { url, thread_id: threadId };
   const response = await fetch(`${baseUrl}/api/microsoft/word/chat/thread/resume`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: authorization },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify(body),
     signal,
   });
   if (!response.ok || !response.body) throw await apiErrorFrom(response);
@@ -72,9 +89,8 @@ export async function* streamWordChatResume({
 
 /**
  * A turn's events, sent again with the document when the server answers that the
- * conversation does not have it (409). The pane only knows what it sent, not which
- * conversation the message lands in: a document just saved, another account, or a chat
- * cleared in another pane each start one without the document.
+ * conversation does not have it (409): a new one, or one whose first answer failed before
+ * storing it.
  *
  * Only before the first event: the refusal comes before anything runs, so nothing of
  * the first try is stored.

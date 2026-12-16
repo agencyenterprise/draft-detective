@@ -5,9 +5,11 @@ import DOMPurify from 'dompurify';
 import { Ref, useCallback, useImperativeHandle, useMemo, useRef } from 'react';
 
 // The report HTML is authored by an LLM and is untrusted. It is rendered inside
-// a sandboxed iframe (no allow-scripts, no allow-same-origin) so nothing in it
-// can execute or reach the app, plus an injected CSP that blocks any external
-// resource load, plus DOMPurify as defense in depth.
+// a sandboxed iframe without allow-scripts, so nothing in it can execute, plus an
+// injected CSP that blocks any external resource load, plus DOMPurify as defense
+// in depth. The frame keeps allow-same-origin so the app can print and measure it:
+// allow-scripts beside it would void the sandbox, letting the report reach the
+// app's session (html-report-frame.test.tsx holds this).
 const REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;";
 
 // The report's own CSS is LLM-authored and unpredictable, and a handful of

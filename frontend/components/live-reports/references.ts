@@ -34,7 +34,7 @@ const KINDS: Record<string, string> = {
  * The links after an item's own text. Each starts a new sentence, so a word like
  * "Supports" inside the item itself is left alone.
  */
-const LINKS = /(?<=[.")”])\s+(Rests on|Because:|Derived:|Cited:|Supports|The report concedes:)\s+/;
+const LINKS = /(?<=[.")”?!])\s+(Rests on|Because:|Derived:|Cited:|Supports|The report concedes:)\s+/;
 
 /** Every item of the plan, by id: its text and its links. */
 export function planCatalog(plan: string | undefined): Record<string, PlanItem> {

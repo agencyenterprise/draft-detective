@@ -57,7 +57,7 @@ async def remove(conversation_id: uuid.UUID) -> None:
 @pytest_asyncio.fixture
 async def word_chat() -> AsyncIterator[uuid.UUID]:
     account = Account(oid=f"oid-{uuid.uuid4()}", tid="tid-contoso")
-    thread = await chat_threads.current_or_new(account, URL)
+    thread = await chat_threads.start(account, URL, None)
     yield thread.id
     await remove(thread.id)
 
@@ -231,19 +231,8 @@ async def test_a_new_word_chat_is_listed_under_its_user_and_outlives_them(
     user_id: uuid.UUID,
 ) -> None:
     account = Account(oid=f"oid-{uuid.uuid4()}", tid="tid-contoso")
-    asked = 0
-
-    async def starter() -> uuid.UUID:
-        nonlocal asked
-        asked += 1
-        return user_id
-
-    thread = await chat_threads.current_or_new(account, URL, starter)
-    again = await chat_threads.current_or_new(account, URL, starter)
+    thread = await chat_threads.start(account, URL, user_id)
     try:
-        assert again.id == thread.id
-        # Asked once, when the conversation started; not on every message.
-        assert asked == 1
         assert await listed_under(thread.id) == user_id
 
         # Listing only: deleting the user unlists the conversation, and the account

@@ -101,8 +101,13 @@ the /chat page's skills and no web search.
   a LangGraph `interrupt`. Applying or dismissing the card resumes it
   (`POST /api/microsoft/word/chat/thread/resume`), and the agent reads the outcome from the
   card itself.
-- **One conversation per document and account.** **New chat** sets it aside for good. An
-  unsaved document has no URL, so the pane gives it a key of its own (`unsaved:<id>`).
+- **The pane names its conversation.** An account has any number of conversations per
+  document. Every message and resume names the one the pane shows, and a message naming
+  none (after **New chat**) starts one, whose id comes back in the `X-Thread-Id` header.
+  Opened afresh, the pane shows the one with the most recent message. Nothing on the
+  server says which is current, so two panes on one document never move each other's
+  messages. An unsaved document has no URL, so the pane gives it a key of its own
+  (`unsaved:<id>`).
 - **One turn at a time.** A turn claims its conversation (`running_since`); another
   message meanwhile gets 423.
 

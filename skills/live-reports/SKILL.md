@@ -44,7 +44,7 @@ Each step produces one file. Read a step's instructions when you start that step
 | Step | File it produces | Instructions |
 |---|---|---|
 | 1. Intake | `intake.md` | `steps/intake.md` |
-| 2. Reasoning map | `reasoning-map.md`, checked against the report | `steps/reasoning-map.md`, and `steps/reasoning-map-check.md` for the checks |
+| 2. Reasoning map | `reasoning-map.json`, and the readable `reasoning-map.md` made from it, checked against the report | `steps/reasoning-map.md`, and `steps/reasoning-map-check.md` for the checks |
 | 3. Research plan | `research-plan.md` | `steps/research-plan.md` |
 | 4. Research | `research/<item id>.md`, one per recommendation, fact, data source and argument check in the plan (working notes) | `steps/research.md` |
 | 5. Research brief | `research-brief.md` | `steps/research-brief.md` |

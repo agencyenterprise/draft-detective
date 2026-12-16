@@ -7,6 +7,8 @@ import type {
   GenerateThreadTitleApiChatThreadsThreadIdTitlePostResponse,
   GetAdminFeedbacksApiAdminFeedbacksGetResponse,
   GetDashboardApiAdminDashboardGetResponse,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponse,
+  GetFailureDetailApiAdminDashboardFailuresGetResponse,
   GetProjectIssuesEndpointApiProjectProjectIdIssuesGetResponse,
   GetProjectOverviewEndpointApiProjectProjectIdOverviewGetResponse,
   GetProjectWorkflowProgressEndpointApiProjectProjectIdWorkflowProgressGetResponse,
@@ -23,6 +25,7 @@ import type {
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetResponse,
   ListRevisionsEndpointApiProjectProjectIdRevisionsGetResponse,
   ListThreadsApiChatThreadsGetResponse,
+  ListThreadsApiMicrosoftWordChatThreadsGetResponse,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostResponse,
   UnresolveIssueEndpointApiIssuesIssueIdUnresolvePostResponse,
   UpdateProjectEndpointApiProjectProjectIdPatchResponse,
@@ -57,6 +60,48 @@ export const getDashboardApiAdminDashboardGetResponseTransformer = async (
   data: any,
 ): Promise<GetDashboardApiAdminDashboardGetResponse> => {
   data = adminDashboardResponseSchemaResponseTransformer(data);
+  return data;
+};
+
+const dashboardFailureCauseSchemaResponseTransformer = (data: any) => {
+  data.last_seen_at = new Date(data.last_seen_at);
+  return data;
+};
+
+const dashboardFailuresResponseSchemaResponseTransformer = (data: any) => {
+  data.period_start = new Date(data.period_start);
+  data.period_end = new Date(data.period_end);
+  data.causes = data.causes.map((item: any) => dashboardFailureCauseSchemaResponseTransformer(item));
+  return data;
+};
+
+export const getFailureDetailApiAdminDashboardFailuresGetResponseTransformer = async (
+  data: any,
+): Promise<GetFailureDetailApiAdminDashboardFailuresGetResponse> => {
+  data = dashboardFailuresResponseSchemaResponseTransformer(data);
+  return data;
+};
+
+const dashboardFailedRunSchemaResponseTransformer = (data: any) => {
+  data.created_at = new Date(data.created_at);
+  if (data.started_at) {
+    data.started_at = new Date(data.started_at);
+  }
+  if (data.failed_at) {
+    data.failed_at = new Date(data.failed_at);
+  }
+  return data;
+};
+
+const dashboardFailedRunsResponseSchemaResponseTransformer = (data: any) => {
+  data.runs = data.runs.map((item: any) => dashboardFailedRunSchemaResponseTransformer(item));
+  return data;
+};
+
+export const getFailedRunsApiAdminDashboardFailuresRunsGetResponseTransformer = async (
+  data: any,
+): Promise<GetFailedRunsApiAdminDashboardFailuresRunsGetResponse> => {
+  data = dashboardFailedRunsResponseSchemaResponseTransformer(data);
   return data;
 };
 
@@ -400,6 +445,19 @@ export const getSuggestionApiMicrosoftWordChatSuggestionsSuggestionIdGetResponse
   data: any,
 ): Promise<GetSuggestionApiMicrosoftWordChatSuggestionsSuggestionIdGetResponse> => {
   data = chatSuggestionSchemaResponseTransformer(data);
+  return data;
+};
+
+const wordChatThreadSummarySchemaResponseTransformer = (data: any) => {
+  data.created_at = new Date(data.created_at);
+  data.last_turn_at = new Date(data.last_turn_at);
+  return data;
+};
+
+export const listThreadsApiMicrosoftWordChatThreadsGetResponseTransformer = async (
+  data: any,
+): Promise<ListThreadsApiMicrosoftWordChatThreadsGetResponse> => {
+  data = data.map((item: any) => wordChatThreadSummarySchemaResponseTransformer(item));
   return data;
 };
 

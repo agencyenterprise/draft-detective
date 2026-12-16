@@ -1,12 +1,12 @@
 """Integration tests for the Word add-in chat's threads and suggestions, on real Postgres.
 
 Each test uses fresh Entra object ids, so they never meet another test's rows, and
-deletes what those ids own afterwards. What is pinned: a thread is found under every
-URL form Word reports and only for its owner, clearing starts afresh, and the chat's
-suggestions are handoffs that the Teams list never shows and the agent hears about.
+deletes what those ids own afterwards. What is pinned: a thread is found by id or as
+the latest under every URL form Word reports and only for its owner, every thread about
+a document stays listed, and the chat's suggestions are handoffs that the Teams list
+never shows and the agent hears about.
 """
 
-import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -20,7 +20,12 @@ from lib.config.database import get_async_db_session
 from lib.models.conversation import Conversation
 from lib.models.microsoft_word_chat_thread import MicrosoftWordChatThread
 from lib.models.microsoft_word_handoff import MicrosoftWordHandoff
-from lib.services.microsoft.word import chat_suggestions, chat_threads, handoffs
+from lib.services.microsoft.word import (
+    chat_history,
+    chat_suggestions,
+    chat_threads,
+    handoffs,
+)
 from lib.services.microsoft.word.handoffs import (
     Account,
     HandoffComment,
@@ -71,34 +76,39 @@ async def suggest(account: Account, thread_id: uuid.UUID) -> uuid.UUID:
 
 
 @pytest.mark.asyncio
-async def test_a_thread_is_resumed_under_the_same_document_and_owner_only(
+async def test_a_thread_is_found_by_id_for_its_owner_and_document_only(
     accounts: tuple[Account, Account],
 ) -> None:
     ana, bo = accounts
-    started = await chat_threads.current_or_new(ana, PATH_URL)
+    started = await chat_threads.start(ana, PATH_URL, None)
 
-    again = await chat_threads.current_or_new(ana, PATH_URL)
-    for_bo = await chat_threads.current(bo, PATH_URL)
-    elsewhere = await chat_threads.current(ana, PATH_URL.replace("Draft", "Other"))
+    again = await chat_threads.find(ana, PATH_URL, started.id)
+    for_bo = await chat_threads.find(bo, PATH_URL, started.id)
+    elsewhere = await chat_threads.find(
+        ana, PATH_URL.replace("Draft", "Other"), started.id
+    )
 
-    assert again.id == started.id
+    assert again is not None and again.id == started.id
     assert for_bo is None
     assert elsewhere is None
 
 
 @pytest.mark.asyncio
-async def test_clearing_sets_a_thread_aside_for_good(
+async def test_the_latest_is_the_one_with_the_most_recent_message(
     accounts: tuple[Account, Account],
 ) -> None:
     ana, bo = accounts
-    first = await chat_threads.current_or_new(ana, PATH_URL)
+    assert await chat_threads.latest(ana, PATH_URL) is None
+    first = await chat_threads.start(ana, PATH_URL, None)
+    second = await chat_threads.start(ana, PATH_URL, None)
+    await chat_threads.start(ana, PATH_URL.replace("Draft", "Other"), None)
 
-    assert await chat_threads.clear(bo, PATH_URL) is False, "not Bo's to clear"
-    assert await chat_threads.clear(ana, PATH_URL) is True
-    assert await chat_threads.current(ana, PATH_URL) is None
-    second = await chat_threads.current_or_new(ana, PATH_URL)
-
-    assert second.id != first.id
+    newest = await chat_threads.latest(ana, PATH_URL)
+    assert newest is not None and newest.id == second.id, "started last"
+    await chat_threads.begin_turn(first.id, "Back to the first")
+    newest = await chat_threads.latest(ana, PATH_URL)
+    assert newest is not None and newest.id == first.id, "messaged last"
+    assert await chat_threads.latest(bo, PATH_URL) is None
 
 
 @pytest.mark.asyncio
@@ -106,12 +116,29 @@ async def test_a_turn_stamps_when_it_began(
     accounts: tuple[Account, Account],
 ) -> None:
     ana, _ = accounts
-    thread = await chat_threads.current_or_new(ana, PATH_URL)
+    thread = await chat_threads.start(ana, PATH_URL, None)
 
-    await chat_threads.begin_turn(thread.id)
-    stamped = await chat_threads.current(ana, PATH_URL)
+    await chat_threads.begin_turn(thread.id, "What does  this\nconclude?")
+    await chat_threads.begin_turn(thread.id, "And the methods?")
+    stamped = await chat_threads.find(ana, PATH_URL, thread.id)
 
     assert stamped is not None and stamped.last_turn_at > thread.last_turn_at
+    assert stamped.title == "What does this conclude?", "titled by its first message"
+
+
+@pytest.mark.asyncio
+async def test_every_thread_about_a_document_is_listed_latest_first(
+    accounts: tuple[Account, Account],
+) -> None:
+    ana, bo = accounts
+    first = await chat_threads.start(ana, PATH_URL, None)
+    second = await chat_threads.start(ana, PATH_URL, None)
+    await chat_threads.begin_turn(second.id, "Second")
+    await chat_threads.start(ana, PATH_URL.replace("Draft", "Other"), None)
+
+    listed = await chat_history.for_document(ana, PATH_URL)
+    assert [t.id for t in listed] == [second.id, first.id], "latest first, this doc"
+    assert await chat_history.for_document(bo, PATH_URL) == []
 
 
 @pytest.mark.asyncio
@@ -119,7 +146,7 @@ async def test_the_chats_suggestions_live_in_the_chat_not_in_the_teams_list(
     accounts: tuple[Account, Account],
 ) -> None:
     ana, bo = accounts
-    thread = await chat_threads.current_or_new(ana, PATH_URL)
+    thread = await chat_threads.start(ana, PATH_URL, None)
     suggestion_id = await suggest(ana, thread.id)
 
     from_teams = await handoffs.pending_for(ana)
@@ -136,7 +163,7 @@ async def test_applying_one_is_stored_and_heard_on_the_next_turn(
     accounts: tuple[Account, Account],
 ) -> None:
     ana, _ = accounts
-    thread = await chat_threads.current_or_new(ana, PATH_URL)
+    thread = await chat_threads.start(ana, PATH_URL, None)
     suggestion_id = await suggest(ana, thread.id)
     assert await handoffs.start(suggestion_id, ana)
 
@@ -160,7 +187,7 @@ async def test_a_card_grows_only_while_it_is_pending_and_only_for_its_owner(
     accounts: tuple[Account, Account],
 ) -> None:
     ana, bo = accounts
-    thread = await chat_threads.current_or_new(ana, PATH_URL)
+    thread = await chat_threads.start(ana, PATH_URL, None)
     card = await suggest(ana, thread.id)
     more = HandoffItems(
         comments=[*ITEMS.comments, HandoffComment(quote="the base case", comment="?")]
@@ -178,25 +205,11 @@ async def test_a_card_grows_only_while_it_is_pending_and_only_for_its_owner(
 
 
 @pytest.mark.asyncio
-async def test_two_first_messages_at_once_start_one_thread(
-    accounts: tuple[Account, Account],
-) -> None:
-    ana, _ = accounts
-
-    first, second = await asyncio.gather(
-        chat_threads.current_or_new(ana, PATH_URL),
-        chat_threads.current_or_new(ana, PATH_URL),
-    )
-
-    assert first.id == second.id
-
-
-@pytest.mark.asyncio
 async def test_one_turn_at_a_time_and_a_dead_ones_claim_runs_out(
     accounts: tuple[Account, Account],
 ) -> None:
     ana, _ = accounts
-    thread = await chat_threads.current_or_new(ana, PATH_URL)
+    thread = await chat_threads.start(ana, PATH_URL, None)
 
     token = await chat_threads.claim(thread.id)
     assert token is not None
