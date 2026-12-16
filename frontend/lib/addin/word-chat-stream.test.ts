@@ -30,7 +30,10 @@ afterEach(() => {
 });
 
 function events(...sent: ChatStreamEvent[]): Response {
-  return new Response(sent.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), { status: 200 });
+  return new Response(sent.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+    status: 200,
+    headers: { 'X-Thread-Id': 't-new' },
+  });
 }
 
 async function collect(stream: AsyncGenerator<ChatStreamEvent>): Promise<ChatStreamEvent[]> {
@@ -83,6 +86,23 @@ describe('streamWordChatTurn', () => {
     expect(out).toEqual([{ t: 'text', v: 'Hi' }]);
   });
 
+  it('tells the pane the conversation the message went to before the first event', async () => {
+    fetchMock.mockResolvedValue(events({ t: 'text', v: 'Hi' }));
+    const told: string[] = [];
+
+    const stream = streamWordChatTurn({
+      authorization: 'Bearer tok',
+      url: URL,
+      message: 'hello',
+      messageId: 'm-1',
+      onThread: (id) => told.push(id),
+    });
+    const first = await stream.next();
+
+    expect(first.value).toEqual({ t: 'text', v: 'Hi' });
+    expect(told).toEqual(['t-new']);
+  });
+
   it('leaves the document and selection out when there are none, so the agent keeps its copy', async () => {
     fetchMock.mockResolvedValue(events());
 
@@ -102,11 +122,11 @@ describe('streamWordChatTurn', () => {
 });
 
 describe('streamWordChatResume', () => {
-  it('posts the document URL as JSON, and yields the events it streams back', async () => {
+  it('posts the document URL and the conversation as JSON, and yields the events it streams back', async () => {
     fetchMock.mockResolvedValue(events({ t: 'text', v: 'Applied.' }));
 
     const { signal } = new AbortController();
-    const out = await collect(streamWordChatResume({ authorization: 'Bearer tok', url: URL, signal }));
+    const out = await collect(streamWordChatResume({ authorization: 'Bearer tok', url: URL, threadId: 't-1', signal }));
 
     const { url, init } = sent();
     expect(url).toBe(`${baseUrl}${RESUME_PATH}`);
@@ -117,25 +137,16 @@ describe('streamWordChatResume', () => {
       Authorization: 'Bearer tok',
     });
     expect(init.signal).toBe(signal);
-    expect(JSON.parse(init.body as string)).toEqual({ url: URL } satisfies WordChatResumeRequest);
+    expect(JSON.parse(init.body as string)).toEqual({ url: URL, thread_id: 't-1' } satisfies WordChatResumeRequest);
     expect(out).toEqual([{ t: 'text', v: 'Applied.' }]);
-  });
-
-  it('names the conversation the pane shows, so another one is never carried on', async () => {
-    fetchMock.mockResolvedValue(events({ t: 'text', v: 'Applied.' }));
-
-    await collect(streamWordChatResume({ authorization: 'Bearer tok', url: URL, threadId: 't-1' }));
-
-    expect(JSON.parse(sent().init.body as string)).toEqual({
-      url: URL,
-      thread_id: 't-1',
-    } satisfies WordChatResumeRequest);
   });
 
   it('turns a refused sign-in into an ApiError, so the pane can sign in again', async () => {
     fetchMock.mockResolvedValue(new Response('', { status: 401 }));
 
-    await expect(collect(streamWordChatResume({ authorization: 'Bearer old', url: URL }))).rejects.toMatchObject({
+    await expect(
+      collect(streamWordChatResume({ authorization: 'Bearer old', url: URL, threadId: 't-1' })),
+    ).rejects.toMatchObject({
       name: 'ApiError',
       status: 401,
     });
@@ -167,8 +178,6 @@ describe('withDocumentOnRequest', () => {
     // Already sent: asking again would loop.
     { case: 'when the document was already sent', status: 409, before: [], withDocument: true, canAdd: true },
     { case: 'when there is no document to add', status: 409, before: [], withDocument: false, canAdd: false },
-    // Another pane switched the conversation: sent again, it would still be for the one shown.
-    { case: 'when the conversation is no longer current', status: 412, before: [], withDocument: false, canAdd: true },
     { case: 'for any other refusal', status: 500, before: [], withDocument: false, canAdd: true },
   ])('does not send again $case', async ({ status, before, withDocument, canAdd }) => {
     const open = vi.fn(async function* (): AsyncGenerator<ChatStreamEvent> {

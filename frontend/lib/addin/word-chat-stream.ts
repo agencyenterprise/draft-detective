@@ -13,11 +13,10 @@ type WordChatTurnOptions = {
   /** The document's .docx, when it changed since it was last sent in this thread. */
   document?: Blob;
   selection?: string;
-  /**
-   * The conversation the pane shows. The server refuses the message (412) when another
-   * one became current meanwhile, rather than answer it there.
-   */
+  /** The conversation the pane shows. Left out, the message starts a new one. */
   threadId?: string | null;
+  /** Told the conversation the message went to, before the first event: a new one has no id until then. */
+  onThread?: (threadId: string) => void;
   signal?: AbortSignal;
 };
 
@@ -35,6 +34,7 @@ export async function* streamWordChatTurn({
   document,
   selection,
   threadId,
+  onThread,
   signal,
 }: WordChatTurnOptions): AsyncGenerator<ChatStreamEvent> {
   const form = new FormData();
@@ -52,13 +52,15 @@ export async function* streamWordChatTurn({
     signal,
   });
   if (!response.ok || !response.body) throw await apiErrorFrom(response);
+  const thread = response.headers.get('X-Thread-Id');
+  if (thread) onThread?.(thread);
   yield* parseEventStream(response.body);
 }
 
 /**
  * Carry on an answer that paused on its card, once the card is applied or dismissed.
- * The same events as a turn; the agent reads the card's outcome itself. Refused (412)
- * when `threadId`, the conversation the pane shows, is no longer the current one.
+ * The same events as a turn; the agent reads the card's outcome itself. `threadId` is the
+ * conversation the pane shows, whose answer is paused.
  */
 export async function* streamWordChatResume({
   authorization,
@@ -68,10 +70,10 @@ export async function* streamWordChatResume({
 }: {
   authorization: string;
   url: string;
-  threadId?: string | null;
+  threadId: string;
   signal?: AbortSignal;
 }): AsyncGenerator<ChatStreamEvent> {
-  const body: WordChatResumeRequest = threadId ? { url, thread_id: threadId } : { url };
+  const body: WordChatResumeRequest = { url, thread_id: threadId };
   const response = await fetch(`${baseUrl}/api/microsoft/word/chat/thread/resume`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: authorization },
@@ -84,10 +86,8 @@ export async function* streamWordChatResume({
 
 /**
  * A turn's events, sent again with the document when the server answers that the
- * conversation does not have it (409). The pane only knows what it sent, not which
- * conversation the message lands in: a document just saved or another account each
- * start one without the document. Never on the 412 for a conversation no longer
- * current: sent again, the message would still be for the one the pane shows.
+ * conversation does not have it (409): a new one, or one whose first answer failed before
+ * storing it.
  *
  * Only before the first event: the refusal comes before anything runs, so nothing of
  * the first try is stored.

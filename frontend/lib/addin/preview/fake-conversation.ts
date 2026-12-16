@@ -10,7 +10,7 @@ import type { ChatSuggestion } from '@/lib/generated-api';
 
 export type FakeMessage = Record<string, unknown> & { id: string; type: 'human' | 'ai' | 'tool' };
 
-/** A conversation about the document, as the stand-in keeps the ones set aside. */
+/** A conversation about the document, as the stand-in keeps them. */
 export type FakeConversation = {
   id: string;
   messages: FakeMessage[];

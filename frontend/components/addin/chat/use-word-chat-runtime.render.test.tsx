@@ -4,19 +4,13 @@ import { ApiError } from '@/lib/api-error';
 import { documentFile, selectedText } from '@/lib/addin/pane-document';
 import { streamWordChatResume, streamWordChatTurn } from '@/lib/addin/word-chat-stream';
 import type { ChatStreamEvent } from '@/lib/chat/stream';
-import {
-  clearThreadApiMicrosoftWordChatThreadClearPost,
-  getThreadApiMicrosoftWordChatThreadGet,
-  openThreadApiMicrosoftWordChatThreadOpenPost,
-} from '@/lib/generated-api';
+import { getThreadApiMicrosoftWordChatThreadGet, type WordChatHistory } from '@/lib/generated-api';
 import { flush, renderInto, Rendered, testQueryClient, withQueryClient } from '@/lib/test-render';
 import { useWordChatRuntime } from './use-word-chat-runtime';
 
 vi.mock('@/lib/generated-api', async (original) => ({
   ...(await original<typeof import('@/lib/generated-api')>()),
   getThreadApiMicrosoftWordChatThreadGet: vi.fn(),
-  clearThreadApiMicrosoftWordChatThreadClearPost: vi.fn(),
-  openThreadApiMicrosoftWordChatThreadOpenPost: vi.fn(),
 }));
 // Two versions of the document, told apart by identity.
 const V1 = new Blob(['v1']);
@@ -38,8 +32,6 @@ vi.mock('@/lib/addin/word-chat-stream', async (original) => ({
 }));
 
 const history = vi.mocked(getThreadApiMicrosoftWordChatThreadGet);
-const clearThread = vi.mocked(clearThreadApiMicrosoftWordChatThreadClearPost);
-const openThread = vi.mocked(openThreadApiMicrosoftWordChatThreadOpenPost);
 const file = vi.mocked(documentFile);
 const selection = vi.mocked(selectedText);
 const stream = vi.mocked(streamWordChatTurn);
@@ -57,6 +49,14 @@ let client = testQueryClient();
 // What the pane reads as the document's key when a message is sent.
 let keyNow = URL;
 
+/**
+ * The backend's conversations: the latest, which a pane opened afresh reads, and the
+ * id a message naming none starts. A conversation named is read back as itself.
+ */
+let latest: WordChatHistory = { thread_id: null, messages: [] };
+let started = 't-1';
+const conversations = new Map<string, WordChatHistory>();
+
 function Probe({ seenRef, documentUrl = URL }: { seenRef: { current?: Harness }; documentUrl?: string }) {
   const runtime = useWordChatRuntime(session, documentUrl, () => keyNow);
   useLayoutEffect(() => {
@@ -71,6 +71,12 @@ async function* answer(): AsyncGenerator<ChatStreamEvent> {
   yield { t: 'message_end', id: 'ai-1' };
 }
 
+/** A turn as the backend runs it: in the conversation named, or a new one, named as it starts. */
+function served(options: Parameters<typeof streamWordChatTurn>[0]): AsyncGenerator<ChatStreamEvent> {
+  options.onThread?.(options.threadId ?? started);
+  return answer();
+}
+
 async function send(text: string): Promise<void> {
   await act(async () => {
     seen.current!.runtime.thread.append({ role: 'user', content: [{ type: 'text', text }] });
@@ -79,20 +85,34 @@ async function send(text: string): Promise<void> {
   await flush();
 }
 
-/** What was sent as the document with each message: its version, or undefined. */
-const sentDocuments = () =>
-  stream.mock.calls.map(([options]) => (options.document ? VERSIONS.get(options.document) : undefined));
-
-beforeEach(async () => {
-  history.mockResolvedValue({ thread_id: null, messages: [] });
-  clearThread.mockResolvedValue(undefined as never);
-  openThread.mockResolvedValue(undefined as never);
-  file.mockResolvedValue(V1);
-  selection.mockResolvedValue('');
-  stream.mockImplementation(() => answer());
+async function mount(): Promise<void> {
+  await rendered?.unmount();
   client = testQueryClient();
   rendered = await renderInto(withQueryClient(client, <Probe seenRef={seen} />));
   await flush();
+}
+
+/** What was sent as the document with each message: its version, or undefined. */
+const sentDocuments = () =>
+  stream.mock.calls.map(([options]) => (options.document ? VERSIONS.get(options.document) : undefined));
+const sentTo = () => stream.mock.calls.map(([options]) => options.threadId);
+const shownIds = () => seen.current!.runtime.thread.getState().messages.map((m) => m.id);
+
+beforeEach(async () => {
+  latest = { thread_id: null, messages: [] };
+  started = 't-1';
+  conversations.clear();
+  history.mockImplementation((async ({ query }: { query: { thread_id?: string | null } }) => {
+    if (!query.thread_id) return latest;
+    const found = conversations.get(query.thread_id);
+    if (found) return found;
+    if (query.thread_id === 'gone') throw new ApiError(404, 'No conversation with that id');
+    return { thread_id: query.thread_id, messages: [] };
+  }) as never);
+  file.mockResolvedValue(V1);
+  selection.mockResolvedValue('');
+  stream.mockImplementation(served);
+  await mount();
 });
 
 afterEach(async () => {
@@ -103,6 +123,33 @@ afterEach(async () => {
 });
 
 describe('useWordChatRuntime', () => {
+  it('opened afresh, shows the conversation with the most recent message, and sends to it', async () => {
+    latest = { thread_id: 't-latest', messages: [{ id: 'h-old', type: 'human', content: 'Earlier' }] };
+    await mount();
+
+    expect(history.mock.calls[0][0]).toMatchObject({ query: { url: URL } });
+    expect(shownIds()).toEqual(['h-old']);
+    await send('more');
+    expect(sentTo()).toEqual(['t-latest']);
+  });
+
+  it('a first message starts a conversation, and the next ones go to it', async () => {
+    await send('first');
+    await send('second');
+
+    expect(sentTo()).toEqual([null, 't-1']);
+    expect(seen.current!.threadId).toBe('t-1');
+  });
+
+  it('keeps its conversation whatever another pane writes to', async () => {
+    await send('first');
+    // Another pane on the same document now has the most recent message elsewhere.
+    latest = { thread_id: 't-other', messages: [] };
+    await send('second');
+
+    expect(sentTo()).toEqual([null, 't-1']);
+  });
+
   it('sends the document with the first message, and again only once it changed', async () => {
     await send('first');
     await send('second');
@@ -113,15 +160,6 @@ describe('useWordChatRuntime', () => {
     expect(stream.mock.calls[0][0]).toMatchObject({ url: URL, message: 'first', authorization: 'Bearer tok' });
   });
 
-  it('names the conversation it shows, so a message cannot land in another one unnoticed', async () => {
-    history.mockResolvedValue({ thread_id: 't-1', messages: [] });
-    await send('first');
-    await send('second');
-
-    // The first was sent before the pane knew of one; the stored copy came back with it.
-    expect(stream.mock.calls.map(([options]) => options.threadId)).toEqual([null, 't-1']);
-  });
-
   it('sends the selection along with the message', async () => {
     selection.mockResolvedValue('the only option');
     await send('Is this right?');
@@ -129,63 +167,64 @@ describe('useWordChatRuntime', () => {
     expect(stream.mock.calls[0][0].selection).toBe('the only option');
   });
 
-  it('after clearing, the new conversation gets the document again', async () => {
+  it('New chat shows an empty conversation that its first message starts, with the document', async () => {
     await send('first');
-    await act(async () => seen.current!.clear.mutate());
+    act(() => seen.current!.newChat());
     await flush();
+
+    expect(shownIds()).toEqual([]);
+    started = 't-2';
     await send('again');
 
-    expect(clearThread).toHaveBeenCalledWith({ body: { url: URL }, headers: { Authorization: 'Bearer tok' } });
+    expect(sentTo()).toEqual([null, null]);
     expect(sentDocuments()).toEqual(['v1', 'v1']);
+    expect(seen.current!.threadId).toBe('t-2');
   });
 
-  it('reopening a past conversation shows it, and its next message gets the document again', async () => {
+  it('opening a past conversation shows it, and its next message goes there with the document', async () => {
     await send('first');
-    const past = [{ id: 'h-past', type: 'human', content: 'Earlier question' }];
-    history.mockResolvedValue({ thread_id: 'past-1', messages: past });
+    conversations.set('past-1', {
+      thread_id: 'past-1',
+      messages: [{ id: 'h-past', type: 'human', content: 'Earlier question' }],
+    });
     await act(async () => seen.current!.open.mutate('past-1'));
     await flush();
     await flush();
     await send('again');
 
-    expect(openThread).toHaveBeenCalledWith({
-      body: { url: URL, thread_id: 'past-1' },
-      headers: { Authorization: 'Bearer tok' },
-    });
-    expect(seen.current!.runtime.thread.getState().messages[0].id).toBe('h-past');
+    expect(history).toHaveBeenCalledWith(expect.objectContaining({ query: { url: URL, thread_id: 'past-1' } }));
+    expect(shownIds()[0]).toBe('h-past');
+    expect(sentTo()).toEqual([null, 'past-1']);
     expect(sentDocuments()).toEqual(['v1', 'v1']);
   });
 
-  it('a conversation that could not be reopened leaves the current one as it was', async () => {
+  it('a conversation that could not be opened leaves the one shown as it was', async () => {
     await send('first');
-    const shown = seen.current!.runtime.thread.getState().messages.map((m) => m.id);
-    openThread.mockRejectedValue(new ApiError(404, 'No conversation with that id'));
+    const shown = shownIds();
     await act(async () => seen.current!.open.mutate('gone'));
     await flush();
     await send('again');
 
     expect(seen.current!.open.isError).toBe(true);
-    expect(
-      seen
-        .current!.runtime.thread.getState()
-        .messages.slice(0, shown.length)
-        .map((m) => m.id),
-    ).toEqual(shown);
+    expect(shownIds().slice(0, shown.length)).toEqual(shown);
+    expect(sentTo()).toEqual([null, 't-1']);
     expect(sentDocuments()).toEqual(['v1', undefined]);
   });
 
   it('a turn that never started does not count the document as sent', async () => {
+    await act(async () => seen.current!.open.mutate('past-1'));
+    await flush();
     stream.mockImplementationOnce(() => {
       throw new ApiError(500, 'down');
     });
     await send('first');
     await send('again');
 
+    expect(sentTo()).toEqual(['past-1', 'past-1']);
     expect(sentDocuments()).toEqual(['v1', 'v1']);
   });
 
   it('sends the document again when the conversation turns out not to have it', async () => {
-    // Sent once; then the server's conversation changed (saved, cleared elsewhere).
     await send('first');
     stream.mockImplementationOnce(() => {
       throw new ApiError(409, 'send the document');
@@ -193,34 +232,7 @@ describe('useWordChatRuntime', () => {
     await send('second');
 
     expect(sentDocuments()).toEqual(['v1', undefined, 'v1']);
-    expect(stream.mock.calls[2][0].message).toBe('second');
-  });
-
-  it('a message refused because another pane switched the conversation sends the document next time', async () => {
-    history.mockResolvedValue({ thread_id: 't-1', messages: [] });
-    await send('first');
-    // Another pane reopened an earlier conversation, which may hold an older copy.
-    stream.mockImplementationOnce(() => {
-      throw new ApiError(412, 'switched');
-    });
-    history.mockResolvedValue({ thread_id: 't-past', messages: [] });
-    await send('second');
-    await send('second, again');
-
-    expect(sentDocuments()).toEqual(['v1', undefined, 'v1']);
-    expect(stream.mock.calls.map(([options]) => options.threadId)).toEqual([null, 't-1', 't-past']);
-  });
-
-  it('a conversation another pane switched to mid-turn gets the document with the next message', async () => {
-    history.mockResolvedValue({ thread_id: 't-1', messages: [] });
-    await send('first');
-    // The turn ends normally, but another pane reopened an earlier one meanwhile.
-    history.mockResolvedValue({ thread_id: 't-past', messages: [] });
-    await send('second');
-    await send('third');
-
-    expect(sentDocuments()).toEqual(['v1', undefined, 'v1']);
-    expect(stream.mock.calls.map(([options]) => options.threadId)).toEqual([null, 't-1', 't-past']);
+    expect(stream.mock.calls[2][0]).toMatchObject({ message: 'second', threadId: 't-1' });
   });
 
   it('a refused sign-in sends the pane back to sign in', async () => {
@@ -252,7 +264,7 @@ describe('useWordChatRuntime', () => {
     }
   });
 
-  it('sends to the document as it is now named, with the document again', async () => {
+  it('sends to the document as it is now named, in a new conversation with the document', async () => {
     await send('first');
     keyNow = 'https://contoso.sharepoint.com/Saved as.docx';
     try {
@@ -265,7 +277,8 @@ describe('useWordChatRuntime', () => {
       URL,
       'https://contoso.sharepoint.com/Saved as.docx',
     ]);
-    // Another key is another conversation: it has not been sent this document.
+    // Another key is another document to the backend: its conversations are not this one.
+    expect(sentTo()).toEqual([null, null]);
     expect(sentDocuments()).toEqual(['v1', 'v1']);
   });
 
@@ -285,15 +298,13 @@ describe('useWordChatRuntime', () => {
     expect(sentDocuments()).toEqual(['v1', 'v1']);
   });
 
-  it('names the card a paused answer waits on, and carries the answer on through resume', async () => {
-    history.mockResolvedValue({ thread_id: 't', messages: [], pending_suggestion_id: 'card-1' });
-    await rendered?.unmount();
-    rendered = await renderInto(withQueryClient(testQueryClient(), <Probe seenRef={seen} />));
-    await flush();
+  it('names the card a paused answer waits on, and carries that conversation on through resume', async () => {
+    latest = { thread_id: 't', messages: [], pending_suggestion_id: 'card-1' };
+    await mount();
 
     expect(seen.current!.pendingSuggestionId).toBe('card-1');
 
-    history.mockResolvedValue({ thread_id: 't', messages: [], pending_suggestion_id: null });
+    conversations.set('t', { thread_id: 't', messages: [], pending_suggestion_id: null });
     resumeStream.mockImplementation(() => answer());
     await act(async () => seen.current!.resume());
     await flush();

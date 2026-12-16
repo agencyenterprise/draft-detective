@@ -5,7 +5,6 @@ import {
   pastConversationsFor,
   previewReply,
   type FakeConversation,
-  type FakeMessage,
 } from './fake-conversation';
 import type { PreviewScenario } from './scenario';
 
@@ -14,9 +13,9 @@ import type { PreviewScenario } from './scenario';
  * `/api/microsoft/word/` is answered from memory, in the shapes the real routes return
  * (`lib/api/routers/microsoft/word.py`, `word_chat.py`). Anything else goes out as usual.
  *
- * Stateful, as the backend is: a message sent is stored and answered, a card dismissed
- * stays dismissed, New chat starts over and keeps the conversation among the past ones,
- * which can be reopened. A reload starts the scenario again.
+ * Stateful, as the backend is: a message sent is stored and answered in the conversation
+ * it names, or in a new one, a card dismissed stays dismissed, and every conversation
+ * stays listed. A reload starts the scenario again.
  */
 
 export const PREVIEW_DOCUMENT_URL = 'https://contoso.sharepoint.com/sites/Policy/Shared%20Documents/Draft.docx';
@@ -71,14 +70,8 @@ function teamsHandoffs(scenario: PreviewScenario): { here: HandoffView[]; elsewh
 }
 
 type State = {
-  /** The current conversation's id: one is given when its first message is sent. */
-  id: string | null;
-  messages: FakeMessage[];
-  pending: string | null;
-  createdAt: Date;
-  lastTurnAt: Date;
-  /** The conversations set aside, by New chat or by reopening another. */
-  past: FakeConversation[];
+  /** Every conversation about the document; the pane shows the latest when it opens. */
+  conversations: FakeConversation[];
   cards: Map<string, ChatSuggestion>;
   handoffs: { here: HandoffView[]; elsewhere: HandoffView[] };
 };
@@ -88,6 +81,8 @@ function json(body: unknown, status = 200): Response {
 }
 
 const NO_CONTENT = () => new Response(null, { status: 204 });
+
+const NOT_FOUND = () => json({ detail: 'No conversation with that id about this document' }, 404);
 
 const aborted = () => new DOMException('The request was aborted.', 'AbortError');
 
@@ -100,7 +95,12 @@ const NO_API_KEY =
  * request is when `signal` aborts (the pane's Stop). `onComplete` runs once every event
  * was sent: only then does the backend have the whole answer to store.
  */
-function eventStream(events: object[], signal: AbortSignal | undefined, onComplete: () => void): Response {
+function eventStream(
+  events: object[],
+  signal: AbortSignal | undefined,
+  threadId: string,
+  onComplete: () => void,
+): Response {
   const encoder = new TextEncoder();
   const body = new ReadableStream({
     async start(controller) {
@@ -116,7 +116,7 @@ function eventStream(events: object[], signal: AbortSignal | undefined, onComple
       controller.close();
     },
   });
-  return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream', 'X-Thread-Id': threadId } });
 }
 
 /** A request's body as the routes read it: a form for a message, JSON text otherwise. */
@@ -134,88 +134,78 @@ export function installFakeApi(scenario: PreviewScenario): void {
   if (installed) return;
   installed = true;
   const conversation = conversationFor(scenario.chat);
+  const now = new Date();
   const state: State = {
-    id: conversation.messages.length ? 'preview-thread' : null,
-    messages: conversation.messages,
-    pending: conversation.pending,
-    createdAt: new Date(),
-    lastTurnAt: new Date(),
-    past: pastConversationsFor(scenario.chat),
+    conversations: [
+      ...(conversation.messages.length
+        ? [{ id: 'preview-thread', ...conversation, createdAt: now, lastTurnAt: now }]
+        : []),
+      ...pastConversationsFor(scenario.chat),
+    ],
     cards: new Map(conversation.pending ? [[conversation.pending, cardFor(conversation.pending)]] : []),
     handoffs: teamsHandoffs(scenario),
   };
   const real = window.fetch.bind(window);
 
   async function answer(
-    path: string,
+    url: URL,
     method: string,
     body: BodyInit | null | undefined,
     signal: AbortSignal | undefined,
   ): Promise<Response> {
+    const path = url.pathname;
     if (path === `${WORD}/features`) return json({ teams: scenario.teams });
     if (path === `${WORD}/handoffs`) return json(state.handoffs);
     const handoffAction = path.match(new RegExp(`^${WORD}/handoffs/([^/]+)/(started|applied|dismissed)$`));
     if (handoffAction) return settle(handoffAction[1], handoffAction[2]);
     if (path === `${WORD}/chat/checks`) return json(CHECKS);
-    if (path === `${WORD}/chat/thread`) {
-      return json({
-        thread_id: state.id,
-        messages: state.messages,
-        pending_suggestion_id: state.pending,
-      });
-    }
+    if (path === `${WORD}/chat/thread`) return read(url.searchParams.get('thread_id'));
     const suggestion = path.match(new RegExp(`^${WORD}/chat/suggestions/([^/]+)$`));
     if (suggestion) {
       const card = state.cards.get(suggestion[1]);
       return card ? json(card) : json({ detail: 'No suggestions with that id' }, 404);
     }
     if (path === `${WORD}/chat/threads`) return json(listed());
-    if (path === `${WORD}/chat/thread/clear` && method === 'POST') {
-      setAside();
-      return NO_CONTENT();
-    }
-    if (path === `${WORD}/chat/thread/open` && method === 'POST') return reopen(body);
     if (path === `${WORD}/chat/thread/stream` && method === 'POST') return stream(body, signal);
-    if (path === `${WORD}/chat/thread/resume` && method === 'POST') return resume(signal);
+    if (path === `${WORD}/chat/thread/resume` && method === 'POST') return resume(body, signal);
     return json({ detail: `The preview does not answer ${method} ${path}` }, 404);
   }
 
-  /** The current conversation, as the past ones are kept. */
-  function current(): FakeConversation | null {
-    if (!state.id) return null;
-    const { id, messages, pending, createdAt, lastTurnAt } = state;
-    return { id, messages, pending, createdAt, lastTurnAt };
+  const byLatest = () => [...state.conversations].sort((a, b) => b.lastTurnAt.getTime() - a.lastTurnAt.getTime());
+
+  /** As the real route: the one named, else the one with the most recent message. */
+  function read(id: string | null): Response {
+    const found = id ? state.conversations.find((c) => c.id === id) : byLatest()[0];
+    if (id && !found) return NOT_FOUND();
+    return json({
+      thread_id: found?.id ?? null,
+      messages: found?.messages ?? [],
+      pending_suggestion_id: found?.pending ?? null,
+    });
   }
 
   function listed(): WordChatThreadSummary[] {
-    const now = current();
-    return [...(now ? [now] : []), ...state.past]
-      .sort((a, b) => b.lastTurnAt.getTime() - a.lastTurnAt.getTime())
-      .map((c) => ({
-        id: c.id,
-        title: String(c.messages.find((m) => m.type === 'human')?.content ?? '') || null,
-        created_at: c.createdAt,
-        last_turn_at: c.lastTurnAt,
-        current: c.id === state.id,
-      }));
+    return byLatest().map((c) => ({
+      id: c.id,
+      title: String(c.messages.find((m) => m.type === 'human')?.content ?? '') || null,
+      created_at: c.createdAt,
+      last_turn_at: c.lastTurnAt,
+    }));
   }
 
-  function setAside(): void {
-    const now = current();
-    if (now) state.past = [...state.past, now];
-    Object.assign(state, { id: null, messages: [], pending: null, createdAt: new Date(), lastTurnAt: new Date() });
-  }
-
-  function reopen(body: BodyInit | null | undefined): Response {
-    const { thread_id: id } = JSON.parse(String(body ?? '{}')) as { thread_id?: string };
-    // As the real route: reopening the current one changes nothing.
-    if (id && id === state.id) return NO_CONTENT();
-    const found = state.past.find((c) => c.id === id);
-    if (!found) return json({ detail: 'No conversation with that id about this document' }, 404);
-    setAside();
-    state.past = state.past.filter((c) => c !== found);
-    Object.assign(state, found);
-    return NO_CONTENT();
+  /** The conversation a message names, or a new one when it names none. */
+  function named(id: string | null): FakeConversation | null {
+    if (id) return state.conversations.find((c) => c.id === id) ?? null;
+    const now = new Date();
+    const started = {
+      id: `preview-${crypto.randomUUID().slice(0, 8)}`,
+      messages: [],
+      pending: null,
+      createdAt: now,
+      lastTurnAt: now,
+    };
+    state.conversations = [...state.conversations, started];
+    return started;
   }
 
   function settle(id: string, action: string): Response {
@@ -236,29 +226,36 @@ export function installFakeApi(scenario: PreviewScenario): void {
     const form = body instanceof FormData ? body : null;
     const text = String(form?.get('message') ?? '');
     const id = String(form?.get('message_id') ?? crypto.randomUUID());
+    const conversation = named(form?.get('thread_id')?.toString() ?? null);
+    if (!conversation) return NOT_FOUND();
     // The question is stored as the turn starts; the answer once all of it was sent.
-    state.id ??= `preview-${crypto.randomUUID().slice(0, 8)}`;
-    state.lastTurnAt = new Date();
-    state.messages = [...state.messages, { id, type: 'human', content: text, additional_kwargs: { attachments: [] } }];
+    conversation.lastTurnAt = new Date();
+    conversation.messages = [
+      ...conversation.messages,
+      { id, type: 'human', content: text, additional_kwargs: { attachments: [] } },
+    ];
     const reply = previewReply(text);
-    return eventStream(reply.events, signal, () => {
-      state.messages = [...state.messages, ...reply.stored];
+    return eventStream(reply.events, signal, conversation.id, () => {
+      conversation.messages = [...conversation.messages, ...reply.stored];
       if (reply.card) {
-        state.pending = reply.card;
+        conversation.pending = reply.card;
         state.cards.set(reply.card, cardFor(reply.card));
       }
     });
   }
 
-  function resume(signal: AbortSignal | undefined): Response {
+  function resume(body: BodyInit | null | undefined, signal: AbortSignal | undefined): Response {
+    const { thread_id: threadId } = JSON.parse(String(body ?? '{}')) as { thread_id?: string };
+    const conversation = state.conversations.find((c) => c.id === threadId);
+    if (!conversation) return NOT_FOUND();
     // As the real route: refused before anything changes, so the card still waits.
     if (!scenario.key) return json({ detail: NO_API_KEY }, 403);
-    const card = state.pending ? state.cards.get(state.pending) : undefined;
+    const card = conversation.pending ? state.cards.get(conversation.pending) : undefined;
     const said = card?.status === 'dismissed' ? 'Understood: I left those out.' : 'Those are in the document now.';
     const reply = previewReply(said, true);
-    return eventStream(reply.events, signal, () => {
-      state.pending = null;
-      state.messages = [...state.messages, ...reply.stored];
+    return eventStream(reply.events, signal, conversation.id, () => {
+      conversation.pending = null;
+      conversation.messages = [...conversation.messages, ...reply.stored];
     });
   }
 
@@ -269,6 +266,6 @@ export function installFakeApi(scenario: PreviewScenario): void {
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     const signal = init?.signal ?? request?.signal ?? undefined;
     if (signal?.aborted) throw aborted();
-    return answer(url.pathname, method, init?.body ?? (request?.body ? await requestBody(request) : null), signal);
+    return answer(url, method, init?.body ?? (request?.body ? await requestBody(request) : null), signal);
   };
 }

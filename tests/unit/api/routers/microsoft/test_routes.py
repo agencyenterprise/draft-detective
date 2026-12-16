@@ -46,10 +46,8 @@ def test_the_routes_are_where_their_callers_look() -> None:
         "POST /api/microsoft/word/handoffs/{handoff_id}/dismissed",
         "GET /api/microsoft/word/chat/thread",
         "GET /api/microsoft/word/chat/threads",
-        "POST /api/microsoft/word/chat/thread/open",
         "POST /api/microsoft/word/chat/thread/stream",
         "POST /api/microsoft/word/chat/thread/resume",
-        "POST /api/microsoft/word/chat/thread/clear",
         "GET /api/microsoft/word/chat/suggestions/{suggestion_id}",
         "GET /api/microsoft/word/chat/checks",
     }
