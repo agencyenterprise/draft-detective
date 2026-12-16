@@ -124,7 +124,12 @@ async def run_workflow_with_dependency_check(
         # key or create_state failing, run_workflow's own setup before its try
         # (marking the run RUNNING, compiling the graph), and errors raised
         # while its handlers persist state or mark the run failed.
-        logger.error(f"Error running workflow: {e}", exc_info=True)
+        # The run id is what the admin dashboard's failed-runs table shows, so
+        # it is how a failure there is found in the logs.
+        logger.error(
+            f"Error running workflow {workflow_run_id} ({config.type.value}): {e}",
+            exc_info=True,
+        )
         await fail_workflow_run(
             workflow_run_id,
             config.project_id,
@@ -284,8 +289,8 @@ async def run_workflow(
 
     except TimeoutError:
         logger.error(
-            f"Workflow {workflow_type} for project {project_id} exceeded "
-            f"max_duration={max_duration}s — marking FAILED"
+            f"Workflow {workflow_run_id} ({workflow_type}) for project {project_id} "
+            f"exceeded max_duration={max_duration}s — marking FAILED"
         )
         # on_cancel is the right place for abnormal-teardown cleanup
         # (per-item statuses stuck in 'pending' would remain otherwise).
@@ -300,7 +305,10 @@ async def run_workflow(
         )
 
     except Exception as e:
-        logger.error(f"Error running workflow {workflow_type}: {e}", exc_info=True)
+        logger.error(
+            f"Error running workflow {workflow_run_id} ({workflow_type}): {e}",
+            exc_info=True,
+        )
         error = build_workflow_error(
             task_name="global",
             exc=e,

@@ -135,7 +135,7 @@ export type AbbreviationScanV2Config = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -264,7 +264,7 @@ export type AboutThisGerConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -1529,7 +1529,7 @@ export type ClaimReferenceValidationV2Config = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -1680,6 +1680,217 @@ export type CreateThreadRequest = {
 };
 
 /**
+ * DashboardFailedRun
+ *
+ * One failed run, with what is known about its document.
+ */
+export type DashboardFailedRun = {
+  /**
+   * Run Id
+   */
+  run_id: string;
+  /**
+   * Workflow Type
+   */
+  workflow_type: string;
+  /**
+   * Workflow Name
+   */
+  workflow_name: string;
+  /**
+   * Created At
+   */
+  created_at: Date;
+  /**
+   * Started At
+   *
+   * NULL when the run failed before it ever started
+   */
+  started_at: Date | null;
+  /**
+   * Failed At
+   */
+  failed_at: Date | null;
+  reason: WorkflowRunFailureReason | null;
+  /**
+   * Message
+   */
+  message: string | null;
+  /**
+   * Signature
+   */
+  signature: string;
+  /**
+   * Cause Key
+   *
+   * The `key` of the cause the run belongs to
+   */
+  cause_key: string;
+  /**
+   * Model
+   *
+   * The model chosen for the run; NULL means the default model
+   */
+  model: string | null;
+  /**
+   * User Name
+   */
+  user_name: string | null;
+  /**
+   * User Email
+   */
+  user_email: string | null;
+  /**
+   * Document Type
+   *
+   * MIME type of the main document
+   */
+  document_type: string | null;
+  /**
+   * Document Bytes
+   */
+  document_bytes: number | null;
+  /**
+   * Document Characters
+   *
+   * Length of the main document's text, NULL when it has none
+   */
+  document_characters: number | null;
+  /**
+   * Estimated Pages
+   */
+  estimated_pages: number | null;
+};
+
+/**
+ * DashboardFailedRunsResponse
+ *
+ * The failed runs matching a filter, newest first.
+ */
+export type DashboardFailedRunsResponse = {
+  /**
+   * Matching
+   *
+   * Failed runs that match, among the ones the causes were grouped from (see `causes_cover`)
+   */
+  matching: number;
+  /**
+   * Runs
+   *
+   * The most recent of them, capped
+   */
+  runs: Array<DashboardFailedRun>;
+};
+
+/**
+ * DashboardFailureCause
+ *
+ * Failed runs that share a reason and the first line of their message.
+ */
+export type DashboardFailureCause = {
+  /**
+   * Key
+   *
+   * Identifies the cause: pass it as `cause_key` to `/api/admin/dashboard/failures/runs` for its runs
+   */
+  key: string;
+  /**
+   * Why the run was failed. NULL on runs failed before reasons were recorded
+   */
+  reason: WorkflowRunFailureReason | null;
+  /**
+   * Signature
+   *
+   * The message's first line with ids, numbers and paths masked, so the same error on different runs groups together
+   */
+  signature: string;
+  /**
+   * Example Message
+   *
+   * The full message of the run in the group that failed last
+   */
+  example_message: string | null;
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Last Seen At
+   *
+   * When the group's latest run failed (or was created, if it has no end time)
+   */
+  last_seen_at: Date;
+  /**
+   * Workflow Counts
+   *
+   * Failed runs in this group per workflow type slug
+   */
+  workflow_counts: {
+    [key: string]: number;
+  };
+};
+
+/**
+ * DashboardFailuresResponse
+ *
+ * Why runs failed in the window.
+ */
+export type DashboardFailuresResponse = {
+  /**
+   * Period Days
+   */
+  period_days: number;
+  /**
+   * Period Start
+   */
+  period_start: Date;
+  /**
+   * Period End
+   */
+  period_end: Date;
+  /**
+   * Cache Ttl Seconds
+   */
+  cache_ttl_seconds: number;
+  /**
+   * Characters Per Page
+   *
+   * The page estimate divides a document's text length by this
+   */
+  characters_per_page: number;
+  /**
+   * Total Failed
+   */
+  total_failed: number;
+  /**
+   * Causes
+   *
+   * Most frequent first
+   */
+  causes: Array<DashboardFailureCause>;
+  /**
+   * Causes Cover
+   *
+   * How many failed runs the causes were grouped from: the most recent ones, up to a cap. Less than `total_failed` only in a window with more failures than the cap
+   */
+  causes_cover: number;
+  /**
+   * Size Buckets
+   *
+   * Every run in the window by document size, smallest first
+   */
+  size_buckets: Array<DashboardSizeBucket>;
+  /**
+   * Size Buckets By Workflow
+   *
+   * The same breakdown per workflow type slug, for the workflow types that ran in the window
+   */
+  size_buckets_by_workflow: {
+    [key: string]: Array<DashboardSizeBucket>;
+  };
+};
+
+/**
  * DashboardFeedbackSummary
  *
  * Aggregate feedback signal for the window.
@@ -1725,6 +1936,38 @@ export type DashboardIgnoredUser = {
    * Email
    */
   email: string;
+};
+
+/**
+ * DashboardSizeBucket
+ *
+ * Runs on documents of one size range, and how many of them failed.
+ */
+export type DashboardSizeBucket = {
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Min Pages
+   *
+   * Inclusive; NULL for runs without text
+   */
+  min_pages: number | null;
+  /**
+   * Max Pages
+   *
+   * Exclusive; NULL when unbounded
+   */
+  max_pages: number | null;
+  /**
+   * Runs
+   */
+  runs: number;
+  /**
+   * Failed
+   */
+  failed: number;
 };
 
 /**
@@ -1795,7 +2038,7 @@ export type DocumentProcessingWorkflowConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -1868,7 +2111,7 @@ export type DocumentSummarizationWorkflowConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -3597,7 +3840,7 @@ export type ReferenceDownloaderWorkflowConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -3639,7 +3882,7 @@ export type ReferenceExtractionConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -3856,7 +4099,7 @@ export type ReferenceFileMatchingConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4035,7 +4278,7 @@ export type ReferenceValidationV2WorkflowConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4069,7 +4312,7 @@ export type ReviewAssistantConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4263,7 +4506,7 @@ export type Reviewer2Config = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4502,7 +4745,7 @@ export type SimpleDeepAgentConfig = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
   /**
@@ -4566,7 +4809,7 @@ export type StartMultipleWorkflowsRequest = {
   /**
    * Model
    *
-   * LangChain model name with its provider (e.g. 'openai:gpt-5.6-sol') every started workflow runs on instead of its agents' own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every started workflow runs on instead of its agents' own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
    */
   model?: string | null;
 };
@@ -5889,6 +6132,98 @@ export type GetDashboardApiAdminDashboardGetResponses = {
 
 export type GetDashboardApiAdminDashboardGetResponse =
   GetDashboardApiAdminDashboardGetResponses[keyof GetDashboardApiAdminDashboardGetResponses];
+
+export type GetFailureDetailApiAdminDashboardFailuresGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Exclude User Ids
+     *
+     * Users to leave out of every figure: their sign-up, their projects, the runs on those projects and the feedback on or by them. Repeat the parameter once per user. Nobody is excluded unless named here; `/api/admin/dashboard/default-ignored-users` says who the UI names by default.
+     */
+    exclude_user_ids?: Array<string>;
+    /**
+     * Days
+     *
+     * Length of the rolling window, in days.
+     */
+    days?: number;
+  };
+  url: '/api/admin/dashboard/failures';
+};
+
+export type GetFailureDetailApiAdminDashboardFailuresGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetFailureDetailApiAdminDashboardFailuresGetError =
+  GetFailureDetailApiAdminDashboardFailuresGetErrors[keyof GetFailureDetailApiAdminDashboardFailuresGetErrors];
+
+export type GetFailureDetailApiAdminDashboardFailuresGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DashboardFailuresResponse;
+};
+
+export type GetFailureDetailApiAdminDashboardFailuresGetResponse =
+  GetFailureDetailApiAdminDashboardFailuresGetResponses[keyof GetFailureDetailApiAdminDashboardFailuresGetResponses];
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Exclude User Ids
+     *
+     * Users to leave out of every figure: their sign-up, their projects, the runs on those projects and the feedback on or by them. Repeat the parameter once per user. Nobody is excluded unless named here; `/api/admin/dashboard/default-ignored-users` says who the UI names by default.
+     */
+    exclude_user_ids?: Array<string>;
+    /**
+     * Days
+     *
+     * Length of the rolling window, in days.
+     */
+    days?: number;
+    /**
+     * Workflow Type
+     *
+     * Only runs of this workflow type slug.
+     */
+    workflow_type?: string | null;
+    /**
+     * Cause Key
+     *
+     * Only runs of this cause: a `key` from `/dashboard/failures`.
+     */
+    cause_key?: string | null;
+  };
+  url: '/api/admin/dashboard/failures/runs';
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetError =
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors[keyof GetFailedRunsApiAdminDashboardFailuresRunsGetErrors];
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DashboardFailedRunsResponse;
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetResponse =
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses[keyof GetFailedRunsApiAdminDashboardFailuresRunsGetResponses];
 
 export type GetDashboardDefaultIgnoredUsersApiAdminDashboardDefaultIgnoredUsersGetData = {
   body?: never;

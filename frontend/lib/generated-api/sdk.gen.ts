@@ -116,6 +116,12 @@ import type {
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetData,
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetErrors,
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetResponses,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetData,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+  GetFailureDetailApiAdminDashboardFailuresGetData,
+  GetFailureDetailApiAdminDashboardFailuresGetErrors,
+  GetFailureDetailApiAdminDashboardFailuresGetResponses,
   GetFeedbackApiFeedbackGetData,
   GetFeedbackApiFeedbackGetErrors,
   GetFeedbackApiFeedbackGetResponses,
@@ -373,6 +379,70 @@ export const getDashboardApiAdminDashboardGet = <ThrowOnError extends boolean = 
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/admin/dashboard',
+    ...options,
+  });
+
+/**
+ * Get Failure Detail
+ *
+ * Why runs failed over a rolling window: causes, and failure rate by document size.
+ *
+ * The same window and ignore list as `/api/admin/dashboard`, so these are the
+ * failures its per-workflow counts include. Served from the same kind of
+ * short cache.
+ *
+ * Messages are the ones each run recorded when it failed, shown to admins
+ * whatever the project's sharing setting: they are operational data, kept
+ * apart from the rule that gates opening a project. They can still carry a
+ * document's file name, or text a model quoted from it in a parse error.
+ */
+export const getFailureDetailApiAdminDashboardFailuresGet = <ThrowOnError extends boolean = true>(
+  options?: Options<GetFailureDetailApiAdminDashboardFailuresGetData, ThrowOnError>,
+): RequestResult<
+  GetFailureDetailApiAdminDashboardFailuresGetResponses,
+  GetFailureDetailApiAdminDashboardFailuresGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options?.client ?? client).get<
+    GetFailureDetailApiAdminDashboardFailuresGetResponses,
+    GetFailureDetailApiAdminDashboardFailuresGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/admin/dashboard/failures',
+    ...options,
+  });
+
+/**
+ * Get Failed Runs
+ *
+ * The most recent failed runs in the window, filtered by workflow and cause.
+ *
+ * The same window and ignore list as `/api/admin/dashboard/failures`, whose
+ * causes give the `cause_key` values. Served from the same kind of short cache.
+ * Messages follow the same rule as there: shown whatever the project's
+ * sharing setting.
+ */
+export const getFailedRunsApiAdminDashboardFailuresRunsGet = <ThrowOnError extends boolean = true>(
+  options?: Options<GetFailedRunsApiAdminDashboardFailuresRunsGetData, ThrowOnError>,
+): RequestResult<
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options?.client ?? client).get<
+    GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+    GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/admin/dashboard/failures/runs',
     ...options,
   });
 
