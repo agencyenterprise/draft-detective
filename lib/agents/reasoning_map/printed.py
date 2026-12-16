@@ -141,7 +141,14 @@ def _paragraph_before(lines: list[str], i: int) -> list[str]:
     start = j
     while start > 0 and not _blank(lines[start - 1]):
         start -= 1
-    return lines[start : j + 1] if j >= 0 else []
+    paragraph = lines[start : j + 1] if j >= 0 else []
+    # Only prose introduces the table: not the rows, title or notes of the one before.
+    if any(
+        _ends(t) or _NOTE.match(t) or t.startswith(("|", "<"))
+        for t in (line.strip() for line in paragraph)
+    ):
+        return []
+    return paragraph
 
 
 def _ends(text: str) -> bool:

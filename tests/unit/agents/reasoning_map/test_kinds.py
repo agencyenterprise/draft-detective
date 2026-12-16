@@ -388,3 +388,21 @@ def test_an_exponent_is_part_of_the_value() -> None:
         _table_fact("B was 10.", anchor="Table 2. Rates", section="Table 2. Rates"),
         report,
     )
+
+
+def test_a_table_doesnt_borrow_the_one_before_it() -> None:
+    report = REPORT + (
+        "\nTable 1. Masks\n\n| Mask | Factor |\n| --- | --- |\n| Respirator | 200 |\n"
+        "\nNOTE: Factors from 2019 tests.\n\n"
+        "Table 2. Gowns\n\n| Gown | Factor |\n| --- | --- |\n| Coverall | 50 |\n"
+    )
+    fact = _table_fact(
+        "Coverall factor 50.",
+        label="Table 2",
+        anchor="Table 2. Gowns",
+        section="Table 2. Gowns",
+    )
+
+    assert _check(fact, report) == []
+    assert _check({**fact, "text": "Respirator factor 200."}, report)
+    assert _check({**fact, "text": "Tested in 2019."}, report)
