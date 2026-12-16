@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DashboardFailuresResponse, DashboardFailureCause } from '@/lib/generated-api';
 import {
   causesForWorkflow,
+  failedAt,
   failureRate,
   reasonLabel,
   sizeBucketsFor,
@@ -105,5 +106,19 @@ describe('summarizeWorkflows', () => {
 
   it('falls back to the slug for a workflow without a name', () => {
     expect(summarizeWorkflows({ retired_check: 2 }, {})).toBe('retired_check');
+  });
+});
+
+describe('failedAt', () => {
+  const created = new Date('2026-12-01T10:00:00Z');
+
+  it('is when the run failed, not when it was created', () => {
+    const failed = new Date('2026-12-01T12:00:00Z');
+
+    expect(failedAt({ created_at: created, failed_at: failed })).toBe(failed);
+  });
+
+  it('falls back to the creation time for a run without an end time', () => {
+    expect(failedAt({ created_at: created, failed_at: null })).toBe(created);
   });
 });

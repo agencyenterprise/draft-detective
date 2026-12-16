@@ -6,7 +6,7 @@ import { DashboardFailedRun } from '@/lib/generated-api';
 import { format } from 'date-fns';
 import { Fragment, useState } from 'react';
 import { ExpandButton } from './expand-button';
-import { reasonLabel } from './failures-derive';
+import { failedAt, reasonLabel } from './failures-derive';
 import { formatDuration, toDate } from './format';
 
 const DOCUMENT_TYPES: Record<string, string> = {
@@ -43,7 +43,7 @@ export function FailedRunsTable({ runs }: { runs: DashboardFailedRun[] }) {
       <TableHeader>
         <TableRow>
           <TableHead className="w-6" />
-          <TableHead>When</TableHead>
+          <TableHead>Failed</TableHead>
           <TableHead>Assessment</TableHead>
           <TableHead>User</TableHead>
           <TableHead>Document</TableHead>
@@ -61,7 +61,7 @@ export function FailedRunsTable({ runs }: { runs: DashboardFailedRun[] }) {
                   <ExpandButton isOpen={isOpen} label={`Details of the ${run.workflow_name} run`} onToggle={toggle} />
                 </TableCell>
                 <TableCell className="whitespace-nowrap tabular-nums">
-                  {format(toDate(run.created_at), 'MMM d, HH:mm')}
+                  {format(toDate(failedAt(run)), 'MMM d, HH:mm')}
                 </TableCell>
                 <TableCell>{run.workflow_name}</TableCell>
                 <TableCell className="max-w-[12rem] truncate" title={run.user_email ?? undefined}>

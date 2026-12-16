@@ -26,21 +26,25 @@ from lib.services.admin_dashboard.service import (
 
 router = APIRouter(prefix="/api/admin", tags=["admin-dashboard"])
 
-# Cache the aggregate (a set of sequential scans over workflow_runs) at the
-# endpoint layer, the same way the duration estimates endpoint does. A few
-# minutes on figures that count whole days is invisible to the reader, and the
-# response says both when it was computed and how long it may be served, so the
-# page can tell them what they are looking at.
+# Cache each endpoint's result (a set of sequential scans over workflow_runs) at
+# the endpoint layer, the same way the duration estimates endpoint does. A few
+# minutes on figures that count whole days is invisible to the reader. The
+# dashboard and failures responses say when they were computed and how long
+# they may be served, so the page can tell the reader what they are looking at;
+# the failed-runs list is read beside them and carries neither.
 #
 # aiotools.lru_cache wraps async-lru, which caches the in-flight task: callers
 # arriving during a miss await the same computation rather than starting their
 # own. That is what keeps a refresh-happy admin — or several — down to one set
 # of scans per window per interval.
 #
-# An entry is one (window, ignore list) pair. The UI offers four windows and
-# most admins never touch the default ignore list, so the working set is a
-# handful; the cap keeps a caller who churns either parameter from growing the
-# cache without bound.
+# Each endpoint has its own cache of this size. A dashboard or failures entry
+# is one (window, ignore list) pair: the UI offers four windows and most admins
+# never touch the default ignore list, so the working set is a handful. A
+# failed-runs entry adds the assessment and cause filters, so clicking through
+# causes can fill it and evict older filters, which then cost one recompute.
+# The cap keeps a caller who churns any parameter from growing a cache without
+# bound.
 _CACHE_MAXSIZE = 32
 
 # A `NOT IN` over more users than this is not a dashboard filter any more. The

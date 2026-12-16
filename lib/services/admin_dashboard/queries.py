@@ -35,6 +35,7 @@ from lib.services.admin_dashboard.models import (
     WorkflowUsageItem,
 )
 from lib.services.admin_dashboard.window import DashboardWindow
+from lib.workflows.manifest import WorkflowManifest
 from lib.workflows.registry import get_all_manifests
 
 # Median ≈ the typical run; a mean would be dragged around by the odd very slow
@@ -44,6 +45,19 @@ _DURATION_PERCENTILE = 0.5
 # A model's timestamp column, or one computed in SQL (the chat queries read one
 # out of a checkpoint's JSON).
 _Timestamp = Mapped[datetime] | ColumnElement[datetime]
+
+
+def manifests_by_slug() -> dict[str, WorkflowManifest]:
+    """Every registered workflow's manifest, keyed by the slug runs persist."""
+    return {
+        workflow_type.value: manifest
+        for workflow_type, manifest in get_all_manifests().items()
+    }
+
+
+def workflow_display_name(slug: str, manifest: WorkflowManifest | None) -> str:
+    """The manifest's name, or one made from the slug for a retired workflow."""
+    return manifest.name if manifest else slug.replace("_", " ").title()
 
 
 def _assessment_type_values() -> list[str]:
@@ -452,10 +466,7 @@ async def get_workflow_usage(
     feedback_by_type = await _get_feedback_by_workflow_type(
         session, window, ignored_user_ids
     )
-    manifests = {
-        workflow_type.value: manifest
-        for workflow_type, manifest in get_all_manifests().items()
-    }
+    manifests = manifests_by_slug()
 
     items: list[WorkflowUsageItem] = []
     for row in rows:
@@ -465,7 +476,7 @@ async def get_workflow_usage(
         items.append(
             WorkflowUsageItem(
                 type=slug,
-                name=manifest.name if manifest else slug.replace("_", " ").title(),
+                name=workflow_display_name(slug, manifest),
                 is_internal=manifest.is_internal if manifest else False,
                 is_retired=manifest is None,
                 runs=row[1],
