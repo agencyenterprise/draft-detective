@@ -1,6 +1,7 @@
 /**
  * The reasoning map's files as the page reads them: the map's items by id, the
- * ids a model may wrap in anchors or links, and what the map's checks raised.
+ * ids a model may wrap in anchors or links, the JSON it is rendered from, and
+ * whether its checks have finished.
  */
 
 import type { RunFile } from './live-report-state';
@@ -44,29 +45,17 @@ export function mapJson(files: RunFile[]): string | null {
   }
 }
 
-/** Where the checks of the map write: one findings file per check, and the mapper's decisions. */
+/** Where the mapper records its decisions on the checks' findings, the last thing a checked map gets. */
 export const MAP_DECISIONS = 'map-checks/decisions.md';
 
 /**
- * What the checks raised about the map, for the user to read before approving
- * it: the mapper's decision on each finding, and each check's findings, by the
- * item checked (the map as a whole last).
- *
- * Only the checks of the current mapping pass count: one written before `since`
- * (when the intake the map is built from was last written) checked an earlier
- * map. A map edited on request after its checks keeps them, since its intake
- * didn't change. Times are ISO 8601 in UTC, so they compare as text.
+ * Whether the checks of the current mapping pass have finished: the mapper writes
+ * its decisions on their findings last. Decisions written before `since` (when the
+ * intake the map is built from was last written) were on an earlier map. A map
+ * edited on request after its checks stays checked, since its intake didn't
+ * change. Times are ISO 8601 in UTC, so they compare as text.
  */
-export function mapChecks(files: RunFile[], since = ''): { decisions: string | null; findings: RunFile[] } {
-  const current = files.filter((f) => f.name.startsWith('map-checks/') && !(since > (f.modified_at ?? '')));
-  const findings = current
-    .filter((f) => f.name !== MAP_DECISIONS)
-    .sort((a, b) => checkOrder(a.name) - checkOrder(b.name) || a.name.localeCompare(b.name, 'en', { numeric: true }));
-  return { decisions: current.find((f) => f.name === MAP_DECISIONS)?.content ?? null, findings };
-}
-
-/** Recommendations first, then claims, then the map as a whole. */
-function checkOrder(name: string): number {
-  const kind = name.replace('map-checks/', '')[0];
-  return kind === 'R' ? 0 : kind === 'C' ? 1 : 2;
+export function mapChecked(files: RunFile[], since = ''): boolean {
+  const decisions = files.find((f) => f.name === MAP_DECISIONS);
+  return decisions !== undefined && !(since > (decisions.modified_at ?? ''));
 }
