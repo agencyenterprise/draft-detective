@@ -278,3 +278,37 @@ def test_a_caption_wins_over_the_same_words_elsewhere() -> None:
             "Rent Burden by Region", report, section="Table 3. Rent Burden by Region"
         )
     ) == (5, 5)
+
+
+def test_minus_signs_and_ranges_still_count() -> None:
+    report = "Growth was -2 percent among 10–20 participants.\n"
+
+    assert locate("Growth was 2 percent", report) is None
+    assert _lines(
+        locate("Growth was -2 percent among 10-20 participants.", report)
+    ) == (1, 1)
+    assert unquoted_fragments("Growth was 2 percent.", "Growth was -2 percent.")
+
+
+def test_a_table_section_written_with_a_comma_matches_its_caption() -> None:
+    report = (
+        "List of Tables\n\nTable 3. Rent Burden by Region\n\n"
+        "Rent Burden by Region varies widely.\n\nTable 3. Rent Burden by Region\n"
+    )
+
+    assert _lines(
+        locate(
+            "Rent Burden by Region", report, section="Table 3, Rent Burden by Region"
+        )
+    ) == (7, 7)
+
+
+def test_a_bold_lead_in_paragraph_is_not_its_own_heading() -> None:
+    report = (
+        "# Summary\n\n**Housing costs.** Rents rose 20 percent in two years.\n\n"
+        "# Housing costs\n\nRents rose 20 percent in two years.\n"
+    )
+
+    assert _lines(
+        locate("Rents rose 20 percent in two years.", report, section="Housing costs")
+    ) == (7, 7)
