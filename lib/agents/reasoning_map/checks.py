@@ -26,6 +26,7 @@ from lib.agents.reasoning_map.schema import (
     Lines,
     MapItem,
     ReasoningMap,
+    title_label,
 )
 
 # Enough to fix in one pass; the rest come back on the next check.
@@ -134,10 +135,15 @@ def _kind(f: Fact) -> list[str]:
             ]
         return []
     if not f.label:
-        return [
-            f'{f.id}: a {f.kind} fact names its {f.kind} in "label", as the report numbers '
-            f'it ("{"Table 2" if f.kind == "table" else "Figure 1"}").'
-        ]
+        # A title the report doesn't number ("Median rent by region") needs no label.
+        numbered = title_label(f.anchor)
+        return (
+            [
+                f'{f.id}: a {f.kind} fact names its {f.kind} in "label", as the report numbers it ("{numbered}").'
+            ]
+            if numbered
+            else []
+        )
     if not opens_with(f.anchor, f.label):
         return [
             f"{f.id}: its anchor is the title of {f.label}, as printed, starting with "
@@ -187,9 +193,9 @@ def _against_report(
             else f"isn't printed with {item.label or 'its figure'} (its caption, notes and the paragraphs around it)"
         )
         fix = (
-            "Report the table's figures as printed."
+            "Report the table's figures as printed; a number the report prints elsewhere goes in [brackets]."
             if item.kind == "table"
-            else "A figure's values are only in its image: quote the sentence in the body that reports them, or leave the fact out."
+            else "A figure's values are only in its image: quote the sentence in the body that reports them, or leave the fact out; a number the report prints elsewhere goes in [brackets]."
         )
         return [
             f"{item.id}: its text gives {number}, which {where}. {fix}"

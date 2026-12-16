@@ -21,6 +21,13 @@ Kind = Literal["quote", "table", "figure"]
 _LABEL = re.compile(r"\W*((?:Table|Figure|Exhibit|Chart)\s+[A-Z]?[\d.]*\d[a-z]?)", re.I)
 
 
+def title_label(title: str) -> str | None:
+    """The number a table's or figure's title opens with ("Table 2"), if it has one."""
+
+    found = _LABEL.match(title)
+    return found.group(1) if found else None
+
+
 class _Strict(BaseModel):
     # A misspelled field is an error the mapper hears about, not a silent drop.
     model_config = ConfigDict(extra="forbid")
@@ -95,7 +102,7 @@ class Fact(AnchoredItem):
         default=None,
         description=(
             'The table or figure the fact reports, as the report numbers it ("Table 2", '
-            '"Figure 1"): set for a table or figure fact, whose anchor is its title.'
+            '"Figure 1"): set for a table or figure fact whose title is numbered.'
         ),
     )
     derived: Derived | None = None
@@ -111,8 +118,7 @@ class Fact(AnchoredItem):
             return data
         data = dict(data)
         if data.pop("from_table") and "kind" not in data:
-            found = _LABEL.match(str(data.get("anchor") or ""))
-            label = found.group(1) if found else None
+            label = title_label(str(data.get("anchor") or ""))
             data["kind"] = "figure" if label and label[0] in "Ff" else "table"
             data.setdefault("label", label)
         return data

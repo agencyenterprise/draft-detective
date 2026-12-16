@@ -82,7 +82,8 @@ def test_a_number_the_table_doesnt_print_is_named() -> None:
     )
 
     assert problems == [
-        "F3: its text gives 43, which Table 2 doesn't print. Report the table's figures as printed."
+        "F3: its text gives 43, which Table 2 doesn't print. Report the table's figures as printed; "
+        "a number the report prints elsewhere goes in [brackets]."
     ]
 
 
@@ -318,3 +319,19 @@ def test_inline_tags_and_long_exponents() -> None:
     assert comparable("rent<sup>12</sup>, but") == comparable("rent, but")
     assert comparable("10¹²") != comparable("10¹")
     assert comparable("10<sup>2</sup>") != comparable("102")
+
+
+def test_a_table_the_report_doesnt_number_needs_no_label() -> None:
+    report = (
+        REPORT
+        + "\nMedian rent by region, 2024\n\n| Region | Rent |\n| --- | --- |\n| North | 1,250 |\n"
+    )
+    fact = {
+        "kind": "table",
+        "section": "Median rent by region, 2024",
+        "anchor": "Median rent by region, 2024",
+        "text": "Median rent in the North was 1,250 in 2024.",
+    }
+
+    assert _check(fact, report) == []
+    assert _check({**fact, "text": "Median rent in the North was 1,300."}, report)

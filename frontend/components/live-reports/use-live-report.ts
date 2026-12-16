@@ -103,14 +103,15 @@ export function useLiveReport(threadId: string | null) {
   const thread = useQuery({
     queryKey: threadKey,
     queryFn: async () => {
-      const wasRunning = queryClient.getQueryData<{ is_running: boolean }>(threadKey)?.is_running;
       const next = await getThreadApiChatThreadsThreadIdGet({ path: { thread_id: threadId! } });
-      // As /chat's followThread does: when the turn just ended, or this is the first
-      // look and it may have ended while the files and messages were being read,
-      // read them once more. A read already in flight may predate the end, so it is
-      // cancelled first (refetching alone would reuse it while there's no data yet).
-      // Never the thread's own key: refetching it from inside its fetch would loop.
-      if (wasRunning !== false && !next.is_running) {
+      // As /chat's followThread does: whenever the thread is read idle (the turn just
+      // ended, this is the first look, or a reload found it idle), read the files and
+      // messages once more, so they are never older than this read: what the page does
+      // next on its own (`readSince`) waits for that. A read already in flight may
+      // predate the end, so it is cancelled first (refetching alone would reuse it
+      // while there's no data yet). An idle thread isn't polled, so this runs only on
+      // a look. Never the thread's own key: refetching it from inside its fetch would loop.
+      if (!next.is_running) {
         for (const part of ['files', 'messages', 'cost']) {
           const key = [...liveReportKey(threadId), part];
           void queryClient.cancelQueries({ queryKey: key }).then(() => queryClient.refetchQueries({ queryKey: key }));

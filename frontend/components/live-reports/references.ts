@@ -52,7 +52,8 @@ export function planCatalog(plan: string | undefined): Record<string, PlanItem> 
     // A map item's label is its section: "**F1 (Results).**". Maps from before the JSON
     // also gave the lines, which mean nothing to a reader.
     const section = id.startsWith('A') ? null : label.match(/^\s*\((.+?)(?:;\s*lines?\s[^)]*)?\)\s*\.?\s*$/);
-    if (section) item.section = section[1].trim();
+    // An older map's data source had its lines alone in its label ("**D1 (lines 3–4).**").
+    if (section && !/^lines?\s/.test(section[1])) item.section = section[1].trim();
     const because = fields['Because:'];
     if (because) {
       const basis = because.match(/\((stated[^)]*|inferred|not explicit)\)\s*$/);
