@@ -133,6 +133,24 @@ def test_a_figure_fact_can_only_report_what_is_printed_around_it() -> None:
     assert _check(_figure_fact("Rents rose by 12 percent."), report)
 
 
+def test_an_image_placeholder_doesnt_end_a_figures_text() -> None:
+    # As docling converts a figure: its caption, the image, its source, then the text.
+    report = REPORT + (
+        "\nFigure 1. Rent Burden in 45 Cities\n\n<!-- image -->\n\n"
+        "Source: The 2024 survey of 2,000 renters.\n\n"
+        "Rents rose by 12 percent in 2025.\n\n![chart](img.png)\n\nMore text with 99.\n"
+    )
+
+    assert (
+        _check(
+            _figure_fact("In 2025, rents rose by 12 percent among 2,000 renters."),
+            report,
+        )
+        == []
+    )
+    assert _check(_figure_fact("99 cities."), report)
+
+
 def test_a_table_or_figure_fact_names_its_label_and_a_quote_doesnt() -> None:
     unlabelled = _check(
         _table_fact("41 percent in the North.", label=None), REPORT + TABLE

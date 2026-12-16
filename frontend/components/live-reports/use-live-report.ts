@@ -16,6 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { authorQuestions, FILE_OF, fileContent, MESSAGES, researchItems, type Exchange } from './live-report-state';
 import { finishesMapAlone, intakeTime, missingOutputs, stepOf } from './run-step';
+import { forgetStop, rememberStop, stoppedOn } from './stopped-turns';
 
 export const liveReportKey = (threadId: string | null) => ['live-report', threadId] as const;
 
@@ -143,6 +144,7 @@ export function useLiveReport(threadId: string | null) {
     setSending(id, true);
     setError(id, null);
     setStoppedFor((prev) => new Set([...prev].filter((stopped) => stopped !== id)));
+    forgetStop(id);
     try {
       for await (const event of streamChatTurn({ threadId: id, message, attachments })) {
         if (event.t === 'error') setError(id, event.v);
@@ -161,7 +163,13 @@ export function useLiveReport(threadId: string | null) {
   // A turn that ended before the map's checks finished (its worker restarted, say) is
   // carried on as soon as the page sees it: the turn lives on the server, outside React.
   const finishMap =
-    !loading && finishesMapAlone(fileList, { step, working, lastSent: sent.at(-1), stopped: stoppedFor.has(key) });
+    !loading &&
+    finishesMapAlone(fileList, {
+      step,
+      working,
+      lastSent: sent.at(-1),
+      stopped: stoppedFor.has(key) || (threadId !== null && stoppedOn(threadId, intakeTime(fileList))),
+    });
   const pass = `${threadId}:${intakeTime(fileList)}`;
   useEffect(() => {
     if (!finishMap || carriedOn.current.has(pass)) return;
@@ -200,6 +208,7 @@ export function useLiveReport(threadId: string | null) {
     async stop() {
       if (!threadId) return;
       setStoppedFor((prev) => new Set(prev).add(threadId));
+      rememberStop(threadId, intakeTime(fileList));
       try {
         await cancelChatTurnApiChatThreadsThreadIdCancelPost({ path: { thread_id: threadId } });
       } catch (caught) {

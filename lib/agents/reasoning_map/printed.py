@@ -25,6 +25,14 @@ _CAPTION = re.compile(
     r"^\W*(?:Table|Figure|Exhibit|Chart)\s+[A-Z]?[\d.]*\d[a-z]?\W*(?:[.:—–-]\s|$)", re.I
 )
 _NOTE = re.compile(r"^\W*(?:notes?|sources?)\b\W*:", re.I)
+# Where a converter left an image: "<!-- image -->", "![Figure 1](…)". Read as a blank
+# line, so a figure's caption still reaches its source line and the text after it.
+_IMAGE = re.compile(r"^(?:<!--.*?-->|!\[[^\]]*\]\([^)]*\))$")
+
+
+def _blank(line: str) -> bool:
+    text = line.strip()
+    return not text or bool(_IMAGE.match(text))
 
 
 def unprinted(fact: Fact, report: str, line: int) -> list[str]:
@@ -73,10 +81,10 @@ def _values(lines: list[str]) -> set[Decimal]:
 
 def _paragraph_before(lines: list[str], i: int) -> list[str]:
     j = i - 1
-    while j >= 0 and not lines[j].strip():
+    while j >= 0 and _blank(lines[j]):
         j -= 1
     start = j
-    while start > 0 and lines[start - 1].strip():
+    while start > 0 and not _blank(lines[start - 1]):
         start -= 1
     return lines[start : j + 1] if j >= 0 else []
 
@@ -111,7 +119,7 @@ def _with_figure(lines: list[str], i: int) -> list[str]:
     paragraph = False  # inside the first paragraph that isn't a note
     for line in lines[i + 1 : i + 1 + MAX_LINES]:
         text = line.strip()
-        if not text:
+        if _blank(line):
             if paragraph:
                 break
             continue
