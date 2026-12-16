@@ -92,8 +92,8 @@ THREAD_ID_DESCRIPTION = "One of GET /threads for the same document"
 
 # OLD_PANES: a pane loaded before the pane named its conversation sends no thread id,
 # and means the latest one: a message or resume without one goes there. Remove, with
-# ``word_chat_old_panes.py`` and the thread model's ``cleared_at`` column, once every
-# pane has reloaded (the release after the one that ships this).
+# ``word_chat_old_panes.py``, once every pane has reloaded (the release after the one
+# that ships this).
 
 
 def _account(caller: AddinIdentity) -> Account:

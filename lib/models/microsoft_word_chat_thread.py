@@ -79,17 +79,3 @@ class MicrosoftWordChatThread(SQLModel, table=True):
             "while it runs (``chat_threads.claim``)"
         ),
     )
-    # OLD_PANES: nothing sets it now. Before the pane named its conversation, New chat
-    # set the thread aside here, and the old pane's next message (naming none) started
-    # a new one. Kept so the release before this one, still serving while this one
-    # deploys, finds its column, and so ``chat_threads.latest`` passes over a thread
-    # the user set aside that way. Drop it, in a migration of its own, with the rest of
-    # OLD_PANES.
-    cleared_at: datetime | None = Field(
-        default=None,
-        sa_column=Column(DateTime(timezone=True), nullable=True),
-        description=(
-            "When an old pane's New chat set it aside, if one did and it has had no "
-            "message since"
-        ),
-    )
