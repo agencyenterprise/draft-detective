@@ -265,3 +265,16 @@ def test_a_table_title_pins_to_its_caption_not_the_list_of_tables() -> None:
     title = "Table 2. Rent Burden by Region"
 
     assert _lines(locate(title, report, section=title)) == (7, 7)
+
+
+def test_a_caption_wins_over_the_same_words_elsewhere() -> None:
+    report = (
+        "Rent Burden by Region varies widely.\n\n## Rent Burden by Region\n\n"
+        "Table 3. Rent Burden by Region\n\n| North | 41% |\n"
+    )
+
+    assert _lines(
+        locate(
+            "Rent Burden by Region", report, section="Table 3. Rent Burden by Region"
+        )
+    ) == (5, 5)

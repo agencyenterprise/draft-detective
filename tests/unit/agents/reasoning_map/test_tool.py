@@ -194,3 +194,17 @@ def test_the_tool_leaves_an_unchanged_readable_map_alone() -> None:
 
     assert _update(again)["files"] == {}
     assert _update(again)["messages"][0].content.startswith("The map is sound")
+
+
+def test_a_map_older_than_a_rewritten_intake_is_written_again() -> None:
+    first = _run_tool(_files(as_json(a_map())))
+    markdown = _update(first)["files"][WHERE.markdown]
+    stale = {**markdown, "modified_at": "2026-12-01T00:00:00+00:00"}
+    intake = _file("# Intake", "2026-12-02T00:00:00+00:00")
+    again = _run_tool(
+        {**_files(as_json(a_map())), WHERE.markdown: stale, WHERE.intake: intake}
+    )
+
+    rewritten = _update(again)["files"][WHERE.markdown]
+    assert file_data_to_string(rewritten) == file_data_to_string(markdown)
+    assert rewritten["modified_at"] > intake["modified_at"]

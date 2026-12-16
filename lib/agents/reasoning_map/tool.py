@@ -101,7 +101,7 @@ def check_reasoning_map_tool(where: MapFiles) -> Any:
             f"The map is sound: {_counts(reasoning_map)}. Rendered {where.markdown}."
         )
         # An unchanged map keeps its file and its time, so later steps don't look stale.
-        unchanged = _text(files, where.markdown) == rendered
+        unchanged = _current(files, where.markdown, rendered, where.intake)
         written = (
             {}
             if unchanged
@@ -163,7 +163,7 @@ class ReasoningMapMiddleware(AgentMiddleware[Any, Any, Any]):
         for path, content in rendered.items():
             # Unchanged stays untouched: a rewrite would move the file's time, and the
             # page reads a later step as stale when an earlier file is newer.
-            if _text(current, path) != content:
+            if not _current(current, path, content, self.where.intake):
                 files[path] = _written(current, path, content)
         return dataclasses.replace(result, update={**result.update, "files": files})
 
@@ -178,6 +178,18 @@ class ReasoningMapMiddleware(AgentMiddleware[Any, Any, Any]):
             path.startswith(f"{self.where.checks_dir}/") and _modified(data) >= since
             for path, data in held.items()
         )
+
+
+def _current(files: Mapping[str, Any], path: str, content: str, intake: str) -> bool:
+    """Whether a rendered file already holds ``content`` and is newer than the intake.
+
+    An unchanged file isn't written again, so its time doesn't move and later steps
+    don't look stale. But after the intake is rewritten, a map that renders the same
+    must be written anyway: the page reads a map older than its intake as stale."""
+
+    return _text(files, path) == content and _modified(files.get(path)) >= _modified(
+        files.get(intake)
+    )
 
 
 def _modified(data: Any) -> str:

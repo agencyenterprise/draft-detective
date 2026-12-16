@@ -116,15 +116,17 @@ def _under_heading(hits: list[int], report: str, section: str | None) -> int:
         if line.strip() and comparable(line).lstrip("# ").startswith(heading)
     ]
 
-    def gap(at: int) -> int:
-        # A heading counts only on a line before the hit's own: a title anchored to
-        # itself (a table's caption) would otherwise be its own heading, and the
-        # List of Tables would win over the caption.
+    def rank(at: int) -> tuple[bool, int, int]:
+        # A hit on a heading line of its own (a table's caption, for a title anchored
+        # to itself) ranks first. Among those, and among the rest, the nearest heading
+        # on an earlier line decides: the caption, which the List of Tables entry
+        # precedes, beats that entry.
         own_line = report.rfind("\n", 0, at) + 1
         before = [h for h in headings if h < own_line]
-        return at - before[-1] if before else len(report)
+        gap = at - before[-1] if before else len(report)
+        return own_line not in headings, gap, at
 
-    return min(hits, key=lambda at: (gap(at), at))
+    return min(hits, key=rank)
 
 
 _EDIT = re.compile(r"\[[^\]]*\]|…|\.\.\.")
