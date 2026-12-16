@@ -232,6 +232,14 @@ class IssueReporter:
                 "Issue was not recorded: end_line must be greater than or "
                 "equal to start_line."
             )
+        # A range past the last line has nothing to highlight in the app and
+        # no paragraph to carry its comment in the Word export.
+        line_count = len(self._lines)
+        if self._document_text is not None and end_line > line_count:
+            return (
+                f"Issue was not recorded: the document has {line_count} lines; "
+                f"start_line and end_line must be at most {line_count}."
+            )
 
         located = self._resolve_passage(passage, start_line, end_line)
         if isinstance(located, str):
