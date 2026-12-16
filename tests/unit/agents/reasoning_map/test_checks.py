@@ -354,3 +354,29 @@ def test_a_caption_after_a_page_break_inside_a_hyphenated_word_still_matches() -
     report = "indicating that pan-\nTable 3. Needs Identified\n\nTier 1 needs\n"
 
     assert _lines(locate("Table 3. Needs Identified", report)) == (2, 2)
+
+
+def test_an_unspaced_dash_between_words_separates_them() -> None:
+    report = "Rents rose 20 percent—the most since 1990.\n"
+
+    assert _lines(locate("Rents rose 20 percent", report)) == (1, 1)
+    assert _lines(locate("the most since 1990.", report)) == (1, 1)
+
+
+def test_a_compound_wrapped_before_a_capital_still_matches() -> None:
+    report = "Rents returned to pre-\nCOVID levels in Sub-\nSaharan Africa.\n"
+
+    assert _lines(
+        locate("Rents returned to pre-COVID levels in Sub-Saharan Africa.", report)
+    ) == (1, 3)
+
+
+def test_a_run_in_head_beats_a_later_repeat() -> None:
+    report = (
+        "**Housing costs.** Rents rose 20 percent in two years.\n\n"
+        "# Conclusions\n\nAs shown, rents rose 20 percent in two years.\n"
+    )
+
+    assert _lines(
+        locate("Rents rose 20 percent in two years.", report, section="Housing costs")
+    ) == (1, 1)

@@ -44,11 +44,14 @@ def normalize(text: str) -> Normalized:
             joined = True
             continue
         if ch in _HYPHENS:
-            # A line-end hyphen joins the next line only when it continues the word
-            # ("develop-\nment", "COVID-\n19"): before a capital, the next line is
-            # something else, such as a caption after a page break.
-            nxt = text[i + 2 : i + 3]
-            joined = text[i + 1 : i + 2] == "\n" and (nxt.islower() or nxt.isdigit())
+            if _joins(text, i):
+                joined = True
+            elif out and out[-1] != " ":
+                # Anything else separates words: "pre-COVID" and "pre-\nCOVID" both
+                # read "pre covid", "percent—the" reads "percent the", and a caption
+                # after a page break inside a word ("pan-\nTable 3") stays apart.
+                out.append(" ")
+                origin.append(i)
             continue
         if ch in _DROPPED:
             continue
@@ -68,6 +71,20 @@ def normalize(text: str) -> Normalized:
         out.pop()
         origin.pop()
     return Normalized(text="".join(out), origin=origin)
+
+
+def _joins(text: str, i: int) -> bool:
+    """Whether the hyphen at ``i`` joins two parts of one word, which then read as
+    one ("long-term", "long-\nterm" and "COVID-19" alike): a plain hyphen followed,
+    on the same line or the next, by a lowercase letter or a digit. The same rule
+    for both texts, whatever the line breaks, so a faithful copy always matches."""
+
+    if text[i] != "-":
+        return False
+    after = text[i + 1 : i + 2]
+    if after == "\n":
+        after = text[i + 2 :].lstrip(" \t")[:1]
+    return after.islower() or after.isdigit()
 
 
 def _numeric(text: str, i: int) -> bool:
@@ -147,22 +164,34 @@ def _under_heading(hits: dict[int, int], report: str, section: str | None) -> in
         s for s, line in lines if line.strip() and _words(line).startswith(heading)
     ]
 
-    def rank(at: int) -> tuple[bool, int, bool, int]:
-        # A hit on a heading line of its own (a table's caption, for a title anchored
-        # to itself) ranks first. Among those, and among the rest, the nearest heading
-        # on an earlier line decides: the caption, which the List of Tables entry
-        # precedes, beats that entry.
-        own_line = report.rfind("\n", 0, at) + 1
-        before = [h for h in headings if h < own_line]
-        gap = at - before[-1] if before else len(report)
+    def line_of(at: int) -> int:
+        return report.rfind("\n", 0, at) + 1
+
+    def opens(at: int) -> bool:
         # The hit is part of the heading itself only when it ends inside it, as
-        # "Rent Burden" does in "Table 3. Rent Burden": a summary line that opens
-        # with the section's words and goes on doesn't count.
-        lead_in = own_line in headings
-        opens = lead_in and heading.startswith(_words(report[own_line : hits[at] + 1]))
-        # With no heading line to go by, a line that opens with the section's words
-        # (a run-in head, a caption whose section gives only its number) wins.
-        return not opens, gap, not lead_in, at
+        # "Rent Burden" does in "Table 3. Rent Burden": a line that opens with the
+        # section's words and goes on (a bold lead-in, a summary bullet) doesn't count.
+        own = line_of(at)
+        return own in headings and heading.startswith(
+            _words(report[own : hits[at] + 1])
+        )
+
+    # A heading line that is itself a place the anchor sits in, past the heading's
+    # words (a run-in head: "**Housing costs.** Rents rose…"), is that copy's own
+    # line, not a heading for copies further on.
+    holders = {line_of(at) for at in hits if not opens(at)}
+    markers = [h for h in headings if h not in holders]
+
+    def rank(at: int) -> tuple[bool, int, bool, int]:
+        # A hit that is part of a heading (a table's caption, for a title anchored to
+        # itself) ranks first. Then the nearest heading on an earlier line decides:
+        # the caption, which the List of Tables entry precedes, beats that entry.
+        # With no heading to go by, a line that opens with the section's words (a
+        # run-in head, a caption named by its number) wins.
+        own = line_of(at)
+        before = [h for h in markers if h < own]
+        gap = at - before[-1] if before else len(report)
+        return not opens(at), gap, own not in headings, at
 
     return min(hits, key=rank)
 
