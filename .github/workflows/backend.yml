@@ -125,7 +125,13 @@ jobs:
           UV_COMPILE_BYTECODE: "1"
 
       - name: Wait for Postgres
-        run: timeout 60 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" postgres)" = healthy ]; do sleep 1; done'
+        run: |
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && exit 0
+            sleep 1
+          done
+          docker logs postgres
+          exit 1
 
       - name: Run tests
         # Both suites in one session, so the xdist workers start once and
