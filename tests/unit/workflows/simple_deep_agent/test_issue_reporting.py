@@ -91,6 +91,37 @@ def test_invalid_line_ranges_and_blank_fields_are_not_recorded():
     assert reporter.issues == []
 
 
+def test_lines_past_the_end_of_the_document_are_not_recorded():
+    """An issue placed past the last line has nothing to highlight in the app
+    and is dropped from the Word export, so the agent must place it again."""
+    reporter = IssueReporter(document_text=_DOCUMENT)
+    report_issue = _tools(reporter)["report_issue"]
+
+    for start_line, end_line in ((5000, 5003), (1, 99999), (10, 11)):
+        result = report_issue.invoke(
+            {**_issue(), "start_line": start_line, "end_line": end_line}
+        )
+        assert result.startswith("Issue was not recorded:")
+        assert "10 lines" in result
+
+    assert reporter.issues == []
+    result = report_issue.invoke({**_issue(), "start_line": 10, "end_line": 10})
+    assert result.startswith("Recorded issue-1")
+
+
+def test_the_line_bound_is_the_count_the_agent_was_told():
+    """The system prompt and `read_file` count lines with `str.splitlines`,
+    which also breaks on U+2028: a line the agent was told exists is kept."""
+    document = "# Title\nFirst second\nLast"  # 3 lines by "\n", 4 told
+    report_issue = _tools(IssueReporter(document_text=document))["report_issue"]
+
+    told = report_issue.invoke({**_issue(), "start_line": 4, "end_line": 4})
+    past = report_issue.invoke({**_issue("Other"), "start_line": 5, "end_line": 5})
+
+    assert told.startswith("Recorded issue-1")
+    assert past.startswith("Issue was not recorded: the document has 4 lines")
+
+
 def test_exact_duplicate_calls_are_suppressed():
     reporter = IssueReporter()
     report_issue = _tools(reporter)["report_issue"]

@@ -1,12 +1,13 @@
 import logging
 from abc import ABC, abstractmethod
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, cast
 
-from langchain.chat_models import BaseChatModel, init_chat_model
+from langchain.chat_models import BaseChatModel
 from langchain_core.rate_limiters import BaseRateLimiter
 from langchain_core.runnables.config import RunnableConfig
 from pydantic import BaseModel
 
+from lib.agents.chat_model import init_agent_chat_model
 from lib.config.env import get_model_api_key
 from lib.config.llm_models import LLMModel
 from lib.config.rate_limiter import get_rate_limiter, hash_api_key
@@ -108,19 +109,21 @@ class LangChainAgent(BaseAgent):
     def create_llm(self) -> BaseChatModel:
         init_kwargs = self.get_init_chat_model_kwargs()
 
-        llm = init_chat_model(**init_kwargs)
-        if self.output_schema:
-            # Claude's default is a forced tool call, which does not hold it to the
-            # schema: it returned a nested object as a JSON string. Its native
-            # structured output does. OpenAI's default already is that.
-            if self.model.provider == "anthropic":
-                llm = llm.with_structured_output(
-                    self.output_schema, method="json_schema"
-                )
-            else:
-                llm = llm.with_structured_output(self.output_schema)
-
-        return llm
+        llm = init_agent_chat_model(**init_kwargs)
+        if not self.output_schema:
+            return llm
+        # Claude's default is a forced tool call, which does not hold it to the
+        # schema: it returned a nested object as a JSON string. Its native
+        # structured output does. OpenAI's default already is that.
+        if self.model.provider == "anthropic":
+            structured = llm.with_structured_output(
+                self.output_schema, method="json_schema"
+            )
+        else:
+            structured = llm.with_structured_output(self.output_schema)
+        # An agent with an output schema only invokes its model, so the structured
+        # runnable stands in for the chat model ``llm`` is typed as.
+        return cast(BaseChatModel, structured)
 
     @property
     def llm(self) -> BaseChatModel:
