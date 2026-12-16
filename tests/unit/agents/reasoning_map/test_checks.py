@@ -107,6 +107,24 @@ def test_typography_doesnt_stop_an_anchor_matching() -> None:
     )
 
 
+def test_unicode_forms_of_one_character_dont_stop_an_anchor_matching() -> None:
+    # A ligature and a soft hyphen from a PDF, a non-breaking space, a non-breaking
+    # hyphen, a minus sign and an ellipsis character from Word.
+    report = (
+        "The ﬁnancial burden of long\u2011term care fell by \u22122 percent "
+        "in 2020\u00a0\u2026 though devel\u00adop\u00ad\nment slowed.\n"
+    )
+
+    assert _lines(
+        locate(
+            "The financial burden of long-term care fell by -2 percent in 2020 ... "
+            "though development slowed.",
+            report,
+        )
+    ) == (1, 2)
+    assert locate("fell by 2 percent", report) is None
+
+
 def test_a_missing_report_is_reported() -> None:
     reasoning_map = ReasoningMap.model_validate(a_map())
 

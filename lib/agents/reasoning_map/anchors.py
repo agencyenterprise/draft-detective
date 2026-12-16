@@ -3,11 +3,13 @@
 Matching is on a normalized form of both texts, so typography a model can't be
 expected to copy exactly doesn't count: case, curly against straight quotes, dash
 kinds, hyphens (a PDF breaks "development" and "long-term" alike at a line end),
-runs of whitespace and line breaks, and Markdown emphasis and escapes. Everything
-else must match: an anchor is a quote.
+runs of whitespace and line breaks, Markdown emphasis and escapes, and the forms
+Unicode has for one character (ligatures, "…", the hyphen, minus and soft hyphen
+characters). Everything else must match: an anchor is a quote.
 """
 
 import re
+import unicodedata
 
 from pydantic import BaseModel, ConfigDict
 
@@ -18,6 +20,16 @@ _DROPPED = set("*_`\\")
 # behind. Next to a digit they carry meaning (a minus sign, "10–20") and are kept,
 # as "-".
 _HYPHENS = set("-–—")
+# Read as the ASCII forms above before anything else. A soft hyphen marks where a word
+# may break, as "-" does at a line end. NFKC leaves these alone; it does the rest
+# (``_fold``).
+_DASH_FORMS = {
+    "\u00ad": "-",
+    "\u2010": "-",
+    "\u2011": "-",
+    "\u2012": "–",
+    "\u2212": "-",
+}
 
 
 class Normalized(BaseModel):
@@ -29,7 +41,22 @@ class Normalized(BaseModel):
     origin: list[int]
 
 
+def _fold(text: str) -> tuple[str, list[int]]:
+    """The text with each character in its compatibility form ("ﬁ" as "fi", "…" as
+    "...", a non-breaking space as a space), and each character's offset in ``text``.
+    Extraction keeps whichever form the file had, and a model copying it may not."""
+
+    out: list[str] = []
+    origin: list[int] = []
+    for i, ch in enumerate(text):
+        folded = _DASH_FORMS.get(ch) or unicodedata.normalize("NFKC", ch)
+        out.extend(folded)
+        origin.extend([i] * len(folded))
+    return "".join(out), origin
+
+
 def normalize(text: str) -> Normalized:
+    text, at = _fold(text)
     out: list[str] = []
     origin: list[int] = []
     joined = False  # just after a dash whose following whitespace is dropped
@@ -40,7 +67,7 @@ def normalize(text: str) -> Normalized:
                 out.pop()
                 origin.pop()
             out.append("-")
-            origin.append(i)
+            origin.append(at[i])
             joined = True
             continue
         if ch in _HYPHENS:
@@ -51,7 +78,7 @@ def normalize(text: str) -> Normalized:
                 # read "pre covid", "percent—the" reads "percent the", and a caption
                 # after a page break inside a word ("pan-\nTable 3") stays apart.
                 out.append(" ")
-                origin.append(i)
+                origin.append(at[i])
             continue
         if ch in _DROPPED:
             continue
@@ -61,12 +88,12 @@ def normalize(text: str) -> Normalized:
         if ch.isspace():
             if out and out[-1] != " ":
                 out.append(" ")
-                origin.append(i)
+                origin.append(at[i])
             continue
         # Lowercasing can give more than one character ("İ"): each keeps this offset.
         for lowered in ch.translate(_QUOTES).lower():
             out.append(lowered)
-            origin.append(i)
+            origin.append(at[i])
     if out and out[-1] == " ":
         out.pop()
         origin.pop()

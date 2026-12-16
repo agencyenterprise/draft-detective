@@ -114,13 +114,15 @@ async def find(
 
 async def latest(account: Account, url: str) -> MicrosoftWordChatThread | None:
     """The account's thread about this document with the most recent message: the one
-    a pane opened afresh shows."""
+    a pane opened afresh shows. A thread an old pane's New chat set aside isn't, until
+    it has a message again (OLD_PANES, ``cleared_at``)."""
 
     async with get_async_db_session() as session:
         rows = await session.execute(
             select(MicrosoftWordChatThread)
             .where(owned_by(account))
             .where(about(url))
+            .where(col(MicrosoftWordChatThread.cleared_at).is_(None))
             .order_by(col(MicrosoftWordChatThread.last_turn_at).desc())
             .limit(1)
         )
@@ -213,6 +215,7 @@ async def begin_turn(thread_id: uuid.UUID, message: str) -> None:
         if thread is None:
             return
         thread.last_turn_at = datetime.now(UTC)
+        thread.cleared_at = None  # OLD_PANES: a set-aside thread reopened and used
         if not thread.title:
             thread.title = title_from(message) or None
         session.add(thread)

@@ -112,6 +112,32 @@ async def test_the_latest_is_the_one_with_the_most_recent_message(
 
 
 @pytest.mark.asyncio
+async def test_a_thread_an_old_pane_set_aside_is_not_the_latest_until_used(
+    accounts: tuple[Account, Account],
+) -> None:
+    """OLD_PANES: before the pane named its conversation, New chat set the thread
+    aside (``cleared_at``). A pane opened afresh, and an old pane's next message, must
+    not land in it again. Remove with ``cleared_at``."""
+
+    ana, _ = accounts
+    older = await chat_threads.start(ana, PATH_URL, None)
+    aside = await chat_threads.start(ana, PATH_URL, None)
+    async with get_async_db_session() as session:
+        await session.execute(
+            update(MicrosoftWordChatThread)
+            .where(col(MicrosoftWordChatThread.id) == aside.id)
+            .values(cleared_at=datetime.now(UTC))
+        )
+        await session.commit()
+
+    newest = await chat_threads.latest(ana, PATH_URL)
+    assert newest is not None and newest.id == older.id, "the set-aside one skipped"
+    await chat_threads.begin_turn(aside.id, "Reopened from History")
+    newest = await chat_threads.latest(ana, PATH_URL)
+    assert newest is not None and newest.id == aside.id, "used again, latest again"
+
+
+@pytest.mark.asyncio
 async def test_a_turn_stamps_when_it_began(
     accounts: tuple[Account, Account],
 ) -> None:
