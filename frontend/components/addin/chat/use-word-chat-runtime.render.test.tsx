@@ -153,6 +153,18 @@ describe('useWordChatRuntime', () => {
     expect(sentDocuments()).toEqual(['v1', undefined]);
   });
 
+  it('keeps the conversation it opened on when reading it back after a turn failed', async () => {
+    latest = { thread_id: 't-latest', messages: [{ id: 'h-old', type: 'human', content: 'Earlier' }] };
+    await mount();
+    history.mockImplementationOnce(async () => {
+      throw new ApiError(503, 'down');
+    });
+    await send('more');
+
+    expect(shownIds()[0]).toBe('h-old');
+    expect(shownIds().length).toBeGreaterThan(1);
+  });
+
   it('reopening the conversation it shows sends the document again: another pane may have sent another copy', async () => {
     await send('first');
     await act(async () => seen.current!.open.mutate('t-1'));

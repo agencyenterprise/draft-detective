@@ -121,10 +121,15 @@ export function useWordChatRuntime(
   /**
    * Show this conversation from now on, with the copy just read. Shown even when it could
    * not be read: the next message must still go there, not start another. Its local turn
-   * stays on screen meanwhile, over what the pane already had of it, if anything.
+   * then stays on screen over what the pane already had of it: kept under its id, or
+   * shown as the latest when the pane opened on it.
    */
   const show = (url: string, shown: string, stored: PaneHistory | null) => {
-    queryClient.setQueryData<PaneHistory>(keyFor(url, shown), (old) => stored ?? old ?? { ...EMPTY, threadId: shown });
+    const onScreen = history.data?.threadId === shown ? history.data : undefined;
+    queryClient.setQueryData<PaneHistory>(
+      keyFor(url, shown),
+      (old) => stored ?? old ?? onScreen ?? { ...EMPTY, threadId: shown },
+    );
     setChoice({ url, threadId: shown });
   };
 
