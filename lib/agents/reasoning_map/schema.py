@@ -9,11 +9,16 @@ verbatim, so code can find where it sits in the report. Where an item sits
 supports is the reverse of what rests on it, so the map doesn't state it twice.
 """
 
-from typing import Literal
+import re
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 Basis = Literal["stated", "inferred", "not explicit"]
+Kind = Literal["quote", "table", "figure"]
+
+# A table's or figure's number as its title opens: "Table 2", "Figure A.1", "Exhibit 3".
+_LABEL = re.compile(r"\W*((?:Table|Figure|Exhibit|Chart)\s+[A-Z]?[\d.]*\d[a-z]?)", re.I)
 
 
 class _Strict(BaseModel):
@@ -81,15 +86,36 @@ class DataSource(MapItem):
 
 
 class Fact(AnchoredItem):
-    derived: Derived | None = None
-    cited: str | None = None
-    from_table: bool = Field(
-        default=False,
+    """Evidence a claim rests on: a sentence the report states (``quote``), or a
+    sentence of the mapper's own reporting a table's or figure's figures, anchored to
+    its title and named by its ``label``."""
+
+    kind: Kind = "quote"
+    label: str | None = Field(
+        default=None,
         description=(
-            "True for a fact that reports a table's or figure's figures: its text is "
-            "a sentence of its own, and its anchor the table's or figure's title."
+            'The table or figure the fact reports, as the report numbers it ("Table 2", '
+            '"Figure 1"): set for a table or figure fact, whose anchor is its title.'
         ),
     )
+    derived: Derived | None = None
+    cited: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_table(cls, data: Any) -> Any:
+        """Maps written before ``kind`` marked a table's or figure's fact with
+        ``from_table``: read it as that kind, labelled by its title's opening words."""
+
+        if not isinstance(data, dict) or "from_table" not in data:
+            return data
+        data = dict(data)
+        if data.pop("from_table") and "kind" not in data:
+            found = _LABEL.match(str(data.get("anchor") or ""))
+            label = found.group(1) if found else None
+            data["kind"] = "figure" if label and label[0] in "Ff" else "table"
+            data.setdefault("label", label)
+        return data
 
 
 class Claim(AnchoredItem):

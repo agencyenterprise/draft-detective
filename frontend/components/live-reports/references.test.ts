@@ -42,6 +42,21 @@ describe('planCatalog', () => {
     expect(items.R1.text).toBe('Supports for renters should grow.');
   });
 
+  it("gives a map item the section its label names, without an older map's lines", () => {
+    const items = planCatalog(
+      [
+        '- **F1 (Table 2. Rent Burden by Region).** Rents rose. (Summary of Table 2.) Derived: x over D1.',
+        '- **C1 (Conclusions; lines 19–20).** Housing is unaffordable. Rests on F1.',
+        '- **D1.** The survey. Supports F1.',
+        "- **A1 (on C1's premise that rents matter).** Look for studies.",
+      ].join('\n'),
+    );
+    expect(items.F1.section).toBe('Table 2. Rent Burden by Region');
+    expect(items.C1.section).toBe('Conclusions');
+    expect(items.D1.section).toBeUndefined();
+    expect(items.A1.section).toBeUndefined();
+  });
+
   it('is empty without a plan', () => {
     expect(planCatalog(undefined)).toEqual({});
   });

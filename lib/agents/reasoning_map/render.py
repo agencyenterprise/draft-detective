@@ -2,12 +2,20 @@
 
 The user, the map's checkers and every later step read this file, in the format
 ``steps/reasoning-map.md`` shows, so nothing downstream changes with the JSON. What
-an item supports is computed here from what rests on it.
+an item supports is computed here from what rests on it. An item's lines stay in the
+JSON, for code and the map's checkers: to a reader they mean nothing, so an item is
+placed by its section alone.
 """
 
 from collections import defaultdict
 
-from lib.agents.reasoning_map.schema import AnchoredItem, Claim, MapItem, ReasoningMap
+from lib.agents.reasoning_map.schema import (
+    AnchoredItem,
+    Claim,
+    Fact,
+    MapItem,
+    ReasoningMap,
+)
 
 INTRO = "How the report reasons, from its data up to its recommendations."
 
@@ -60,24 +68,18 @@ def _line(item: MapItem, supports: dict[str, list[str]]) -> str:
         links.append(f"Cited: {_sentence(cited, end=False)}.")
     if supports.get(item.id):
         links.append(f"Supports {', '.join(supports[item.id])}.")
-    return f"- **{item.id}{_where(item)}.** {_sentence(item.text)} {' '.join(links)}".rstrip()
+    text = _sentence(item.text)
+    if isinstance(item, Fact) and item.kind != "quote":
+        # The sentence is the map's own, not the report's: say so.
+        text += f" (Summary of {item.label or 'the ' + item.kind}.)"
+    return f"- **{item.id}{_where(item)}.** {text} {' '.join(links)}".rstrip()
 
 
 def _where(item: MapItem) -> str:
     # An asterisk inside the bold label would end it early for the page's parser.
-    place = (
-        [" ".join(item.section.replace("*", "").split())]
-        if isinstance(item, AnchoredItem)
-        else []
-    )
-    if item.lines:
-        span = (
-            item.lines.start
-            if item.lines.start == item.lines.end
-            else f"{item.lines.start}–{item.lines.end}"
-        )
-        place.append(f"line{'s' if item.lines.start != item.lines.end else ''} {span}")
-    return f" ({'; '.join(place)})" if place else ""
+    if not isinstance(item, AnchoredItem):
+        return ""
+    return f" ({' '.join(item.section.replace('*', '').split())})"
 
 
 def _sentence(text: str, end: bool = True) -> str:

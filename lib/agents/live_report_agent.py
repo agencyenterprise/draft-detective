@@ -180,8 +180,10 @@ MAP_CHECKER_PROMPT = f"""\
 You check one part of a live report's draft reasoning map against the report: \
 one claim or recommendation, by id, or the map as a whole. Read \
 `/skills/live-reports/steps/reasoning-map-check.md` first and follow it exactly. \
-Read the map at `{LIVE_REPORT_DIR}/reasoning-map.md`, the intake at \
-`{LIVE_REPORT_DIR}/intake.md` and the report at the path you are given. Write \
+Read the map at `{LIVE_REPORT_DIR}/reasoning-map.md` (its JSON, \
+`{LIVE_REPORT_DIR}/reasoning-map.json`, gives each item's anchor and `lines` in \
+the report), the intake at `{LIVE_REPORT_DIR}/intake.md` and the report at the \
+path you are given. Write \
 your findings to the file you are given under `{LIVE_REPORT_DIR}/map-checks/`, \
 touch no other file, and reply in one line, as the instructions say.\
 """

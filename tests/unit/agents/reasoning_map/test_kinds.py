@@ -1,0 +1,243 @@
+"""Facts that report a table or a figure, and the converter marks matching ignores."""
+
+from typing import Any
+
+from lib.agents.reasoning_map.anchors import comparable, locate
+from lib.agents.reasoning_map.checks import check_map
+from lib.agents.reasoning_map.render import render_map
+from lib.agents.reasoning_map.schema import Fact, ReasoningMap
+from tests.unit.agents.reasoning_map.map_fixture import REPORT, a_map
+
+TABLE = """
+Table 2 shows how many renters were burdened, by region.
+
+Table 2. Rent Burden by Region
+
+| Region | Share | Renters |
+| --- | --- | --- |
+| North | 41% | 1666 |
+| South | 0.40 | 316 |
+
+NOTE: Shares are of all renters surveyed.
+
+Rents kept rising after 2019.
+"""
+
+FIGURE = """
+Figure 1 compares the regions.
+
+Figure 1. Rent Burden in 45 Cities
+
+SOURCE: The 2024 survey.
+
+The South stands out in the figure.
+
+Rents rose by 12 percent in 2025.
+"""
+
+
+def _check(fact: dict[str, Any], report: str) -> list[str]:
+    m = a_map()
+    m["facts"].append(
+        {"id": "F3", "derived": {"method": "tabulation", "data": ["D1"]}, **fact}
+    )
+    m["claims"][0]["rests_on"].append("F3")
+    return check_map(ReasoningMap.model_validate(m), report)
+
+
+def _table_fact(text: str, **more: Any) -> dict[str, Any]:
+    return {
+        "kind": "table",
+        "label": "Table 2",
+        "section": "Table 2. Rent Burden by Region",
+        "anchor": "Table 2. Rent Burden by Region",
+        "text": text,
+        **more,
+    }
+
+
+def _figure_fact(text: str) -> dict[str, Any]:
+    return {
+        "kind": "figure",
+        "label": "Figure 1",
+        "section": "Figure 1. Rent Burden in 45 Cities",
+        "anchor": "Figure 1. Rent Burden in 45 Cities",
+        "text": text,
+    }
+
+
+def test_a_table_fact_whose_numbers_the_table_prints_is_sound() -> None:
+    # Values compare however they are printed: "1,666" and "1666", "0.4" and "0.40".
+    fact = _table_fact(
+        "In the North, 41 percent of 1,666 renters were burdened; in the South, 0.4."
+    )
+
+    assert _check(fact, REPORT + TABLE) == []
+
+
+def test_a_number_the_table_doesnt_print_is_named() -> None:
+    problems = _check(
+        _table_fact("In the North, 43 percent of renters were burdened."),
+        REPORT + TABLE,
+    )
+
+    assert problems == [
+        "F3: its text gives 43, which Table 2 doesn't print. Report the table's figures as printed."
+    ]
+
+
+def test_a_table_is_read_from_the_paragraph_before_it_to_its_notes() -> None:
+    # "2019" is in the paragraph after the table's notes: not the table's.
+    problems = _check(
+        _table_fact("Since 2019, 41 percent of renters were burdened."), REPORT + TABLE
+    )
+
+    assert [p.split(",")[0] for p in problems] == ["F3: its text gives 2019"]
+
+
+def test_a_flattened_table_runs_to_the_next_heading() -> None:
+    report = (
+        REPORT
+        + "\nTable 2. Rent Burden by Region\n\nNorth 41\nSouth 37\n\n# Annex\n\nWest 12\n"
+    )
+
+    assert _check(_table_fact("North 41, South 37."), report) == []
+    assert _check(_table_fact("West 12."), report)
+
+
+def test_a_bracketed_number_need_only_be_in_the_report() -> None:
+    # "2,000" is the survey's size, stated in Methods.
+    assert (
+        _check(
+            _table_fact("[Of 2,000 renters surveyed,] 41 percent in the North."),
+            REPORT + TABLE,
+        )
+        == []
+    )
+    assert _check(
+        _table_fact("[Of 3,000 renters surveyed,] 41 percent in the North."),
+        REPORT + TABLE,
+    )
+
+
+def test_a_figure_fact_can_only_report_what_is_printed_around_it() -> None:
+    report = REPORT + FIGURE
+
+    assert (
+        _check(_figure_fact("Figure 1 compares rent burden in 45 cities."), report)
+        == []
+    )
+    problems = _check(_figure_fact("The South's burden reached 27 percent."), report)
+    assert len(problems) == 1 and "quote the sentence in the body" in problems[0]
+    # The second paragraph after the caption is no longer the figure's.
+    assert _check(_figure_fact("Rents rose by 12 percent."), report)
+
+
+def test_a_table_or_figure_fact_names_its_label_and_a_quote_doesnt() -> None:
+    unlabelled = _check(
+        _table_fact("41 percent in the North.", label=None), REPORT + TABLE
+    )
+    assert unlabelled == [
+        'F3: a table fact names its table in "label", as the report numbers it ("Table 2").'
+    ]
+    wrong = _check(
+        _table_fact("41 percent in the North.", label="Table 3"), REPORT + TABLE
+    )
+    assert wrong == [
+        'F3: its anchor is the title of Table 3, as printed, starting with "Table 3".'
+    ]
+    quoted = {
+        "section": "Findings",
+        "label": "Table 2",
+        "text": "Rents rose faster than wages in every region [the authors] studied.",
+        "anchor": "Rents rose faster than wages in every region we studied.",
+    }
+    assert _check(quoted, REPORT) == [
+        'F3: "label" names the table or figure of a table or figure fact; a quoted fact leaves it out.'
+    ]
+
+
+def test_a_map_written_with_from_table_reads_as_a_table_or_figure_fact() -> None:
+    table = Fact.model_validate(
+        {
+            "id": "F3",
+            "section": "x",
+            "text": "t",
+            "anchor": "Table A.1. Inter-Rater Reliability",
+            "from_table": True,
+        }
+    )
+    figure = Fact.model_validate(
+        {
+            "id": "F4",
+            "section": "x",
+            "text": "t",
+            "anchor": "**Figure 2.** Trends",
+            "from_table": True,
+        }
+    )
+    quote = Fact.model_validate(
+        {"id": "F5", "section": "x", "text": "t", "anchor": "t", "from_table": False}
+    )
+
+    assert (table.kind, table.label) == ("table", "Table A.1")
+    assert (figure.kind, figure.label) == ("figure", "Figure 2")
+    assert (quote.kind, quote.label) == ("quote", None)
+
+
+def test_the_readable_map_marks_a_summary_and_leaves_lines_out() -> None:
+    m = a_map()
+    m["facts"].append(
+        {
+            "id": "F3",
+            "derived": {"method": "tabulation", "data": ["D1"]},
+            **_table_fact("41 percent in the North."),
+        }
+    )
+    m["claims"][0]["rests_on"].append("F3")
+    reasoning_map = ReasoningMap.model_validate(m)
+    assert check_map(reasoning_map, REPORT + TABLE) == []
+
+    markdown = render_map(reasoning_map)
+    assert (
+        "- **F3 (Table 2. Rent Burden by Region).** 41 percent in the North. (Summary of Table 2.)"
+        in markdown
+    )
+    assert reasoning_map.facts[2].lines is not None and "line" not in markdown
+
+
+def test_footnote_markers_and_table_marks_dont_count() -> None:
+    report = (
+        "IRT models solvers and items.[[3]](#footnote-4) Rather than treating items alike, it weighs them.\n"
+        "Rents rose¹² in every region[^4] we studied.\n\n"
+        "| Region | Share |\n| --- | :---: |\n| Posterior | 0.39 |\n"
+        "<table><tr><td>Given</td><td>0.51</td></tr></table>\n"
+    )
+
+    assert locate(
+        "IRT models solvers and items. Rather than treating items alike, it weighs them.",
+        report,
+    )
+    assert locate("Rents rose in every region we studied.", report)
+    assert locate("Posterior 0.39", report)
+    assert locate("Given 0.51", report)
+    # A copy that keeps the markers matches too.
+    assert locate("solvers and items.[[3]](#footnote-4) Rather than", report)
+
+
+def test_an_exponent_is_not_a_footnote() -> None:
+    assert comparable("10²") != comparable("10")
+    assert comparable("rent¹²") == comparable("rent")
+
+
+def test_a_footnote_marker_copied_into_the_text_is_not_an_edit() -> None:
+    report = "* **Measure and report difficulty.[[1]](#footnote-2)** Reporting helps.\n"
+    m = a_map()
+    m["recommendations"][0].update(
+        section="Measure",
+        text="Measure and report difficulty.[[1]](#footnote-2) Reporting helps.",
+        anchor="Measure and report difficulty.[[1]](#footnote-2)** Reporting helps.",
+    )
+    problems = check_map(ReasoningMap.model_validate(m), REPORT + report)
+
+    assert not [p for p in problems if p.startswith("R1")]

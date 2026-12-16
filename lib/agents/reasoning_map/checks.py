@@ -12,8 +12,21 @@ from collections.abc import Callable
 
 from pydantic import ValidationError
 
-from lib.agents.reasoning_map.anchors import locate, normalize, unquoted_fragments
-from lib.agents.reasoning_map.schema import Claim, DataSource, Fact, Lines, ReasoningMap
+from lib.agents.reasoning_map.anchors import (
+    Located,
+    locate,
+    normalize,
+    opens_with,
+    unquoted_fragments,
+)
+from lib.agents.reasoning_map.printed import unprinted
+from lib.agents.reasoning_map.schema import (
+    Claim,
+    Fact,
+    Lines,
+    MapItem,
+    ReasoningMap,
+)
 
 # Enough to fix in one pass; the rest come back on the next check.
 MAX_PROBLEMS = 40
@@ -90,7 +103,7 @@ def _links(m: ReasoningMap) -> list[str]:
     for c in m.claims:
         follow(c.id, c.rests_on, "F", "rests on")
     for f in m.facts:
-        problems += _fact_source(f)
+        problems += _fact_source(f) + _kind(f)
         if f.derived:
             follow(f.id, f.derived.data, "D", "is derived from")
     for item in [*m.claims, *m.recommendations]:
@@ -108,6 +121,27 @@ def _fact_source(f: Fact) -> list[str]:
     if (f.derived is None) == (not cited):
         return [
             f"{f.id}: say where it comes from, either derived (method and data) or cited, not both."
+        ]
+    return []
+
+
+def _kind(f: Fact) -> list[str]:
+    if f.kind == "quote":
+        if f.label:
+            return [
+                f'{f.id}: "label" names the table or figure of a table or figure fact; '
+                "a quoted fact leaves it out."
+            ]
+        return []
+    if not f.label:
+        return [
+            f'{f.id}: a {f.kind} fact names its {f.kind} in "label", as the report numbers '
+            f'it ("{"Table 2" if f.kind == "table" else "Figure 1"}").'
+        ]
+    if not opens_with(f.anchor, f.label):
+        return [
+            f"{f.id}: its anchor is the title of {f.label}, as printed, starting with "
+            f'"{f.label}".'
         ]
     return []
 
@@ -136,15 +170,38 @@ def _anchors(m: ReasoningMap, report: str) -> list[str]:
             continue
         item.lines = Lines(start=found.start, end=found.end)
         item.set_offset(found.offset)
-        # A table's figures are reported in a sentence of the mapper's own, under the
-        # table's title; every other item quotes its anchor.
-        if not isinstance(item, DataSource) and not getattr(item, "from_table", False):
-            for missing in unquoted_fragments(item.text, anchor):
-                problems.append(
-                    f"{item.id}: its text says {_short(missing)!r}, which its anchor doesn't. "
-                    "Quote the anchor, with your own words only in [brackets]."
-                )
+        problems += _against_report(item, anchor, report, found)
     return problems
+
+
+def _against_report(
+    item: MapItem, anchor: str, report: str, found: Located
+) -> list[str]:
+    """A quoted item's text against its anchor; a table's or figure's fact, a sentence
+    of the mapper's own, by its numbers against what the report prints with it."""
+
+    if isinstance(item, Fact) and item.kind != "quote":
+        where = (
+            f"{item.label or 'its table'} doesn't print"
+            if item.kind == "table"
+            else f"isn't printed with {item.label or 'its figure'} (its caption, notes and the paragraphs around it)"
+        )
+        fix = (
+            "Report the table's figures as printed."
+            if item.kind == "table"
+            else "A figure's values are only in its image: quote the sentence in the body that reports them, or leave the fact out."
+        )
+        return [
+            f"{item.id}: its text gives {number}, which {where}. {fix}"
+            for number in unprinted(item, report, found.start)
+        ]
+    if not isinstance(item, (Fact, Claim)):
+        return []  # a data source's anchor only places it
+    return [
+        f"{item.id}: its text says {_short(missing)!r}, which its anchor doesn't. "
+        "Quote the anchor, with your own words only in [brackets]."
+        for missing in unquoted_fragments(item.text, anchor)
+    ]
 
 
 _KIND = {"R": "recommendation", "C": "claim", "F": "fact", "D": "data source"}

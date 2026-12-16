@@ -3,9 +3,11 @@
 Matching is on a normalized form of both texts, so typography a model can't be
 expected to copy exactly doesn't count: case, curly against straight quotes, dash
 kinds, hyphens (a PDF breaks "development" and "long-term" alike at a line end),
-runs of whitespace and line breaks, Markdown emphasis and escapes, and the forms
+runs of whitespace and line breaks, Markdown emphasis and escapes, the forms
 Unicode has for a few characters (ligatures, "…", space, hyphen and minus
-characters, soft hyphens). Everything else must match: an anchor is a quote.
+characters, soft hyphens), and the marks a converter adds around the words
+(footnote markers, table cell borders, HTML tags). Everything else must match: an
+anchor is a quote.
 """
 
 import re
@@ -35,6 +37,27 @@ _FORMS = {
     "ﬅ": "st",
     "ﬆ": "st",
 }
+# A table's cell borders read as the space between cells, so a row's words match as
+# a model copies them ("Posterior 0.39 550").
+_FORMS["|"] = " "
+# Marks a converter adds that a model copying the words leaves out, or keeps, read as
+# nothing either way (``_fold``).
+_NOISE = re.compile(
+    # A Word footnote as the converter links it ("items.[[3]](#footnote-4) Rather"),
+    # and a Markdown one ("[^3]").
+    r"\[\[\d+\]\]\(#[^)\s]*\)|\[\^[^\]\s]+\]"
+    # A note number set in superscript after a word ("rent¹²"); after a digit it is
+    # an exponent ("10²") and stays.
+    r"|(?<=[^\d\s])(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|<sup>[\d,\s]+</sup>)"
+    # A Markdown table's separator row ("| --- | :---: |").
+    r"|^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*(?::?-{3,}:?[ \t]*)?$",
+    re.MULTILINE,
+)
+# The tags of an HTML table or of inline formatting read as a space, like a cell border.
+_TAGS = re.compile(
+    r"</?(?:table|thead|tbody|tfoot|tr|td|th|caption|br|p|span|div|sup|sub|b|i|em|strong)\b[^<>\n]*>",
+    re.IGNORECASE,
+)
 # A soft hyphen only marks where a word may break: it and the line break after it go,
 # whatever the case of the letter that follows.
 _SOFT_HYPHEN = "\u00ad"
@@ -50,13 +73,22 @@ class Normalized(BaseModel):
 
 
 def _fold(text: str) -> tuple[str, list[int]]:
-    """The text with each of ``_FORMS`` in its plain form and soft hyphens gone, and
-    each character's offset in ``text``."""
+    """The text with each of ``_FORMS`` in its plain form, and soft hyphens and
+    ``_NOISE`` gone, ``_TAGS`` read as spaces, and each character's offset in
+    ``text``."""
 
+    spans = [*_NOISE.finditer(text), *_TAGS.finditer(text)]
+    dropped = {i for m in spans for i in range(m.start(), m.end())}
+    spaced = {m.start() for m in _TAGS.finditer(text)}
     out: list[str] = []
     origin: list[int] = []
     broken = False  # just after a soft hyphen: the line break that follows goes too
     for i, ch in enumerate(text):
+        if i in dropped:
+            if i in spaced:
+                out.append(" ")
+                origin.append(i)
+            continue
         if ch == _SOFT_HYPHEN or (broken and ch.isspace()):
             broken = True
             continue
@@ -238,6 +270,14 @@ def _under_heading(hits: dict[int, int], report: str, section: str | None) -> in
     return min(hits, key=rank)
 
 
+def opens_with(text: str, prefix: str) -> bool:
+    """Whether ``text`` starts with ``prefix``'s words: a title with its label
+    ("Table 2. Rent Burden" with "Table 2")."""
+
+    words, start = _words(text), _words(prefix)
+    return bool(start) and (words == start or words.startswith(start + " "))
+
+
 def _words(text: str) -> str:
     """A line or a section name as its words alone, for telling headings apart:
     "Table 3, Rent burden" and "## Table 3. Rent Burden" are the same heading."""
@@ -254,6 +294,8 @@ def unquoted_fragments(text: str, anchor: str) -> list[str]:
     or quoted pieces rearranged around a cut."""
 
     held = comparable(anchor)
+    # A footnote marker copied into the text ("[[1]](#footnote-2)") is no edit.
+    text = _TAGS.sub(" ", _NOISE.sub("", text))
     missing, pos = [], 0
     for part in _EDIT.split(text):
         fragment = comparable(part).strip(" .,;:\"'()")
