@@ -141,6 +141,28 @@ describe('useWordChatRuntime', () => {
     expect(seen.current!.threadId).toBe('t-1');
   });
 
+  it('goes on in the conversation a first message started even when reading it back failed', async () => {
+    history.mockImplementationOnce(async () => {
+      throw new ApiError(503, 'down');
+    });
+    await send('first');
+    await send('second');
+
+    expect(sentTo()).toEqual([null, 't-1']);
+    // The first exchange stays on screen, the second's stored copy under it.
+    expect(sentDocuments()).toEqual(['v1', undefined]);
+  });
+
+  it('reopening the conversation it shows sends the document again: another pane may have sent another copy', async () => {
+    await send('first');
+    await act(async () => seen.current!.open.mutate('t-1'));
+    await flush();
+    await send('second');
+
+    expect(sentTo()).toEqual([null, 't-1']);
+    expect(sentDocuments()).toEqual(['v1', 'v1']);
+  });
+
   it('keeps its conversation whatever another pane writes to', async () => {
     await send('first');
     // Another pane on the same document now has the most recent message elsewhere.

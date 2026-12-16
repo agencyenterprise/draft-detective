@@ -118,9 +118,13 @@ export function useWordChatRuntime(
   const messages = useMemo(() => [...(history.data?.messages ?? []), ...inflight], [history.data, inflight]);
   const threadMessages = useExternalMessageConverter({ callback: convertChatMessage, messages, isRunning });
 
-  /** Show this conversation from now on, with the copy just read. */
-  const show = (url: string, shown: string, stored: PaneHistory) => {
-    queryClient.setQueryData(keyFor(url, shown), stored);
+  /**
+   * Show this conversation from now on, with the copy just read. Shown even when it could
+   * not be read: the next message must still go there, not start another. Its local turn
+   * stays on screen meanwhile, over what the pane already had of it, if anything.
+   */
+  const show = (url: string, shown: string, stored: PaneHistory | null) => {
+    queryClient.setQueryData<PaneHistory>(keyFor(url, shown), (old) => stored ?? old ?? { ...EMPTY, threadId: shown });
     setChoice({ url, threadId: shown });
   };
 
@@ -159,7 +163,7 @@ export function useWordChatRuntime(
       // after a failure only the assistant side, with its status, stays local.
       const thread = ranOn();
       const stored = thread ? await fetchHistory(url, thread).catch(() => null) : null;
-      if (thread && stored) show(url, thread, stored);
+      if (thread) show(url, thread, stored);
       setInflight(completed && stored ? [] : stored ? turn.assistantMessages : shown(turn));
       setIsRunning(false);
     }
@@ -253,6 +257,8 @@ export function useWordChatRuntime(
         retry: false,
       }),
     onSuccess: (_stored, id) => {
+      // Another pane may have sent it another copy of the document since this one did.
+      sentRef.current = null;
       setInflight([]);
       setChoice({ url: documentUrl, threadId: id });
     },
