@@ -98,15 +98,23 @@ jobs:
 
       # The image docker-compose.yml runs locally, so pgvector is available to the
       # migrations. It starts now and becomes ready while the dependencies install.
+      # The pull retries as the runner did for service containers. The logout
+      # takes the token off disk before dependency and test code runs.
       - name: Start Postgres
-        run: >-
-          docker run --detach --name postgres --publish 5432:5432
-          --env POSTGRES_DB=ai_reviewer
-          --env POSTGRES_USER=ai_reviewer_user
-          --env POSTGRES_PASSWORD=ai_reviewer_password
-          --health-cmd "pg_isready -U ai_reviewer_user -d ai_reviewer"
-          --health-interval 2s --health-timeout 5s --health-retries 30
-          pgvector/pgvector:pg16
+        run: |
+          for i in 1 2 3; do
+            docker pull pgvector/pgvector:pg16 && break
+            [ "$i" = 3 ] && exit 1
+            sleep $((i * 10))
+          done
+          docker logout
+          docker run --detach --name postgres --publish 5432:5432 \
+            --env POSTGRES_DB=ai_reviewer \
+            --env POSTGRES_USER=ai_reviewer_user \
+            --env POSTGRES_PASSWORD=ai_reviewer_password \
+            --health-cmd "pg_isready -U ai_reviewer_user -d ai_reviewer" \
+            --health-interval 2s --health-timeout 5s --health-retries 30 \
+            pgvector/pgvector:pg16
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
