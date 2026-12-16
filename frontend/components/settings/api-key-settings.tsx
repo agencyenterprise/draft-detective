@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { USER_ME_QUERY_KEY, useUserMe } from '@/lib/hooks/use-user-me';
 import { removeApiKeyApiUsersMeApiKeyDelete } from '@/lib/generated-api';
-import { getErrorDetail } from '@/lib/api-error';
+import { getErrorMessage } from '@/lib/api-error';
 import { Key, Loader2, Trash2 } from 'lucide-react';
 import { ApiKeyForm, SAVE_API_KEY_MUTATION_KEY } from './api-key-form';
 
@@ -62,7 +62,7 @@ export function ApiKeySettings() {
 
         {deleteMutation.isError && (
           <p className="text-sm text-destructive">
-            {getErrorDetail(deleteMutation.error, 'Failed to remove API key. Please try again.')}
+            {getErrorMessage(deleteMutation.error, 'Failed to remove API key. Please try again.')}
           </p>
         )}
 

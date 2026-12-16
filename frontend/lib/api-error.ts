@@ -34,18 +34,17 @@ export function isApiError(error: unknown, status?: number): error is ApiError {
 }
 
 /**
- * The server's own reason for rejecting a request (an ApiError's `detail`), or `fallback` when there is
- * none: a bare "HTTP <status>" or a network error's message means nothing to the user.
- */
-export function getErrorDetail(error: unknown, fallback: string): string {
-  return (isApiError(error) && error.detail) || fallback;
-}
-
-/**
- * Like `getErrorDetail`, except that an Error not from the API (a network failure, a client-side
- * throw) shows its own message rather than the fallback.
+ * What to tell the user about a failed request or action:
+ * - an ApiError: the server's own reason (its `detail`), or `fallback` when there is none, since a bare
+ *   "HTTP <status>" means nothing to the user;
+ * - a TypeError: `fallback`. `fetch` throws one when the backend is unreachable ("Failed to fetch"), and
+ *   a TypeError from a bug is no more use to the user;
+ * - any other Error: its own message, which our code wrote for the user ("Not signed in", a chat
+ *   stream's error text);
+ * - anything else: `fallback`.
  */
 export function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && !isApiError(error)) return error.message;
-  return getErrorDetail(error, fallback);
+  if (isApiError(error)) return error.detail || fallback;
+  if (error instanceof Error && !(error instanceof TypeError)) return error.message;
+  return fallback;
 }
