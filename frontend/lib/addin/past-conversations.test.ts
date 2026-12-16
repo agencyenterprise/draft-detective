@@ -7,7 +7,7 @@ const NOW = new Date(2026, 11, 15, 16, 30);
 function thread(lastTurnAt: Date, title: string | null = 'Are the abbreviations defined?'): WordChatThreadSummary {
   // As the SDK hands them over: dates as ISO strings, whatever the types say.
   const iso = lastTurnAt.toISOString() as unknown as Date;
-  return { id: 't1', title, created_at: iso, last_turn_at: iso, current: false };
+  return { id: 't1', title, created_at: iso, last_turn_at: iso };
 }
 
 describe('conversationTitle', () => {

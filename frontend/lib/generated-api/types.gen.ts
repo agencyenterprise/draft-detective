@@ -1126,9 +1126,15 @@ export type BodyStreamTurnApiMicrosoftWordChatThreadStreamPost = {
   /**
    * Thread Id
    *
-   * The conversation the pane shows, if any. A message without the document is refused when that is no longer the current one.
+   * The conversation the pane shows: One of GET /threads for the same document. Left out, see new_conversation.
    */
   thread_id?: string | null;
+  /**
+   * New Conversation
+   *
+   * Start a new conversation, when thread_id is left out. Without either, the message goes to the latest one, as a pane loaded before this contract expects.
+   */
+  new_conversation?: boolean;
   /**
    * Document
    *
@@ -5052,25 +5058,13 @@ export type ValidationError = {
 };
 
 /**
- * WordChatClearRequest
- */
-export type WordChatClearRequest = {
-  /**
-   * Url
-   *
-   * The document URL Word reports, or `unsaved:<id>` for a document never saved
-   */
-  url: string;
-};
-
-/**
  * WordChatHistory
  */
 export type WordChatHistory = {
   /**
    * Thread Id
    *
-   * None until the first message to this document
+   * None when there is no conversation to show
    */
   thread_id?: string | null;
   /**
@@ -5090,24 +5084,6 @@ export type WordChatHistory = {
 };
 
 /**
- * WordChatOpenRequest
- */
-export type WordChatOpenRequest = {
-  /**
-   * Url
-   *
-   * The document URL Word reports, or `unsaved:<id>` for a document never saved
-   */
-  url: string;
-  /**
-   * Thread Id
-   *
-   * One of GET /threads for the same document
-   */
-  thread_id: string;
-};
-
-/**
  * WordChatResumeRequest
  */
 export type WordChatResumeRequest = {
@@ -5117,6 +5093,12 @@ export type WordChatResumeRequest = {
    * The document URL Word reports, or `unsaved:<id>` for a document never saved
    */
   url: string;
+  /**
+   * Thread Id
+   *
+   * The conversation the pane shows: One of GET /threads for the same document. Left out, the latest, as a pane loaded before this contract expects
+   */
+  thread_id?: string | null;
 };
 
 /**
@@ -5143,12 +5125,6 @@ export type WordChatThreadSummary = {
    * When its last message was sent
    */
   last_turn_at: Date;
-  /**
-   * Current
-   *
-   * The one the pane shows, which the next message goes to
-   */
-  current: boolean;
 };
 
 /**
@@ -8896,6 +8872,12 @@ export type GetThreadApiMicrosoftWordChatThreadGetData = {
      * The document URL Word reports, or `unsaved:<id>` for a document never saved
      */
     url: string;
+    /**
+     * Thread Id
+     *
+     * One of GET /threads for the same document. Left out, the one with the most recent message
+     */
+    thread_id?: string | null;
   };
   url: '/api/microsoft/word/chat/thread';
 };
@@ -8967,33 +8949,6 @@ export type ResumeTurnApiMicrosoftWordChatThreadResumePostResponses = {
    */
   200: unknown;
 };
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostData = {
-  body: WordChatClearRequest;
-  path?: never;
-  query?: never;
-  url: '/api/microsoft/word/chat/thread/clear';
-};
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError;
-};
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostError =
-  ClearThreadApiMicrosoftWordChatThreadClearPostErrors[keyof ClearThreadApiMicrosoftWordChatThreadClearPostErrors];
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostResponses = {
-  /**
-   * Successful Response
-   */
-  204: void;
-};
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostResponse =
-  ClearThreadApiMicrosoftWordChatThreadClearPostResponses[keyof ClearThreadApiMicrosoftWordChatThreadClearPostResponses];
 
 export type GetSuggestionApiMicrosoftWordChatSuggestionsSuggestionIdGetData = {
   body?: never;
@@ -9081,33 +9036,6 @@ export type ListThreadsApiMicrosoftWordChatThreadsGetResponses = {
 
 export type ListThreadsApiMicrosoftWordChatThreadsGetResponse =
   ListThreadsApiMicrosoftWordChatThreadsGetResponses[keyof ListThreadsApiMicrosoftWordChatThreadsGetResponses];
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostData = {
-  body: WordChatOpenRequest;
-  path?: never;
-  query?: never;
-  url: '/api/microsoft/word/chat/thread/open';
-};
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError;
-};
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostError =
-  OpenThreadApiMicrosoftWordChatThreadOpenPostErrors[keyof OpenThreadApiMicrosoftWordChatThreadOpenPostErrors];
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostResponses = {
-  /**
-   * Successful Response
-   */
-  204: void;
-};
-
-export type OpenThreadApiMicrosoftWordChatThreadOpenPostResponse =
-  OpenThreadApiMicrosoftWordChatThreadOpenPostResponses[keyof OpenThreadApiMicrosoftWordChatThreadOpenPostResponses];
 
 export type FeaturesApiMicrosoftWordFeaturesGetData = {
   body?: never;

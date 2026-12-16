@@ -7,7 +7,6 @@ import { Thread } from '@/components/assistant-ui/elements/thread.aui';
 import { chatDocumentKey } from '@/lib/addin/pane-document';
 import { cn } from '@/lib/utils';
 import { AssistantRuntimeProvider, useAuiState } from '@assistant-ui/react';
-import { UseMutationResult } from '@tanstack/react-query';
 import { History, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { PastConversations } from './past-conversations';
@@ -16,9 +15,9 @@ import { AddinSessionContext, PausedAnswerContext } from './session-context';
 import { useWordChatRuntime } from './use-word-chat-runtime';
 
 /**
- * The pane's chat with Draft Detective about the open document: one current conversation
- * per document. New chat sets it aside to start again, and the list of past conversations
- * brings any of them back.
+ * The pane's chat with Draft Detective about the open document: the conversation with the
+ * most recent message when the pane opens. New chat starts another, and the list of past
+ * conversations brings any of them back.
  */
 function readDocumentKey(): string {
   return chatDocumentKey(typeof Office !== 'undefined' ? (Office.context.document?.url ?? '') : '');
@@ -33,7 +32,7 @@ export function WordChat({ session }: { session: AddinSession }) {
     if (now !== documentUrl) setDocumentUrl(now);
     return now;
   };
-  const { runtime, threadId, clear, open, resume, resuming, resumedCard, pendingSuggestionId, historyError } =
+  const { runtime, threadId, newChat, open, resume, resuming, resumedCard, pendingSuggestionId, historyError } =
     useWordChatRuntime(session, documentUrl, currentDocumentUrl);
   const paused = useMemo(
     () => ({ pendingSuggestionId, resume, resuming, resumedCard }),
@@ -49,8 +48,7 @@ export function WordChat({ session }: { session: AddinSession }) {
     setListing(true);
   };
 
-  // Always reopened, the one shown too: another pane may have made another current,
-  // and the next message goes to the current one. Reopening the current one is a no-op.
+  // Read afresh, the one shown too: another pane may have added to it.
   const openConversation = (selected: string) => {
     open.mutate(selected, { onSuccess: () => setListing(false) });
   };
@@ -61,11 +59,10 @@ export function WordChat({ session }: { session: AddinSession }) {
         <AssistantRuntimeProvider runtime={runtime} config={PANE_CONFIG}>
           <div className="flex min-h-0 flex-1 flex-col">
             {listing ? (
-              // Not back while a conversation reopens: a message sent meanwhile could land
-              // in either one, and the reopened one's history is still loading.
+              // Not back while a conversation opens: its history is still loading.
               <ListHeader onBack={() => setListing(false)} disabled={open.isPending} />
             ) : (
-              <ChatHeader clear={clear} failed={!!historyError} onList={showList} />
+              <ChatHeader onNewChat={newChat} failed={!!historyError} onList={showList} />
             )}
             {listing && (
               <div className="min-h-0 flex-1 overflow-y-auto">
@@ -111,7 +108,7 @@ function ListHeader({ onBack, disabled }: { onBack: () => void; disabled: boolea
 }
 
 type ChatHeaderProps = {
-  clear: UseMutationResult<unknown, Error, void>;
+  onNewChat: () => void;
   failed: boolean;
   onList: () => void;
 };
@@ -121,7 +118,7 @@ type ChatHeaderProps = {
  * would carry on in a conversation the pane no longer shows. No title: the empty chat
  * already says what it is for.
  */
-function ChatHeader({ clear, failed, onList }: ChatHeaderProps) {
+function ChatHeader({ onNewChat, failed, onList }: ChatHeaderProps) {
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const isEmpty = useAuiState((s) => s.thread.isEmpty);
 
@@ -133,8 +130,8 @@ function ChatHeader({ clear, failed, onList }: ChatHeaderProps) {
             size="sm"
             variant="ghost"
             className={HEADER_BUTTON}
-            onClick={() => clear.mutate()}
-            disabled={isRunning || isEmpty || clear.isPending}
+            onClick={onNewChat}
+            disabled={isRunning || isEmpty}
           >
             <Plus aria-hidden />
             New chat
@@ -144,9 +141,7 @@ function ChatHeader({ clear, failed, onList }: ChatHeaderProps) {
             variant="ghost"
             className={HEADER_BUTTON}
             onClick={onList}
-            // Not while New chat is under way either: its result would replace the
-            // conversation reopened meanwhile.
-            disabled={isRunning || clear.isPending}
+            disabled={isRunning}
             title="Past conversations about this document"
           >
             <History aria-hidden />

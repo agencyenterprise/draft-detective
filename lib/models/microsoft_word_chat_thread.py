@@ -7,9 +7,9 @@ document it is about, which the checkpointer cannot. Its id is its row's in
 
 It belongs to a Microsoft account, not to a Draft Detective user: the add-in signs in
 as an Entra object id (``lib/api/addin_auth.py``), which may have no user row at all.
-One account has one current thread per document, and any number set aside. New chat sets
-the current one aside (``cleared_at``) and the next message starts a new one; the pane
-lists every thread about the document and can make one set aside current again.
+An account has any number of threads per document. The pane names the one it shows and
+its messages go there; New chat starts another. A pane opened afresh shows the one with
+the most recent message (``last_turn_at``).
 """
 
 import uuid
@@ -67,7 +67,9 @@ class MicrosoftWordChatThread(SQLModel, table=True):
     )
     last_turn_at: datetime = Field(
         sa_column=Column(DateTime(timezone=True), nullable=False),
-        description="When the last message was sent; the newest thread is the current one",
+        description=(
+            "When the last message was sent; a pane opened afresh shows the newest"
+        ),
     )
     running_since: datetime | None = Field(
         default=None,
@@ -75,13 +77,5 @@ class MicrosoftWordChatThread(SQLModel, table=True):
         description=(
             "When the turn running now began, if one is: a second one is refused "
             "while it runs (``chat_threads.claim``)"
-        ),
-    )
-    cleared_at: datetime | None = Field(
-        default=None,
-        sa_column=Column(DateTime(timezone=True), nullable=True),
-        description=(
-            "When it was set aside, by New chat or by reopening another thread about "
-            "the document; None for the current thread. Reopening it clears this."
         ),
     )

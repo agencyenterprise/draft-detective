@@ -16,15 +16,13 @@ type PastConversationsProps = {
   shown: string | null;
   /** Show this conversation in the chat. */
   onOpen: (threadId: string) => void;
-  /** The conversation being reopened, while it is. */
+  /** The conversation being opened, while it is. */
   opening: string | null;
 };
 
 /**
- * The account's conversations about this document, the latest first: the one in the
- * chat now and those set aside with New chat. The one marked is the one this pane
- * shows, not the server's current one, which another pane may have changed. Read again each time it is shown, since
- * every message and New chat changes it.
+ * The account's conversations about this document, the latest first, the one this pane
+ * shows marked. Read again each time it is shown, since every message changes it.
  */
 export function PastConversations({ session, documentUrl, shown, onOpen, opening }: PastConversationsProps) {
   const { email, authorize, expire } = session;

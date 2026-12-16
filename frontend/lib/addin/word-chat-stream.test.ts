@@ -30,7 +30,10 @@ afterEach(() => {
 });
 
 function events(...sent: ChatStreamEvent[]): Response {
-  return new Response(sent.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), { status: 200 });
+  return new Response(sent.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+    status: 200,
+    headers: { 'X-Thread-Id': 't-new' },
+  });
 }
 
 async function collect(stream: AsyncGenerator<ChatStreamEvent>): Promise<ChatStreamEvent[]> {
@@ -79,8 +82,25 @@ describe('streamWordChatTurn', () => {
       selection: 'the only option',
       thread_id: 't-1',
       document: 'docx bytes',
-    } satisfies Record<keyof BodyStreamTurnApiMicrosoftWordChatThreadStreamPost, string>);
+    } satisfies Record<Exclude<keyof BodyStreamTurnApiMicrosoftWordChatThreadStreamPost, 'new_conversation'>, string>);
     expect(out).toEqual([{ t: 'text', v: 'Hi' }]);
+  });
+
+  it('tells the pane the conversation the message went to before the first event', async () => {
+    fetchMock.mockResolvedValue(events({ t: 'text', v: 'Hi' }));
+    const told: string[] = [];
+
+    const stream = streamWordChatTurn({
+      authorization: 'Bearer tok',
+      url: URL,
+      message: 'hello',
+      messageId: 'm-1',
+      onThread: (id) => told.push(id),
+    });
+    const first = await stream.next();
+
+    expect(first.value).toEqual({ t: 'text', v: 'Hi' });
+    expect(told).toEqual(['t-new']);
   });
 
   it('leaves the document and selection out when there are none, so the agent keeps its copy', async () => {
@@ -89,7 +109,10 @@ describe('streamWordChatTurn', () => {
     await collect(streamWordChatTurn({ authorization: 'Bearer tok', url: URL, message: 'hello', messageId: 'm-1' }));
 
     const form = sent().init.body as FormData;
-    expect([...form.keys()]).toEqual(['url', 'message', 'message_id']);
+    const startsOne: keyof BodyStreamTurnApiMicrosoftWordChatThreadStreamPost = 'new_conversation';
+    // Naming no conversation, it asks for a new one outright.
+    expect([...form.keys()]).toEqual(['url', 'message', 'message_id', startsOne]);
+    expect(form.get(startsOne)).toBe('true');
   });
 
   it('turns a refusal into an ApiError carrying its status and detail', async () => {
@@ -102,11 +125,11 @@ describe('streamWordChatTurn', () => {
 });
 
 describe('streamWordChatResume', () => {
-  it('posts the document URL as JSON, and yields the events it streams back', async () => {
+  it('posts the document URL and the conversation as JSON, and yields the events it streams back', async () => {
     fetchMock.mockResolvedValue(events({ t: 'text', v: 'Applied.' }));
 
     const { signal } = new AbortController();
-    const out = await collect(streamWordChatResume({ authorization: 'Bearer tok', url: URL, signal }));
+    const out = await collect(streamWordChatResume({ authorization: 'Bearer tok', url: URL, threadId: 't-1', signal }));
 
     const { url, init } = sent();
     expect(url).toBe(`${baseUrl}${RESUME_PATH}`);
@@ -117,14 +140,16 @@ describe('streamWordChatResume', () => {
       Authorization: 'Bearer tok',
     });
     expect(init.signal).toBe(signal);
-    expect(JSON.parse(init.body as string)).toEqual({ url: URL } satisfies WordChatResumeRequest);
+    expect(JSON.parse(init.body as string)).toEqual({ url: URL, thread_id: 't-1' } satisfies WordChatResumeRequest);
     expect(out).toEqual([{ t: 'text', v: 'Applied.' }]);
   });
 
   it('turns a refused sign-in into an ApiError, so the pane can sign in again', async () => {
     fetchMock.mockResolvedValue(new Response('', { status: 401 }));
 
-    await expect(collect(streamWordChatResume({ authorization: 'Bearer old', url: URL }))).rejects.toMatchObject({
+    await expect(
+      collect(streamWordChatResume({ authorization: 'Bearer old', url: URL, threadId: 't-1' })),
+    ).rejects.toMatchObject({
       name: 'ApiError',
       status: 401,
     });

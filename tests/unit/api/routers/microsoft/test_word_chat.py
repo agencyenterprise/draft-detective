@@ -20,11 +20,8 @@ from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
 from lib.api.addin_auth import AddinIdentity, get_addin_identity
-from lib.api.routers.microsoft import word_chat
-from lib.api.routers.microsoft.word_chat import (
-    WordChatClearRequest,
-    WordChatResumeRequest,
-)
+from lib.api.routers.microsoft import word_chat, word_chat_old_panes
+from lib.api.routers.microsoft.word_chat import WordChatResumeRequest
 from lib.models.microsoft_word_chat_thread import MicrosoftWordChatThread
 from lib.services.converters import archive_limits
 from lib.services.files.image_extraction import ExtractedImage
@@ -37,6 +34,17 @@ NOW = datetime.now(UTC)
 OWN_KEY = "sk-ana-own"
 # The real lookup; the fixture below stands it in for every other test.
 API_KEY_FOR = word_chat._api_key
+
+
+@pytest.fixture(autouse=True)
+def no_latest_unless_patched() -> Iterator[None]:
+    """The latest conversation is read from the database: a test that means it patches it."""
+
+    unexpected = AsyncMock(
+        side_effect=AssertionError("chat_threads.latest not patched")
+    )
+    with patch.object(word_chat.chat_threads, "latest", unexpected):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -84,19 +92,19 @@ class TestHistory:
     @pytest.mark.asyncio
     async def test_no_conversation_yet_is_empty(self) -> None:
         with patch.object(
-            word_chat.chat_threads, "current", AsyncMock(return_value=None)
-        ) as current:
+            word_chat.chat_threads, "latest", AsyncMock(return_value=None)
+        ) as latest:
             history = await word_chat.get_thread(url=URL, caller=caller())
 
-        current.assert_awaited_once_with(ANA, URL)
+        latest.assert_awaited_once_with(ANA, URL)
         assert history.thread_id is None and history.messages == []
 
     @pytest.mark.asyncio
-    async def test_the_current_conversation_is_read_back(self) -> None:
+    async def test_a_pane_opened_afresh_reads_the_latest_conversation(self) -> None:
         thread = a_thread()
         with (
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=thread)
+                word_chat.chat_threads, "latest", AsyncMock(return_value=thread)
             ),
             patch.object(
                 word_chat, "load_thread_messages", AsyncMock(return_value=[])
@@ -108,6 +116,35 @@ class TestHistory:
         load.assert_awaited_once_with(str(thread.id), reader=word_chat.word_chat_reader)
         assert history.thread_id == thread.id
 
+    @pytest.mark.asyncio
+    async def test_a_conversation_named_is_read_for_the_caller(self) -> None:
+        thread = a_thread()
+        with (
+            patch.object(
+                word_chat.chat_threads, "find", AsyncMock(return_value=thread)
+            ) as find,
+            patch.object(word_chat.chat_threads, "latest") as latest,
+            patch.object(word_chat, "load_thread_messages", AsyncMock(return_value=[])),
+            patch.object(word_chat, "pending_suggestion", AsyncMock(return_value=None)),
+        ):
+            history = await word_chat.get_thread(
+                url=URL, thread_id=thread.id, caller=caller()
+            )
+
+        find.assert_awaited_once_with(ANA, URL, thread.id)
+        latest.assert_not_called()
+        assert history.thread_id == thread.id
+
+    @pytest.mark.asyncio
+    async def test_someone_elses_or_another_documents_is_a_404(self) -> None:
+        with (
+            patch.object(word_chat.chat_threads, "find", AsyncMock(return_value=None)),
+            pytest.raises(HTTPException) as raised,
+        ):
+            await word_chat.get_thread(url=URL, thread_id=uuid.uuid4(), caller=caller())
+
+        assert raised.value.status_code == 404
+
 
 class TestATurn:
     @pytest.mark.asyncio
@@ -116,11 +153,6 @@ class TestATurn:
     ) -> None:
         thread = a_thread()
         with (
-            patch.object(
-                word_chat.chat_threads,
-                "current_or_new",
-                AsyncMock(return_value=thread),
-            ) as start,
             patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()) as begin,
             patch.object(
                 word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
@@ -131,18 +163,20 @@ class TestATurn:
             patch.object(word_chat, "run_word_chat_turn") as run,
             patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=thread)
-            ),
+                word_chat.chat_threads, "find", AsyncMock(return_value=thread)
+            ) as find,
+            patch.object(word_chat.chat_threads, "start") as start,
         ):
             await word_chat.stream_turn(
                 url=URL,
                 message="Hi",
                 selection="the words",
+                thread_id=thread.id,
                 caller=caller(),
             )
 
-        assert start.await_args is not None
-        assert start.await_args.args[:2] == (ANA, URL)
+        find.assert_awaited_once_with(ANA, URL, thread.id)
+        start.assert_not_called()
         # The message titles a conversation that has no title yet.
         begin.assert_awaited_once_with(thread.id, "Hi")
         news.assert_called_once_with([])
@@ -151,6 +185,44 @@ class TestATurn:
         assert api_key == OWN_KEY
         assert turn.document is None and turn.selection == "the words"
         assert target.requester.oid == ANA.oid and target.chat_thread_id == thread.id
+
+    @pytest.mark.asyncio
+    async def test_a_message_naming_no_conversation_starts_one_and_names_it(
+        self,
+    ) -> None:
+        thread = a_thread()
+        user_id = uuid.uuid4()
+        with (
+            patch.object(
+                word_chat.pane_document,
+                "from_docx",
+                AsyncMock(return_value=LoadedDocument(name="d", url=URL, markdown="")),
+            ),
+            patch.object(word_chat, "_swap_images", AsyncMock()),
+            patch.object(
+                word_chat.linked_users, "user_for", AsyncMock(return_value=user_id)
+            ),
+            patch.object(word_chat.chat_threads, "find") as find,
+            patch.object(
+                word_chat.chat_threads, "start", AsyncMock(return_value=thread)
+            ) as start,
+            patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()),
+            patch.object(
+                word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
+            ),
+            patch.object(word_chat, "run_word_chat_turn", side_effect=no_events),
+        ):
+            response = await word_chat.stream_turn(
+                url=URL,
+                message="Hi",
+                new_conversation=True,
+                document=upload(b"a .docx"),
+                caller=caller(),
+            )
+
+        find.assert_not_called()
+        start.assert_awaited_once_with(ANA, URL, user_id)
+        assert response.headers[word_chat.THREAD_ID_HEADER] == str(thread.id)
 
     @pytest.mark.asyncio
     async def test_a_documents_images_are_stored_for_the_conversation_first(
@@ -169,9 +241,7 @@ class TestATurn:
         kept = uuid.uuid4()
         with (
             patch.object(
-                word_chat.chat_threads,
-                "current_or_new",
-                AsyncMock(return_value=thread),
+                word_chat.chat_threads, "find", AsyncMock(return_value=thread)
             ),
             patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()),
             patch.object(
@@ -197,6 +267,7 @@ class TestATurn:
             await word_chat.stream_turn(
                 url=URL,
                 message="Hi",
+                thread_id=thread.id,
                 document=upload(b"a .docx"),
                 caller=caller(),
             )
@@ -210,28 +281,30 @@ class TestATurn:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "existing", [None, "a thread without the document"], ids=["no thread", "none"]
+        "named", [False, True], ids=["a new conversation", "one without it"]
     )
     async def test_a_conversation_without_the_document_asks_for_it(
-        self, existing: str | None
+        self, named: bool
     ) -> None:
-        # A document just saved, another account, or a chat cleared in another pane:
-        # the pane did not send the document, and this conversation has none. Nothing is
+        # The pane did not send the document, and the conversation has none. Nothing is
         # created for a request that cannot run: no thread, conversation or user.
+        thread = a_thread()
         with (
             patch.object(
-                word_chat.chat_threads,
-                "current",
-                AsyncMock(return_value=a_thread() if existing else None),
+                word_chat.chat_threads, "find", AsyncMock(return_value=thread)
             ),
-            patch.object(word_chat.chat_threads, "current_or_new") as start,
+            patch.object(word_chat.chat_threads, "start") as start,
             patch.object(word_chat, "_has_document", AsyncMock(return_value=False)),
             patch.object(word_chat.chat_threads, "begin_turn") as begin,
             patch.object(word_chat, "run_word_chat_turn") as run,
         ):
             with pytest.raises(HTTPException) as raised:
                 await word_chat.stream_turn(
-                    url=URL, message="And now?", caller=caller()
+                    url=URL,
+                    message="And now?",
+                    thread_id=thread.id if named else None,
+                    new_conversation=not named,
+                    caller=caller(),
                 )
 
         assert raised.value.status_code == 409
@@ -241,10 +314,38 @@ class TestATurn:
         run.assert_not_called()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("with_document", [True, False], ids=["with", "without"])
+    async def test_someone_elses_or_another_documents_conversation_is_a_404(
+        self, with_document: bool
+    ) -> None:
+        with (
+            patch.object(word_chat.chat_threads, "find", AsyncMock(return_value=None)),
+            patch.object(
+                word_chat.pane_document,
+                "from_docx",
+                AsyncMock(return_value=LoadedDocument(name="d", url=URL, markdown="")),
+            ),
+            patch.object(word_chat.chat_threads, "start") as start,
+            patch.object(word_chat, "run_word_chat_turn") as run,
+        ):
+            with pytest.raises(HTTPException) as raised:
+                await word_chat.stream_turn(
+                    url=URL,
+                    message="And this one?",
+                    thread_id=uuid.uuid4(),
+                    document=upload(b"a .docx") if with_document else None,
+                    caller=caller(),
+                )
+
+        assert raised.value.status_code == 404
+        start.assert_not_called()
+        run.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_a_file_that_is_not_a_document_is_refused_before_anything_runs(
         self,
     ) -> None:
-        with patch.object(word_chat.chat_threads, "current_or_new") as start:
+        with patch.object(word_chat.chat_threads, "start") as start:
             with pytest.raises(HTTPException) as raised:
                 await word_chat.stream_turn(
                     url=URL,
@@ -261,7 +362,7 @@ class TestATurn:
         with (
             patch.object(word_chat, "MAX_DOCUMENT_BYTES", 3),
             patch.object(word_chat.pane_document, "from_docx") as convert,
-            patch.object(word_chat.chat_threads, "current_or_new") as start,
+            patch.object(word_chat.chat_threads, "start") as start,
         ):
             with pytest.raises(HTTPException) as raised:
                 await word_chat.stream_turn(
@@ -274,17 +375,6 @@ class TestATurn:
         assert raised.value.status_code == 413
         convert.assert_not_called()
         start.assert_not_called()
-
-
-class TestClearing:
-    @pytest.mark.asyncio
-    async def test_it_clears_the_callers_conversation(self) -> None:
-        with patch.object(
-            word_chat.chat_threads, "clear", AsyncMock(return_value=True)
-        ) as clear:
-            await word_chat.clear_thread(WordChatClearRequest(url=URL), caller=caller())
-
-        clear.assert_awaited_once_with(ANA, URL)
 
 
 class TestSuggestions:
@@ -303,33 +393,42 @@ class TestSuggestions:
 
 class TestResuming:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        "thread",
-        [a_thread(), None],
-        ids=["nothing paused", "no conversation, as after a clear in another pane"],
-    )
-    async def test_nothing_paused_is_a_409(
-        self, thread: MicrosoftWordChatThread | None
-    ) -> None:
+    async def test_nothing_paused_is_a_409(self) -> None:
         with (
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=thread)
+                word_chat.chat_threads, "find", AsyncMock(return_value=a_thread())
             ),
             patch.object(word_chat, "pending_suggestion", AsyncMock(return_value=None)),
         ):
             with pytest.raises(HTTPException) as raised:
                 await word_chat.resume_turn(
-                    WordChatResumeRequest(url=URL), caller=caller()
+                    WordChatResumeRequest(url=URL, thread_id=uuid.uuid4()),
+                    caller=caller(),
                 )
 
         assert raised.value.status_code == 409
+
+    @pytest.mark.asyncio
+    async def test_someone_elses_or_another_documents_is_a_404(self) -> None:
+        with (
+            patch.object(word_chat.chat_threads, "find", AsyncMock(return_value=None)),
+            patch.object(word_chat, "run_word_chat_resume") as run,
+        ):
+            with pytest.raises(HTTPException) as raised:
+                await word_chat.resume_turn(
+                    WordChatResumeRequest(url=URL, thread_id=uuid.uuid4()),
+                    caller=caller(),
+                )
+
+        assert raised.value.status_code == 404
+        run.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_a_card_still_waiting_is_a_409(self) -> None:
         card = MagicMock(status="pending")
         with (
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=a_thread())
+                word_chat.chat_threads, "find", AsyncMock(return_value=a_thread())
             ),
             patch.object(
                 word_chat, "pending_suggestion", AsyncMock(return_value=uuid.uuid4())
@@ -343,7 +442,8 @@ class TestResuming:
         ):
             with pytest.raises(HTTPException) as raised:
                 await word_chat.resume_turn(
-                    WordChatResumeRequest(url=URL), caller=caller()
+                    WordChatResumeRequest(url=URL, thread_id=uuid.uuid4()),
+                    caller=caller(),
                 )
 
         assert raised.value.status_code == 409
@@ -355,8 +455,8 @@ class TestResuming:
         card_id = uuid.uuid4()
         with (
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=thread)
-            ),
+                word_chat.chat_threads, "find", AsyncMock(return_value=thread)
+            ) as find,
             patch.object(
                 word_chat, "pending_suggestion", AsyncMock(return_value=card_id)
             ),
@@ -368,8 +468,11 @@ class TestResuming:
             patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()) as begin,
             patch.object(word_chat, "run_word_chat_resume") as run,
         ):
-            await word_chat.resume_turn(WordChatResumeRequest(url=URL), caller=caller())
+            await word_chat.resume_turn(
+                WordChatResumeRequest(url=URL, thread_id=thread.id), caller=caller()
+            )
 
+        find.assert_awaited_once_with(ANA, URL, thread.id)
         lookup.assert_awaited_once_with(card_id, ANA)
         # Not a new turn: cards that settled meanwhile are still news on the next one.
         begin.assert_not_awaited()
@@ -424,21 +527,18 @@ class TestTheKeyItAnswersWith:
             ) as linked,
             patch.object(word_chat, "_api_key", AsyncMock(return_value=OWN_KEY)) as key,
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=a_thread())
+                word_chat.chat_threads, "find", AsyncMock(return_value=a_thread())
             ),
             patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
-            patch.object(
-                word_chat.chat_threads,
-                "current_or_new",
-                AsyncMock(return_value=a_thread()),
-            ),
             patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()),
             patch.object(
                 word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
             ),
             patch.object(word_chat, "run_word_chat_turn"),
         ):
-            await word_chat.stream_turn(url=URL, message="Hi", caller=caller())
+            await word_chat.stream_turn(
+                url=URL, message="Hi", thread_id=uuid.uuid4(), caller=caller()
+            )
 
         linked.assert_awaited_once()
         key.assert_awaited_once_with(person)
@@ -451,19 +551,16 @@ class TestOneTurnAtATime:
     ) -> None:
         free_conversation.return_value = None
         with (
-            patch.object(
-                word_chat.chat_threads,
-                "current_or_new",
-                AsyncMock(return_value=a_thread()),
-            ),
             patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=a_thread())
+                word_chat.chat_threads, "find", AsyncMock(return_value=a_thread())
             ),
             patch.object(word_chat, "run_word_chat_turn") as run,
         ):
             with pytest.raises(HTTPException) as raised:
-                await word_chat.stream_turn(url=URL, message="Hi", caller=caller())
+                await word_chat.stream_turn(
+                    url=URL, message="Hi", thread_id=uuid.uuid4(), caller=caller()
+                )
 
         assert raised.value.status_code == 423
         run.assert_not_called()
@@ -478,22 +575,19 @@ class TestOneTurnAtATime:
         with (
             patch.object(
                 word_chat.chat_threads,
-                "current_or_new",
-                AsyncMock(return_value=thread),
-            ),
-            patch.object(
-                word_chat.chat_threads,
                 "begin_turn",
                 AsyncMock(side_effect=RuntimeError("the database went away")),
             ),
             patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=thread)
+                word_chat.chat_threads, "find", AsyncMock(return_value=thread)
             ),
             patch.object(word_chat.chat_threads, "release", AsyncMock()) as release,
         ):
             with pytest.raises(RuntimeError):
-                await word_chat.stream_turn(url=URL, message="Hi", caller=caller())
+                await word_chat.stream_turn(
+                    url=URL, message="Hi", thread_id=thread.id, caller=caller()
+                )
 
         release.assert_awaited_once_with(thread.id, NOW)
 
@@ -578,43 +672,27 @@ class TestTheRequestThePaneSends:
         return TestClient(app, raise_server_exceptions=False)
 
     def test_a_message_reaches_the_turn_as_a_form(self) -> None:
-        # Without the document and with no conversation, the route itself refuses it:
+        # Without the document and for a new conversation, the route itself refuses it:
         # the form was read, and the turn's own rule answered.
-        with patch.object(
-            word_chat.chat_threads, "current", AsyncMock(return_value=None)
-        ) as current:
+        with patch.object(word_chat.chat_threads, "start") as start:
             response = self.client().post(
-                "/chat/thread/stream", data={"url": URL, "message": "Hi"}
+                "/chat/thread/stream",
+                data={"url": URL, "message": "Hi", "new_conversation": "true"},
             )
 
         assert response.status_code == 409
         assert response.json()["detail"] == word_chat.DOCUMENT_NEEDED
-        current.assert_awaited_once_with(ANA, URL)
+        start.assert_not_called()
 
-    @pytest.mark.parametrize(
-        ("shown", "status"),
-        [("other", 409), ("current", 200)],
-        ids=["another one is current", "the one shown is current"],
-    )
-    def test_a_message_without_the_document_must_be_for_the_current_conversation(
-        self, shown: str, status: int
-    ) -> None:
-        # Another pane reopened an earlier conversation: it has a document, but an
-        # older copy than this pane last sent, so this pane must send it again.
-        current = a_thread()
-        thread_id = uuid.uuid4() if shown == "other" else current.id
+    def test_the_conversation_named_in_the_form_is_the_one_run(self) -> None:
+        thread = a_thread()
         with (
             patch.object(
-                word_chat.chat_threads, "current", AsyncMock(return_value=current)
-            ),
+                word_chat.chat_threads, "find", AsyncMock(return_value=thread)
+            ) as find,
             patch.object(word_chat, "_has_document", AsyncMock(return_value=True)),
             patch.object(
                 word_chat.linked_users, "user_for", AsyncMock(return_value=None)
-            ),
-            patch.object(
-                word_chat.chat_threads,
-                "current_or_new",
-                AsyncMock(return_value=current),
             ),
             patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()),
             patch.object(
@@ -624,12 +702,12 @@ class TestTheRequestThePaneSends:
         ):
             response = self.client().post(
                 "/chat/thread/stream",
-                data={"url": URL, "message": "Hi", "thread_id": str(thread_id)},
+                data={"url": URL, "message": "Hi", "thread_id": str(thread.id)},
             )
 
-        assert response.status_code == status
-        if status == 409:
-            assert response.json()["detail"] == word_chat.DOCUMENT_NEEDED
+        assert response.status_code == 200
+        find.assert_awaited_once_with(ANA, URL, thread.id)
+        assert response.headers[word_chat.THREAD_ID_HEADER] == str(thread.id)
 
     def test_the_form_the_pane_sends_reaches_the_turn(self) -> None:
         # The pane builds this form by hand (frontend/lib/addin/word-chat-stream.ts),
@@ -644,9 +722,7 @@ class TestTheRequestThePaneSends:
                 word_chat.linked_users, "user_for", AsyncMock(return_value=None)
             ),
             patch.object(
-                word_chat.chat_threads,
-                "current_or_new",
-                AsyncMock(return_value=thread),
+                word_chat.chat_threads, "start", AsyncMock(return_value=thread)
             ),
             patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()),
             patch.object(
@@ -665,6 +741,7 @@ class TestTheRequestThePaneSends:
                     "message": "Tighten the summary",
                     "message_id": "msg-1",
                     "selection": "the summary",
+                    "new_conversation": "true",
                 },
                 files={"document": ("document.docx", b"the .docx bytes")},
             )
@@ -679,11 +756,27 @@ class TestTheRequestThePaneSends:
         assert turn.selection == "the summary" and turn.document == read
 
     def test_reading_the_conversation_needs_the_document_url(self) -> None:
-        with patch.object(word_chat.chat_threads, "current") as current:
+        with patch.object(word_chat.chat_threads, "latest") as latest:
             response = self.client().get("/chat/thread")
 
         assert response.status_code == 422
-        current.assert_not_called()
+        latest.assert_not_called()
+
+    def test_reading_one_takes_its_id_from_the_query(self) -> None:
+        thread = a_thread()
+        with (
+            patch.object(
+                word_chat.chat_threads, "find", AsyncMock(return_value=thread)
+            ) as find,
+            patch.object(word_chat, "load_thread_messages", AsyncMock(return_value=[])),
+            patch.object(word_chat, "pending_suggestion", AsyncMock(return_value=None)),
+        ):
+            response = self.client().get(
+                "/chat/thread", params={"url": URL, "thread_id": str(thread.id)}
+            )
+
+        assert response.status_code == 200
+        find.assert_awaited_once_with(ANA, URL, thread.id)
 
     @pytest.mark.parametrize(
         "form",
@@ -694,31 +787,26 @@ class TestTheRequestThePaneSends:
         self, form: dict[str, str]
     ) -> None:
         with (
-            patch.object(word_chat.chat_threads, "current") as current,
-            patch.object(word_chat.chat_threads, "current_or_new") as start,
+            patch.object(word_chat.chat_threads, "find") as find,
+            patch.object(word_chat.chat_threads, "start") as start,
         ):
             response = self.client().post("/chat/thread/stream", data=form)
 
         assert response.status_code == 422
-        current.assert_not_called()
+        find.assert_not_called()
         start.assert_not_called()
 
-    @pytest.mark.parametrize("path", ["/chat/thread/resume", "/chat/thread/clear"])
-    def test_resuming_or_clearing_needs_the_document_url(self, path: str) -> None:
-        with patch.object(word_chat.chat_threads, "current") as current:
-            response = self.client().post(path, json={})
+    @pytest.mark.parametrize(
+        "body",
+        [{}, {"thread_id": str(uuid.uuid4())}],
+        ids=["nothing", "no url"],
+    )
+    def test_resuming_needs_the_document_url(self, body: dict[str, str]) -> None:
+        with patch.object(word_chat.chat_threads, "find") as find:
+            response = self.client().post("/chat/thread/resume", json=body)
 
         assert response.status_code == 422
-        current.assert_not_called()
-
-    def test_clearing_takes_the_url_from_the_body(self) -> None:
-        with patch.object(
-            word_chat.chat_threads, "clear", AsyncMock(return_value=True)
-        ) as clear:
-            response = self.client().post("/chat/thread/clear", json={"url": URL})
-
-        assert response.status_code == 204
-        clear.assert_awaited_once_with(ANA, URL)
+        find.assert_not_called()
 
     def test_a_suggestion_id_that_is_not_a_uuid_is_refused(self) -> None:
         with patch.object(word_chat.chat_suggestions, "suggestion_for") as lookup:
@@ -743,3 +831,91 @@ class TestAnOversizedDocument:
                 "https://example.com/doc.docx", upload(buffer.getvalue())
             )
         assert raised.value.status_code == 413
+
+
+class TestPanesLoadedBeforeTheyNamedTheirConversation:
+    """OLD_PANES: an open pane keeps its old code until it reloads. It names no
+    conversation and means the latest one. Remove with the shim."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("latest", [True, False], ids=["one", "none yet"])
+    async def test_a_message_goes_to_the_latest_conversation(
+        self, latest: bool
+    ) -> None:
+        thread, started = a_thread(), a_thread()
+        with (
+            patch.object(
+                word_chat.chat_threads,
+                "latest",
+                AsyncMock(return_value=thread if latest else None),
+            ),
+            patch.object(
+                word_chat.pane_document,
+                "from_docx",
+                AsyncMock(return_value=LoadedDocument(name="d", url=URL, markdown="")),
+            ),
+            patch.object(word_chat, "_swap_images", AsyncMock()),
+            patch.object(
+                word_chat.linked_users, "user_for", AsyncMock(return_value=None)
+            ),
+            patch.object(
+                word_chat.chat_threads, "start", AsyncMock(return_value=started)
+            ),
+            patch.object(word_chat.chat_threads, "begin_turn", AsyncMock()) as begin,
+            patch.object(
+                word_chat.chat_suggestions, "for_thread", AsyncMock(return_value=[])
+            ),
+            patch.object(word_chat, "run_word_chat_turn", side_effect=no_events),
+        ):
+            await word_chat.stream_turn(
+                url=URL,
+                message="And now?",
+                document=upload(b"a .docx"),
+                caller=caller(),
+            )
+
+        begin.assert_awaited_once_with((thread if latest else started).id, "And now?")
+
+    @pytest.mark.asyncio
+    async def test_a_resume_carries_the_latest_conversation_on(self) -> None:
+        thread = a_thread()
+        with (
+            patch.object(
+                word_chat.chat_threads, "latest", AsyncMock(return_value=thread)
+            ) as latest,
+            patch.object(
+                word_chat, "pending_suggestion", AsyncMock(return_value=uuid.uuid4())
+            ),
+            patch.object(
+                word_chat.chat_suggestions,
+                "suggestion_for",
+                AsyncMock(return_value=MagicMock(status="applied")),
+            ),
+            patch.object(word_chat, "run_word_chat_resume") as run,
+        ):
+            await word_chat.resume_turn(WordChatResumeRequest(url=URL), caller=caller())
+
+        latest.assert_awaited_once_with(ANA, URL)
+        assert run.call_args.args[0] == thread.id
+
+    def test_new_chat_starts_an_empty_conversation_the_next_message_goes_to(
+        self,
+    ) -> None:
+        app = FastAPI()
+        app.include_router(word_chat_old_panes.router)
+        app.dependency_overrides[get_addin_identity] = caller
+        user_id = uuid.uuid4()
+        with (
+            patch.object(
+                word_chat_old_panes, "linked_user", AsyncMock(return_value=user_id)
+            ),
+            patch.object(
+                word_chat_old_panes.chat_threads,
+                "start",
+                AsyncMock(return_value=a_thread()),
+            ) as start,
+        ):
+            response = TestClient(app).post("/chat/thread/clear", json={"url": URL})
+
+        assert response.status_code == 204
+        start.assert_awaited_once_with(ANA, URL, user_id)
