@@ -169,8 +169,10 @@ export function useLiveReport(threadId: string | null) {
     } catch (caught) {
       setError(id, getErrorMessage(caught, 'The agent could not take that message.'));
     } finally {
-      setSending(id, false);
+      // Working until the turn's files and messages are read again: what the page does
+      // next, such as carrying the map's checks on, must see what the turn wrote last.
       await queryClient.invalidateQueries({ queryKey: liveReportKey(id) });
+      setSending(id, false);
     }
   }
 

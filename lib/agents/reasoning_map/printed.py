@@ -15,10 +15,39 @@ from lib.agents.reasoning_map.schema import Fact
 # How far past its title a table or figure is read, at most, when nothing ends it.
 MAX_LINES = 120
 
-# A number as written: "1,666", "0.64", ".64", "41" (in "41%"). Not the digits of a
-# word or a label's part ("N95", "A.1").
-_NUMBER = re.compile(r"(?<![\w.])\d+(?:,\d{3})*(?:\.\d+)?|(?<![\w.\d])\.\d+")
+# A number as written, with its sign: "1,666", "0.64", ".64", "-0.26", "41" (in
+# "41%"). Not the digits of a word or a label's part ("N95", "A.1", "COVID-19"'s sign).
+_NUMBER = re.compile(r"(?<![\w.])[-−]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)")
+# A number spelled out, two to ninety-nine: a count the mapper made ("nine of 27") is
+# checked like one in digits. "One" and "zero" read too often as words.
+_UNITS = "two three four five six seven eight nine".split()
+_SMALL = {
+    **{w: n for n, w in enumerate(_UNITS, start=2)},
+    **{
+        w: n
+        for n, w in enumerate(
+            "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(),
+            start=10,
+        )
+    },
+}
+_TENS = {
+    w: n
+    for n, w in zip(
+        range(20, 100, 10),
+        "twenty thirty forty fifty sixty seventy eighty ninety".split(),
+        strict=True,
+    )
+}
+_WORD = re.compile(
+    rf"\b(?:({'|'.join(_TENS)})(?:[- ]({'|'.join(['one', *_UNITS])}))?|({'|'.join(_SMALL)}))\b",
+    re.IGNORECASE,
+)
 _BRACKETS = re.compile(r"\[[^\]]*\]")
+# A table's or figure's number names it, not a value: "Table 2" prints no 2.
+_REFERENCE = re.compile(
+    r"\b(?:Table|Figure|Exhibit|Chart)s?\s+[A-Z]?[\d.]*\d[a-z]?\b", re.I
+)
 _HEADING = re.compile(r"^#{1,6}\s")
 # Another table's or figure's title ends this one: "Table 3. Rents", "Figure 2:".
 _CAPTION = re.compile(
@@ -49,14 +78,14 @@ def unprinted(fact: Fact, report: str, line: int) -> list[str]:
     anywhere: set[Decimal] | None = None
     missing = []
     for part, bracketed in _parts(fact.text):
-        for number in _NUMBER.findall(part):
-            if _value(number) in nearby:
+        for written, value in _numbers(part):
+            if value in nearby:
                 continue
             if bracketed:
                 anywhere = anywhere if anywhere is not None else _values(lines)
-                if _value(number) in anywhere:
+                if value in anywhere:
                     continue
-            missing.append(number)
+            missing.append(written)
     return missing
 
 
@@ -70,13 +99,29 @@ def _parts(text: str) -> list[tuple[str, bool]]:
     return [*parts, (text[at:], False)]
 
 
-def _value(number: str) -> Decimal:
-    # Equal values compare equal however they are printed: "0.40" and ".4".
-    return Decimal(number.replace(",", ""))
+def _numbers(text: str) -> list[tuple[str, Decimal]]:
+    """Each number in the text, as written and as a value. Equal values compare equal
+    however they are printed: "0.40" and ".4", "1,666" and "1666", "nine" and "9"."""
+
+    text = _REFERENCE.sub(" ", text)
+    found = [
+        (n, Decimal(n.replace(",", "").replace("−", "-")))
+        for n in _NUMBER.findall(text)
+    ]
+    for m in _WORD.finditer(text):
+        tens, unit, small = (g.lower() if g else g for g in m.groups())
+        # A tens word adds its unit, "one" included ("forty-one"), though "one" alone
+        # isn't read as a number.
+        if small:
+            value = _SMALL[small]
+        else:
+            value = _TENS[tens] + (_SMALL.get(unit, 1) if unit else 0)
+        found.append((m.group(0), Decimal(value)))
+    return found
 
 
 def _values(lines: list[str]) -> set[Decimal]:
-    return {_value(n) for line in lines for n in _NUMBER.findall(line)}
+    return {value for line in lines for _, value in _numbers(line)}
 
 
 def _paragraph_before(lines: list[str], i: int) -> list[str]:
@@ -99,13 +144,18 @@ def _with_table(lines: list[str], i: int) -> list[str]:
     converts) runs to the next heading or title."""
 
     out, rows = [*_paragraph_before(lines, i), lines[i]], False
+    note = False  # inside a note or source, whose lines may wrap
     for line in lines[i + 1 : i + 1 + MAX_LINES]:
         text = line.strip()
         if _ends(text):
             break
-        if text.startswith(("|", "<")):
+        if not text:
+            note = False
+        elif _NOTE.match(text):
+            note = True
+        elif text.startswith(("|", "<")):
             rows = True
-        elif rows and text and not _NOTE.match(text):
+        elif rows and not note:
             break
         out.append(line)
     return out
@@ -117,14 +167,19 @@ def _with_figure(lines: list[str], i: int) -> list[str]:
 
     out = [*_paragraph_before(lines, i), lines[i]]
     paragraph = False  # inside the first paragraph that isn't a note
+    note = False  # inside a note or source, whose lines may wrap
     for line in lines[i + 1 : i + 1 + MAX_LINES]:
         text = line.strip()
         if _blank(line):
             if paragraph:
                 break
+            note = False
             continue
         if _ends(text):
             break
-        paragraph = paragraph or not _NOTE.match(text)
+        if _NOTE.match(text):
+            note = True
+        elif not note:
+            paragraph = True
         out.append(line)
     return out

@@ -259,3 +259,62 @@ def test_a_footnote_marker_copied_into_the_text_is_not_an_edit() -> None:
     problems = check_map(ReasoningMap.model_validate(m), REPORT + report)
 
     assert not [p for p in problems if p.startswith("R1")]
+
+
+def test_a_number_keeps_its_sign() -> None:
+    report = (
+        REPORT
+        + "\nTable 2. Rent Burden by Region\n\n| Region | Change |\n| --- | --- |\n| North | -0.40 |\n| South | −0.26 |\n"
+    )
+
+    assert (
+        _check(
+            _table_fact("Rents changed by -0.4 in the North and −0.26 in the South."),
+            report,
+        )
+        == []
+    )
+    assert _check(_table_fact("Rents changed by 0.40 in the North."), report)
+
+
+def test_a_spelled_out_number_is_checked_like_digits() -> None:
+    # Two corridors are counted from the rows, not printed: the motivating "nine of 27".
+    problems = _check(
+        _table_fact("Two of the 1,666 renters were in the North."), REPORT + TABLE
+    )
+    assert [p.split(",")[0] for p in problems] == ["F3: its text gives Two"]
+    # "one" alone reads as a word; a printed value written out passes.
+    assert (
+        _check(
+            _table_fact("One region had forty-one percent burdened."), REPORT + TABLE
+        )
+        == []
+    )
+
+
+def test_a_wrapped_note_is_read_to_its_end() -> None:
+    table = REPORT + (
+        "\nTable 2. Rent Burden by Region\n\n| Region | Share |\n| --- | --- |\n| North | 41% |\n\n"
+        "NOTE: Survey coverage was\n43 cities.\n\nOther text with 77.\n"
+    )
+    figure = REPORT + (
+        "\nFigure 1. Rent Burden in 45 Cities\n\nSOURCE: The survey of\n2,000 renters.\n\n"
+        "Rents rose by 12 percent.\n\nOther text with 77.\n"
+    )
+
+    assert _check(_table_fact("North 41, across 43 cities."), table) == []
+    assert _check(_table_fact("77 cities."), table)
+    assert (
+        _check(_figure_fact("Of 2,000 renters, rents rose by 12 percent."), figure)
+        == []
+    )
+    assert _check(_figure_fact("77 cities."), figure)
+
+
+def test_inline_tags_and_long_exponents() -> None:
+    assert comparable("Rents <strong>rose</strong>, but wages fell.") == comparable(
+        "Rents rose, but wages fell."
+    )
+    assert comparable("rent<sup>12</sup>, but") == comparable("rent, but")
+    assert comparable("10¹²") != comparable("10¹")
+    assert comparable("10<sup>2</sup>") != comparable("102")

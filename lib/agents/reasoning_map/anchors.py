@@ -46,16 +46,20 @@ _NOISE = re.compile(
     # A Word footnote as the converter links it ("items.[[3]](#footnote-4) Rather"),
     # and a Markdown one ("[^3]").
     r"\[\[\d+\]\]\(#[^)\s]*\)|\[\^[^\]\s]+\]"
-    # A note number set in superscript after a word ("rent¹²"); after a digit it is
-    # an exponent ("10²") and stays.
-    r"|(?<=[^\d\s])(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|<sup>[\d,\s]+</sup>)"
+    # A note number set in superscript after a word ("rent¹²"); after a digit, or
+    # another superscript digit, it is an exponent ("10²", "10¹²") and stays.
+    r"|(?<=[^\d\s⁰¹²³⁴⁵⁶⁷⁸⁹])(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|<sup>[\d,\s]+</sup>)"
     # A Markdown table's separator row ("| --- | :---: |").
-    r"|^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*(?::?-{3,}:?[ \t]*)?$",
-    re.MULTILINE,
+    r"|^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*(?::?-{3,}:?[ \t]*)?$"
+    # Inline formatting, inside a word or beside its punctuation ("<strong>rose</strong>,"),
+    # and a superscript or subscript not set after a digit.
+    r"|</?(?:span|b|i|em|strong|u|a)\b[^<>\n]*>|(?<!\d)</?su[pb]\b[^<>\n]*>",
+    re.MULTILINE | re.IGNORECASE,
 )
-# The tags of an HTML table or of inline formatting read as a space, like a cell border.
+# The tags of an HTML table read as a space, like a cell border, and so does an
+# exponent's after its digit ("10<sup>2</sup>" isn't "102").
 _TAGS = re.compile(
-    r"</?(?:table|thead|tbody|tfoot|tr|td|th|caption|br|p|span|div|sup|sub|b|i|em|strong)\b[^<>\n]*>",
+    r"</?(?:table|thead|tbody|tfoot|tr|td|th|caption|br|p|div)\b[^<>\n]*>|(?<=\d)</?su[pb]\b[^<>\n]*>",
     re.IGNORECASE,
 )
 # A soft hyphen only marks where a word may break: it and the line break after it go,
@@ -77,9 +81,10 @@ def _fold(text: str) -> tuple[str, list[int]]:
     ``_NOISE`` gone, ``_TAGS`` read as spaces, and each character's offset in
     ``text``."""
 
-    spans = [*_NOISE.finditer(text), *_TAGS.finditer(text)]
-    dropped = {i for m in spans for i in range(m.start(), m.end())}
-    spaced = {m.start() for m in _TAGS.finditer(text)}
+    noise = {i for m in _NOISE.finditer(text) for i in range(m.start(), m.end())}
+    tags = [m for m in _TAGS.finditer(text) if m.start() not in noise]
+    dropped = noise | {i for m in tags for i in range(m.start(), m.end())}
+    spaced = {m.start() for m in tags}
     out: list[str] = []
     origin: list[int] = []
     broken = False  # just after a soft hyphen: the line break that follows goes too
