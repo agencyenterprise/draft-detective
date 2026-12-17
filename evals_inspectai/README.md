@@ -127,7 +127,10 @@ model LangChain can build is then accepted (Inspect's `google/...` is sent as
 own terms: OpenAI's `reasoning`, and adaptive thinking plus `effort` on Claude,
 which needs a Claude 4.6 or later model. A sample fails if its run was not
 served by the requested model.
-Graders are unaffected: they use the `grader` role, or their own default.
+Graders are unaffected: every judged scorer grades with the `grader` model role,
+set with `--model-role grader=openai/gpt-6.1-terra` (or `INSPECT_EVAL_MODEL_ROLE`
+in the environment), and falls back to `DEFAULT_GRADER_MODEL` in
+`common/scorers.py` (`openai/gpt-6-luna`) when none is given.
 
 ## Viewing Results
 

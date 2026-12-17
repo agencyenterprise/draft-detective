@@ -24,7 +24,6 @@ import math
 from pathlib import Path
 
 from inspect_ai import Task, task
-from inspect_ai.model import get_model
 from inspect_ai.scorer import Score, Scorer, Target, scorer
 from inspect_ai.solver import TaskState
 
@@ -32,7 +31,7 @@ from evals_inspectai.common.api_solver import api_workflow_agent
 from evals_inspectai.common.errors import WorkflowCompletionError
 from evals_inspectai.common.issue_checks import PER_KEY_METRICS
 from evals_inspectai.common.issue_judge import gist, grade
-from evals_inspectai.common.scorers import DEFAULT_GRADER_MODEL
+from evals_inspectai.common.scorers import grader_model
 from evals_inspectai.common.viewer import checks_viewer_config
 from evals_inspectai.e2e.reference_validation_v2.criteria import (
     DESCRIPTIONS,
@@ -128,7 +127,7 @@ def validation_judged(calls: int = 1) -> Scorer:
         if item is None or item.validation_result is None:
             return Score(value={"reasoning_matches": 0.0}, explanation=why)
         result = item.validation_result
-        grader = get_model(role="grader", default=DEFAULT_GRADER_MODEL)
+        grader = grader_model()
         value, reasoning = await grade(grader, reasoning_prompt(record, result), calls)
         return Score(
             value={"reasoning_matches": value},

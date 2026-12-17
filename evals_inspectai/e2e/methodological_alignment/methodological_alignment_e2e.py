@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from inspect_ai import Task, task
-from inspect_ai.model import Model, get_model
+from inspect_ai.model import Model
 from inspect_ai.scorer import Score, Scorer, Target, scorer
 from inspect_ai.solver import TaskState
 
@@ -44,7 +44,7 @@ from evals_inspectai.common.issue_checks import (
 )
 from evals_inspectai.common.issue_inventory import ResolvedInventory, ResolvedIssue
 from evals_inspectai.common.issue_judge import gist, grade
-from evals_inspectai.common.scorers import DEFAULT_GRADER_MODEL
+from evals_inspectai.common.scorers import grader_model
 from evals_inspectai.common.simple_deep_agent_types import (
     IssueItem,
     SimpleDeepAgentOutput,
@@ -242,7 +242,7 @@ def methodology_judged(calls: int = 1) -> Scorer:
         issues, error = issues_from_state(state)
         if error:
             return Score(value=dict.fromkeys(JUDGED_KEYS, 0.0), explanation=error)
-        grader = get_model(role="grader", default=DEFAULT_GRADER_MODEL)
+        grader = grader_model()
         values, explanation = await judge_methodology(
             grader, issues, inventory_from_state(state), calls
         )
