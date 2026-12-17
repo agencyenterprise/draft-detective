@@ -234,29 +234,33 @@ def test_web_retrievable_params_loss_sensitivity_follows_from_table_1(
     """The site-specific loss results have to follow from Table 1's LCOEs.
 
     Onshore wind carries no variable O&M in the cited ATB, so changing the loss
-    changes only net generation: each LCOE scales by (1 - 12%) / (1 - site loss).
-    The first version of this document gave values no single cost treatment
+    changes only net generation: each LCOE scales by (1 - default loss) / (1 - site
+    loss). The first version of this document gave values no single cost treatment
     produces, and the agent under test spotted it.
     """
     doc = documents["web_retrievable_params"]
+    sites = ("Ridge A", "Plateau B", "Coastal C")
+    default = float(
+        _capture(
+            r"losses: the ([\d.]+)% combined default", doc, "the methods' default loss"
+        )
+    )
+    replaced = float(
+        _capture(
+            r"for the ([\d.]+)% default", doc, "the default the sensitivity replaces"
+        )
+    )
+    assert replaced == default, "the sensitivity must replace the methods' default loss"
     baseline = {
         site: float(
             _capture(rf"\| {site} \|[^\n]*\| ([\d.]+) \|\n", doc, f"{site}'s LCOE")
         )
-        for site in ("Ridge A", "Plateau B", "Coastal C")
+        for site in sites
     }
-    losses = dict(
-        zip(
-            ("Ridge A", "Plateau B", "Coastal C"),
-            (
-                float(x) / 100
-                for x in re.search(
-                    r"([\d.]+)% for Ridge A, ([\d.]+)% for Plateau B and ([\d.]+)% for Coastal C",
-                    doc,
-                ).groups()  # type: ignore[union-attr]
-            ),
-        )
-    )
+    losses = {
+        site: float(_capture(rf"([\d.]+)% for {site}", doc, f"{site}'s loss")) / 100
+        for site in sites
+    }
     reported = [
         float(x)
         for x in _capture(
@@ -265,6 +269,8 @@ def test_web_retrievable_params_loss_sensitivity_follows_from_table_1(
         .replace(" and ", ", ")
         .split(", ")
     ]
-    expected = [baseline[site] * (1 - 0.12) / (1 - losses[site]) for site in baseline]
+    limit = float(_capture(r"moves by less than ([\d.]+)", doc, "the stated movement"))
+    keep = 1 - default / 100
+    expected = [baseline[site] * keep / (1 - losses[site]) for site in sites]
     assert reported == pytest.approx(expected, abs=0.006)
-    assert max(abs(r - baseline[s]) for r, s in zip(reported, baseline)) < 1.20
+    assert max(abs(r - baseline[s]) for r, s in zip(reported, sites)) < limit

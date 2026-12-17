@@ -104,9 +104,12 @@ single arguable call into a verdict on the whole document.
 
 Classify the claim the document makes. When it presents a figure as an effect
 or a test result -- a change an intervention caused, a difference found
-significant -- reproducing it means rerunning the analysis behind it, so
-recomputing the difference from the group figures it reports does not count when
-the data and procedure behind those figures are withheld. Plain arithmetic the
+significant -- reproducing it means rerunning the analysis behind it. Matching
+the size of the effect from the group figures it reports does not count when the
+data and procedure behind those figures are withheld. A named test the document
+gives every aggregate input for -- each group's size, mean and standard deviation
+for a two-sample t-test -- can be rerun from those figures, and is classified on
+them. Plain arithmetic the
 document does on figures it reports in full -- a range, a spread, a ratio, a mean
 of listed values -- is reproducible from those figures.
 
