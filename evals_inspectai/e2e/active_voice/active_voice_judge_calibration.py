@@ -11,7 +11,7 @@ and read the disagreements in ``inspect view``.
 
 Usage::
 
-    uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_judge_calibration.py --model-role grader=openai/gpt-5.4
+    uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_judge_calibration.py --model-role grader=openai/gpt-6-luna
     uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_judge_calibration.py -T calls=3
 
 Use ``-T purpose_rewrites=true`` to run the separate, rubric-derived purpose

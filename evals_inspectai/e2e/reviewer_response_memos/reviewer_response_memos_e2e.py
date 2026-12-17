@@ -69,7 +69,7 @@ _TARGET_OUTPUT = "reviewer_response_memos"
 
 # Grader for the judged criteria, set per suite rather than shared, so changing
 # this suite's judge does not silently re-grade any other.
-GRADER_MODEL = "openai/gpt-5.6-terra"
+GRADER_MODEL = "openai/gpt-6-luna"
 
 # Two full drafts plus every memo at high reasoning effort; the all-outputs
 # sample writes three long documents from one run.
