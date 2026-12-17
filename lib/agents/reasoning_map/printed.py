@@ -60,7 +60,7 @@ _HEADING = re.compile(r"^#{1,6}\s")
 # The number is followed by punctuation, the end of the line, or a capitalized title
 # ("TABLE 1.2 Other Results"); prose that cites a table ("Table 2 shows…") goes on in
 # lowercase and doesn't end anything.
-_CAPTION = re.compile(
+CAPTION = re.compile(
     r"^\W*(?i:table|figure|exhibit|chart)\s+[A-Z]?[\d.]*\d[a-z]?\W*(?:[.:—–-]\s|$|\s+[A-Z])"
 )
 _NOTE = re.compile(r"^\W*(?:notes?|sources?)\b\W*:", re.I)
@@ -163,7 +163,7 @@ def _paragraph_before(lines: list[str], i: int) -> list[str]:
 
 
 def _ends(text: str) -> bool:
-    return bool(_HEADING.match(text) or _CAPTION.match(text))
+    return bool(_HEADING.match(text) or CAPTION.match(text))
 
 
 def _with_table(lines: list[str], i: int, title_end: int) -> list[str]:

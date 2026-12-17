@@ -260,7 +260,7 @@ function CurrentStep({ report, draft, onStart, onFileLink }: CurrentStepProps) {
         {lastReply && !working && <AgentNote markdown={lastReply} onFileLink={onFileLink} />}
         <StepBody step={step} report={report} onStart={onStart} onFileLink={onFileLink} />
         {/* Before a thread exists there is no action bar, so a failed upload's error shows here. */}
-        {step === 'upload' && !report.conversation.length && report.error && (
+        {step === 'upload' && !report.conversation.length && !report.projectId && report.error && (
           <p className="text-destructive text-sm">{report.error}</p>
         )}
         {step === 'intake' && !working && <IntakeForm questions={questions} answers={answers} onAnswers={setAnswers} />}
@@ -275,7 +275,7 @@ function CurrentStep({ report, draft, onStart, onFileLink }: CurrentStepProps) {
         )}
       </ReadingColumn>
 
-      {(step !== 'upload' || report.conversation.length > 0) && (
+      {(step !== 'upload' || report.conversation.length > 0 || report.projectId) && (
         <StepActions
           report={report}
           onApproveIntake={() => report.send(intakeMessage(answers, questions))}

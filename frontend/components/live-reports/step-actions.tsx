@@ -71,9 +71,14 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
           <p className="text-muted-foreground text-xs leading-relaxed">{SEARCH_DISCLOSURE}</p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {step === 'upload' && !working && (
-            <Button onClick={() => report.send(MESSAGES.retryIntake)}>Try again</Button>
-          )}
+          {step === 'upload' &&
+            !working &&
+            (report.conversation.length ? (
+              <Button onClick={() => report.send(MESSAGES.retryIntake)}>Try again</Button>
+            ) : (
+              // A start the page didn't finish: the report is in its project, nothing was sent.
+              <Button onClick={() => report.send(MESSAGES.start)}>Start</Button>
+            ))}
           {step === 'research' && !working && (
             <Button onClick={() => report.send(MESSAGES.resumeResearch)}>Resume the research</Button>
           )}

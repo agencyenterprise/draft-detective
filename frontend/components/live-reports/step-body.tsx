@@ -37,6 +37,14 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
         </Notice>
       );
     }
+    // Uploaded, but the page that started it closed before the agent began.
+    if (report.projectId && !report.working) {
+      return (
+        <Notice>
+          This report was uploaded but its start didn&apos;t finish. Start it now, or start a new live report.
+        </Notice>
+      );
+    }
     return <UploadBox disabled={report.working} label={report.starting} onFile={onStart} />;
   }
   if (step === 'research') {

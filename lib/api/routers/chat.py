@@ -346,9 +346,12 @@ async def stream_chat_turn(
     )
 
     agent = thread_agent(thread.kind)
-    attachments = request.attachments
-    if thread.project_id is not None and not attachments:
-        attachments = await _first_turn_document(thread, agent.reader)
+    # A live report's first turn reads its report from the project, before anything
+    # the message attaches.
+    attachments = [
+        *await _first_turn_document(thread, agent.reader),
+        *request.attachments,
+    ]
     events = run_chat_turn(
         thread_id=str(thread.id),
         user_id=str(current_user.id),

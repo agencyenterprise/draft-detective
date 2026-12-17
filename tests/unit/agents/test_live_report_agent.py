@@ -34,6 +34,7 @@ from lib.agents.live_report_agent import (
     researcher_prompt,
 )
 from lib.agents.llm_usage import LlmUsageMiddleware
+from lib.agents.seen_image_redaction import SeenImageRedactionMiddleware
 from lib.agents.thread_agents import thread_agent
 from lib.models.chat_thread import ChatThreadKind
 from lib.skills import _SKILLS_DIR, INTERACTIVE_ONLY_START
@@ -152,6 +153,15 @@ class TestReportImages:
         assert self._names(subagents["researcher"]["tools"]) == ["web_search"]
         # It declares no tools of its own, so it takes the orchestrator's.
         assert "tools" not in subagents["general-purpose"]
+
+        # Each that can view an image drops it from its history once seen.
+        def redacts(middleware: list[Any]) -> bool:
+            return any(isinstance(m, SeenImageRedactionMiddleware) for m in middleware)
+
+        assert redacts(kwargs["middleware"])
+        for name in ("mapper", "map-checker", "synthesizer", "general-purpose"):
+            assert redacts(subagents[name]["middleware"]), name
+        assert not redacts(subagents["researcher"]["middleware"])
 
     def test_a_turn_builds_the_agent_for_its_threads_project(self) -> None:
         live = thread_agent(ChatThreadKind.LIVE_REPORT)

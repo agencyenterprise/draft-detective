@@ -9,12 +9,15 @@ refers to it by that number, outside its own caption.
 
 import re
 
-from lib.agents.reasoning_map.printed import IMAGE
-from lib.agents.reasoning_map.schema import Fact
+from lib.agents.reasoning_map.printed import CAPTION
+from lib.agents.reasoning_map.schema import Fact, title_label
 
 # How far from its title a figure's image is looked for, in lines, either way: a
 # converter puts it just before or just after the caption, with a blank line or two.
 IMAGE_REACH = 6
+# An image the agents can view: Markdown image syntax with a source. A converter's
+# placeholder ("<!-- image -->") marks where one was, but there is nothing to look at.
+IMAGE = re.compile(r"^!\[[^\]]*\]\([^)\s]+[^)]*\)$")
 
 
 def image_problems(fact: Fact, report: str, first: int, last: int) -> list[str]:
@@ -50,9 +53,20 @@ def _has_image(lines: list[str], first: int, last: int) -> bool:
 
 
 def _referred_to(lines: list[str], label: str, first: int, last: int) -> bool:
-    """Whether a line outside the figure's title names it: "Figure 1 gives…"."""
+    """Whether the report's body names the figure: "Figure 1 gives…". Its own title,
+    any other caption-like line opening with it (a list of figures), and the alt
+    text of an image don't count."""
 
     mention = re.compile(rf"\b{re.escape(label)}(?![\d.]*\d)", re.I)
-    return any(
-        mention.search(line) for i, line in enumerate(lines) if not first <= i <= last
-    )
+
+    def body(i: int, line: str) -> bool:
+        text = line.strip()
+        if first <= i <= last or IMAGE.match(text):
+            return False
+        # A caption names its figure ("Figure 1. Title"); prose goes on ("Figure 1 shows").
+        caption = (
+            CAPTION.match(text) and (title_label(text) or "").lower() == label.lower()
+        )
+        return not caption
+
+    return any(mention.search(line) for i, line in enumerate(lines) if body(i, line))

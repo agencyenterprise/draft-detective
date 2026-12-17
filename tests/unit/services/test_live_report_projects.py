@@ -41,7 +41,10 @@ class TestLiveReportProject:
     async def test_a_live_reports_project_the_user_can_write_to_is_taken(self) -> None:
         project = _project(ProjectKind.LIVE_REPORT)
         access = AsyncMock(return_value=(project, AccessLevel.WRITE))
-        with patch.object(projects, "get_project_access", access):
+        with (
+            patch.object(projects, "get_project_access", access),
+            patch.object(projects, "_has_live_report", AsyncMock(return_value=False)),
+        ):
             assert await projects.live_report_project(PROJECT_ID, USER) is project
         access.assert_awaited_once_with(
             str(PROJECT_ID), user=USER, required_level=AccessLevel.WRITE
@@ -58,6 +61,19 @@ class TestLiveReportProject:
         ):
             await projects.live_report_project(PROJECT_ID, USER)
         assert refused.value.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_a_project_that_holds_a_live_report_takes_no_other(self) -> None:
+        access = AsyncMock(
+            return_value=(_project(ProjectKind.LIVE_REPORT), AccessLevel.WRITE)
+        )
+        with (
+            patch.object(projects, "get_project_access", access),
+            patch.object(projects, "_has_live_report", AsyncMock(return_value=True)),
+            pytest.raises(HTTPException) as refused,
+        ):
+            await projects.live_report_project(PROJECT_ID, USER)
+        assert refused.value.status_code == 409
 
 
 class TestProjectDocument:

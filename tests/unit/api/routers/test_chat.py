@@ -703,6 +703,14 @@ class TestLiveReportProjects:
         assert call["attachments"] == []
         assert call["build_agent"].keywords == {"project_id": PROJECT_ID}
 
+    def test_an_attachment_on_the_first_turn_comes_after_the_report(self) -> None:
+        extra = {"name": "notes.md", "text": "My notes."}
+        response, calls, read = self._stream(messages=[], attachments=[extra])
+        assert response.status_code == 200
+        read.assert_awaited_once_with(PROJECT_ID)
+        (call,) = calls
+        assert call["attachments"] == [DOCUMENT, ChatAttachment(**extra)]
+
     def test_a_report_still_being_read_holds_the_first_turn(self) -> None:
         response, calls, _ = self._stream(messages=[], document=DocumentNotReady())
         assert response.status_code == 409

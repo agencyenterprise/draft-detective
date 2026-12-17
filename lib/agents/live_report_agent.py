@@ -48,6 +48,7 @@ from lib.agents.reasoning_map.tool import (
     check_reasoning_map_tool,
 )
 from lib.agents.research_guard import ResearchGuardMiddleware
+from lib.agents.seen_image_redaction import SeenImageRedactionMiddleware
 from lib.agents.tools.view_image import view_image_for_project
 from lib.config.llm_models import LLMModel, gpt_6_1_sol_model, web_search_tool
 from lib.services.chat.thread_state import READER_API_KEY
@@ -325,11 +326,17 @@ def live_report_subagents(
 
 def _helper(spec: SubAgent, tools: Sequence[BaseTool]) -> SubAgent:
     """A helper that records its usage, with ``tools`` beside its own, if it
-    declares any."""
+    declares any. One that can view the report's images (the general-purpose one
+    takes the orchestrator's tools) drops each image from its history once seen."""
 
+    redaction = [SeenImageRedactionMiddleware()] if tools else []
     helper: SubAgent = {
         **spec,
-        "middleware": [*spec.get("middleware", []), LlmUsageMiddleware()],
+        "middleware": [
+            *spec.get("middleware", []),
+            LlmUsageMiddleware(),
+            *redaction,
+        ],
     }
     if "tools" in spec:
         helper["tools"] = [*spec["tools"], *tools]
@@ -355,6 +362,8 @@ def build_live_report_agent(
             ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research", MAP_CHECKS_DIR),
             ReasoningMapMiddleware(MAP_FILES),
             LlmUsageMiddleware(),
+            # A viewed image would otherwise go back to the model on every call.
+            SeenImageRedactionMiddleware(),
         ],
         subagents=live_report_subagents(model, tools),
         skills=[SKILLS_DIR],

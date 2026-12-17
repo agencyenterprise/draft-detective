@@ -10,6 +10,7 @@ import {
   createProjectEndpointApiProjectsPost,
   createThreadApiChatThreadsPost,
   deleteProjectEndpointApiProjectProjectIdDelete,
+  deleteThreadApiChatThreadsThreadIdDelete,
   FileRole,
   getWorkflowStateApiWorkflowsWorkflowRunIdGet,
   ProjectKind,
@@ -28,15 +29,22 @@ export type StartStage = { label: string };
 
 /**
  * Uploads `file` into a new live report's project, waits until it has been read,
- * and creates the live report on it; returns the live report's id. A failure on the
- * way deletes the project, so a failed start leaves nothing behind.
+ * and returns the live report's id. The live report is created first, right after
+ * its project: a start the page doesn't finish (a closed tab) leaves a live report
+ * the person can see and start again, never a hidden project. A failure on the way
+ * deletes the live report, and its project with it.
  */
 export async function startReport(file: File, onStage: (stage: StartStage) => void): Promise<string> {
   onStage({ label: 'Uploading the report…' });
   const { project } = await createProjectEndpointApiProjectsPost({
     body: { title: file.name, kind: ProjectKind.LiveReport },
   });
+  let threadId: string | null = null;
   try {
+    const thread = await createThreadApiChatThreadsPost({
+      body: { kind: 'live_report', title: file.name, project_id: project.id },
+    });
+    threadId = thread.id;
     await uploadSingleFile(file, {
       projectId: project.id,
       fileRole: FileRole.Main,
@@ -47,13 +55,20 @@ export async function startReport(file: File, onStage: (stage: StartStage) => vo
       body: { project_id: project.id, workflow_types: [WorkflowRunType.DocumentProcessing] },
     });
     await waitUntilRead(started.workflow_run_ids[0], file.name);
-    const thread = await createThreadApiChatThreadsPost({
-      body: { kind: 'live_report', title: file.name, project_id: project.id },
-    });
     return thread.id;
   } catch (caught) {
-    await deleteProjectEndpointApiProjectProjectIdDelete({ path: { project_id: project.id } }).catch(() => {});
+    await discard(project.id, threadId);
     throw caught;
+  }
+}
+
+/** Deletes a start that failed: the live report, which takes its project, or the project alone. */
+async function discard(projectId: string, threadId: string | null): Promise<void> {
+  try {
+    if (threadId) await deleteThreadApiChatThreadsThreadIdDelete({ path: { thread_id: threadId } });
+    else await deleteProjectEndpointApiProjectProjectIdDelete({ path: { project_id: projectId } });
+  } catch {
+    // The start's own error is the one to show; a live report left behind stays listed.
   }
 }
 

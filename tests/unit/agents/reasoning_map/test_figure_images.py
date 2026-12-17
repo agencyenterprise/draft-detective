@@ -104,3 +104,24 @@ def test_the_readable_map_says_the_values_come_from_the_figures_labels() -> None
 
     assert "(Read from Figure 1's labels.)" in rendered
     assert "(Summary of Figure 1.)" not in rendered
+
+
+def test_a_placeholder_where_an_image_was_is_no_image() -> None:
+    report = REPORT + _figure().replace(IMAGE, "<!-- image -->")
+
+    (problem,) = _check(_fact(), report)
+
+    assert "no image is printed with Figure 1" in problem
+
+
+def test_only_the_body_refers_to_a_figure() -> None:
+    # The image's alt text and a list of figures name it; the body doesn't.
+    report = (
+        "List of figures\n\nFigure 1. Rent Burden in 45 Cities\n\n"
+        + REPORT
+        + _figure(referred=False).replace(IMAGE, IMAGE.replace("![]", "![Figure 1]"))
+    )
+
+    problems = _check(_fact(), report)
+
+    assert any("never refers to Figure 1" in p for p in problems)

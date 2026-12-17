@@ -79,7 +79,9 @@ class ChatThread(SQLModel, table=True):
             # (``projects.service.delete_project``), never from under it.
             ForeignKey("projects.id", ondelete="RESTRICT"),
             nullable=True,
+            # One live report per project: deleting either deletes the other.
             index=True,
+            unique=True,
         ),
         description=(
             "The project holding a live report's document, its files and images; "

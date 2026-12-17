@@ -104,3 +104,17 @@ async def test_a_project_belongs_to_a_live_report_and_only_to_one(
         await chat_thread_service.create_thread(
             user, kind=kind, project_id=project.id if with_project else None
         )
+
+
+@pytest.mark.asyncio
+async def test_a_project_holds_one_live_report(user):
+    project = await projects.create_project(
+        "Live report", user, kind=ProjectKind.LIVE_REPORT
+    )
+    await chat_thread_service.create_thread(
+        user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
+    )
+    with pytest.raises(IntegrityError):
+        await chat_thread_service.create_thread(
+            user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
+        )
