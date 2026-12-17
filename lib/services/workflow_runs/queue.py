@@ -142,8 +142,13 @@ async def heartbeat_while_preparing(workflow_run_id: str) -> AsyncIterator[None]
         yield
     finally:
         beat.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
+        try:
             await beat
+        except asyncio.CancelledError:
+            # The beat's own cancel ends here; a cancel of this task goes on.
+            current = asyncio.current_task()
+            if current is not None and current.cancelling():
+                raise
     status = await get_workflow_run_status(workflow_run_id)
     if status is None or status in TERMINAL_WORKFLOW_RUN_STATUSES:
         raise _ended(workflow_run_id)
