@@ -15,10 +15,12 @@ from sqlalchemy import delete
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
-from lib.models.chat_thread import ChatThreadKind
+from lib.models.chat_thread import ChatThread, ChatThreadKind
 from lib.models.conversation import Conversation, ConversationKind
+from lib.models.project import Project, ProjectKind
 from lib.models.user import User
 from lib.services import chat_thread_service as svc
+from lib.services.projects.service import create_project
 
 
 async def _create_user() -> User:
@@ -40,8 +42,19 @@ async def _delete_user(user_id: uuid.UUID) -> None:
         await session.execute(
             delete(Conversation).where(col(Conversation.user_id) == user_id)
         )
+        # Live reports' projects only unlink from a deleted user: delete them too.
+        await session.execute(delete(Project).where(col(Project.user_id) == user_id))
         await session.execute(delete(User).where(col(User.id) == user_id))
         await session.commit()
+
+
+async def _live_report(user: User, title: str) -> ChatThread:
+    """A live report, which always keeps its document in a project."""
+
+    project = await create_project(title, user, kind=ProjectKind.LIVE_REPORT)
+    return await svc.create_thread(
+        user, title=title, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
+    )
 
 
 @pytest_asyncio.fixture
@@ -72,9 +85,7 @@ async def test_list_threads_scoped_to_owner(user, other_user):
 @pytest.mark.asyncio
 async def test_each_kind_is_listed_apart(user):
     chat = await svc.create_thread(user, title="chat")
-    report = await svc.create_thread(
-        user, title="report", kind=ChatThreadKind.LIVE_REPORT
-    )
+    report = await _live_report(user, "report")
 
     chats = await svc.list_threads(user)
     reports = await svc.list_threads(user, kind=ChatThreadKind.LIVE_REPORT)
@@ -87,9 +98,9 @@ async def test_each_kind_is_listed_apart(user):
 @pytest.mark.asyncio
 async def test_search_matches_every_word_of_the_title(user):
     report = ChatThreadKind.LIVE_REPORT
-    cern = await svc.create_thread(user, title="CERN for AI revision", kind=report)
-    await svc.create_thread(user, title="USAF Readiness", kind=report)
-    percent = await svc.create_thread(user, title="Uplift of 50% in labs", kind=report)
+    cern = await _live_report(user, "CERN for AI revision")
+    await _live_report(user, "USAF Readiness")
+    percent = await _live_report(user, "Uplift of 50% in labs")
 
     async def found(search: str) -> list[uuid.UUID]:
         threads = await svc.list_threads(user, kind=report, search=search)

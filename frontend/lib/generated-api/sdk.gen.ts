@@ -649,7 +649,8 @@ export const createThreadApiChatThreadsPost = <ThrowOnError extends boolean = tr
 /**
  * Delete Thread
  *
- * Remove the index row and the checkpointed conversation behind it.
+ * Remove the index row and the checkpointed conversation behind it. A live
+ * report goes with its project: deleting the project deletes it.
  */
 export const deleteThreadApiChatThreadsThreadIdDelete = <ThrowOnError extends boolean = true>(
   options: Options<DeleteThreadApiChatThreadsThreadIdDeleteData, ThrowOnError>,
@@ -958,7 +959,7 @@ export const listLiveReportFilesApiLiveReportsThreadIdFilesGet = <ThrowOnError e
  * Get Live Report Cost
  *
  * What the report's model calls have cost so far, the orchestrator's and every
- * subagent's; none for a report from before calls were recorded.
+ * subagent's; none before its first call.
  */
 export const getLiveReportCostApiLiveReportsThreadIdCostGet = <ThrowOnError extends boolean = true>(
   options: Options<GetLiveReportCostApiLiveReportsThreadIdCostGetData, ThrowOnError>,

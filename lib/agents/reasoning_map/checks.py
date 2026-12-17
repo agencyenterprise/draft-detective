@@ -19,6 +19,7 @@ from lib.agents.reasoning_map.anchors import (
     opens_with,
     unquoted_fragments,
 )
+from lib.agents.reasoning_map.images import image_problems
 from lib.agents.reasoning_map.printed import unprinted
 from lib.agents.reasoning_map.schema import (
     Claim,
@@ -135,6 +136,8 @@ def _kind(f: Fact) -> list[str]:
             ]
         return []
     if not f.label:
+        if f.kind == "image":
+            return []  # an image fact needs a numbered figure: ``image_problems`` says so
         # A title the report doesn't number ("Median rent by region") needs no label.
         numbered = title_label(f.anchor)
         return (
@@ -186,6 +189,8 @@ def _against_report(
     """A quoted item's text against its anchor; a table's or figure's fact, a sentence
     of the mapper's own, by its numbers against what the report prints with it."""
 
+    if isinstance(item, Fact) and item.kind == "image":
+        return image_problems(item, report, found.start, found.end)
     if isinstance(item, Fact) and item.kind != "quote":
         where = (
             f"{item.label or 'its table'} doesn't print"
@@ -195,7 +200,12 @@ def _against_report(
         fix = (
             "Report the table's figures as printed; a number the report prints elsewhere goes in [brackets]."
             if item.kind == "table"
-            else "A figure's values are only in its image: quote the sentence in the body that reports them, or leave the fact out; a number the report prints elsewhere goes in [brackets]."
+            else (
+                "When its image labels the value and the report's text refers to the "
+                'figure by its number, make it an "image" fact; otherwise quote the '
+                "sentence in the body that reports it, or leave the fact out. A number "
+                "the report prints elsewhere goes in [brackets]."
+            )
         )
         return [
             f"{item.id}: its text gives {number}, which {where}. {fix}"

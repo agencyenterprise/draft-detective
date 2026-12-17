@@ -66,12 +66,12 @@ _CAPTION = re.compile(
 _NOTE = re.compile(r"^\W*(?:notes?|sources?)\b\W*:", re.I)
 # Where a converter left an image: "<!-- image -->", "![Figure 1](…)". Read as a blank
 # line, so a figure's caption still reaches its source line and the text after it.
-_IMAGE = re.compile(r"^(?:<!--.*?-->|!\[[^\]]*\]\([^)]*\))$")
+IMAGE = re.compile(r"^(?:<!--.*?-->|!\[[^\]]*\]\([^)]*\))$")
 
 
 def _blank(line: str) -> bool:
     text = line.strip()
-    return not text or bool(_IMAGE.match(text))
+    return not text or bool(IMAGE.match(text))
 
 
 def unprinted(fact: Fact, report: str, first: int, last: int) -> list[str]:

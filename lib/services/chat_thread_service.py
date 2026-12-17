@@ -85,10 +85,15 @@ async def create_thread(
     user: User,
     title: str | None = None,
     kind: ChatThreadKind = ChatThreadKind.CHAT,
+    project_id: uuid.UUID | None = None,
 ) -> ChatThread:
+    """A new thread. ``project_id`` is a live report's project, checked by the caller."""
+
     async with get_async_db_session() as session:
         thread_id = await conversations.start(session, ConversationKind.WEB, user.id)
-        thread = ChatThread(id=thread_id, user_id=user.id, title=title, kind=kind)
+        thread = ChatThread(
+            id=thread_id, user_id=user.id, title=title, kind=kind, project_id=project_id
+        )
         session.add(thread)
         await session.commit()
         await session.refresh(thread)

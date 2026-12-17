@@ -51,6 +51,7 @@ from lib.services.chat.history import ATTACHMENTS_DIR, ChatAttachment, to_ui_mes
 from lib.services.chat.messages import ChatTurnMessage
 from lib.services.chat.sse import sse_stream
 from lib.services.chat.thread_state import (
+    ThreadReader,
     delete_thread_state,
     load_thread_messages,
     read_thread_file,
@@ -58,6 +59,12 @@ from lib.services.chat.thread_state import (
 from lib.services.chat.title import generate_title
 from lib.services.chat_thread_service import ThreadCursor
 from lib.services.converters.archive_limits import ArchiveTooLargeError
+from lib.services.live_report_projects import (
+    DocumentNotReady,
+    live_report_project,
+    project_document,
+)
+from lib.services.projects.service import delete_project
 from lib.services.users import get_user_decrypted_api_key
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -71,6 +78,10 @@ class ChatThreadResponse(BaseModel):
 
     id: uuid.UUID
     kind: ChatThreadKind
+    project_id: uuid.UUID | None = Field(
+        default=None,
+        description="A live report's project: its document, files and images.",
+    )
     title: str | None
     is_archived: bool
     is_running: bool = Field(
@@ -85,6 +96,14 @@ class CreateThreadRequest(BaseModel):
     kind: ChatThreadKind = Field(
         default=ChatThreadKind.CHAT,
         description="Which agent the thread talks to; fixed for the thread's life.",
+    )
+    project_id: uuid.UUID | None = Field(
+        default=None,
+        description=(
+            "A live report's project (kind `live_report`), which its document was "
+            "uploaded to and processed in; required for a live report, and only "
+            "for one. Its first turn reads the document from it."
+        ),
     )
 
 
@@ -180,8 +199,19 @@ async def create_thread(
     request: CreateThreadRequest,
     current_user: User = Depends(get_current_user),
 ) -> ChatThread:
+    # A live report keeps its document in a project, and only a live report does.
+    if (request.kind == ChatThreadKind.LIVE_REPORT) != (request.project_id is not None):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A live report needs its project, and only a live report has one.",
+        )
+    if request.project_id is not None:
+        await live_report_project(request.project_id, current_user)
     return await chat_thread_service.create_thread(
-        user=current_user, title=request.title, kind=request.kind
+        user=current_user,
+        title=request.title,
+        kind=request.kind,
+        project_id=request.project_id,
     )
 
 
@@ -222,10 +252,17 @@ async def delete_thread(
     thread_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    """Remove the index row and the checkpointed conversation behind it."""
+    """Remove the index row and the checkpointed conversation behind it. A live
+    report goes with its project: deleting the project deletes it."""
 
-    await chat_thread_service.delete_thread(thread_id=thread_id, user=current_user)
-    await delete_thread_state(str(thread_id))
+    thread = await chat_thread_service.get_thread(
+        thread_id=thread_id, user=current_user
+    )
+    if thread.project_id is not None:
+        await delete_project(str(thread.project_id), current_user)
+    else:
+        await chat_thread_service.delete_thread(thread_id=thread_id, user=current_user)
+        await delete_thread_state(str(thread_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -309,15 +346,18 @@ async def stream_chat_turn(
     )
 
     agent = thread_agent(thread.kind)
+    attachments = request.attachments
+    if thread.project_id is not None and not attachments:
+        attachments = await _first_turn_document(thread, agent.reader)
     events = run_chat_turn(
         thread_id=str(thread.id),
         user_id=str(current_user.id),
         model=resolve_chat_model(request.model, agent.default_model),
         api_key=get_user_decrypted_api_key(current_user),
         text=request.message,
-        attachments=request.attachments,
+        attachments=attachments,
         message_id=request.message_id,
-        build_agent=agent.build_agent,
+        build_agent=agent.builder(thread.project_id),
         build_input=agent.build_input,
         run_config=agent.run_config,
     )
@@ -332,6 +372,26 @@ async def stream_chat_turn(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+async def _first_turn_document(
+    thread: ChatThread, reader: ThreadReader
+) -> list[ChatAttachment]:
+    """The project's document, for a thread kept in a project that has said nothing
+    yet: the page uploads the report to the project, not with the message. 409 while
+    the document is still being read."""
+
+    if thread.project_id is None or await load_thread_messages(
+        str(thread.id), reader=reader
+    ):
+        return []
+    try:
+        return [await project_document(thread.project_id)]
+    except DocumentNotReady as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The report is still being read. Try again in a moment.",
+        ) from error
 
 
 @router.post("/threads/{thread_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)

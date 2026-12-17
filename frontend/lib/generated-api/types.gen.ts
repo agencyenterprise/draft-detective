@@ -1352,6 +1352,12 @@ export type ChatThreadResponse = {
   id: string;
   kind: ChatThreadKind;
   /**
+   * Project Id
+   *
+   * A live report's project: its document, files and images.
+   */
+  project_id?: string | null;
+  /**
    * Title
    */
   title: string | null;
@@ -1653,6 +1659,10 @@ export type CreateProjectRequest = {
    * Present issues by severity. Defaults to the user's last project.
    */
   group_by_severity?: boolean | null;
+  /**
+   * What the project is for: a live report's project stays out of the project list.
+   */
+  kind?: ProjectKind;
 };
 
 /**
@@ -1683,6 +1693,12 @@ export type CreateThreadRequest = {
    * Which agent the thread talks to; fixed for the thread's life.
    */
   kind?: ChatThreadKind;
+  /**
+   * Project Id
+   *
+   * A live report's project (kind `live_report`), which its document was uploaded to and processed in; required for a live report, and only for one. Its first turn reads the document from it.
+   */
+  project_id?: string | null;
 };
 
 /**
@@ -3508,6 +3524,10 @@ export type Project = {
    */
   feedback_visibility?: FeedbackVisibility | null;
   /**
+   * What the project is for; fixed when it is created
+   */
+  kind?: ProjectKind;
+  /**
    * Current Revision
    *
    * The current (latest) revision number for this project
@@ -3557,6 +3577,20 @@ export type ProjectDocument = {
    */
   authors?: string | null;
 };
+
+/**
+ * ProjectKind
+ *
+ * What a project is for, which decides where the app lists it.
+ */
+export const ProjectKind = { Review: 'review', LiveReport: 'live_report' } as const;
+
+/**
+ * ProjectKind
+ *
+ * What a project is for, which decides where the app lists it.
+ */
+export type ProjectKind = (typeof ProjectKind)[keyof typeof ProjectKind];
 
 /**
  * ProjectListItem

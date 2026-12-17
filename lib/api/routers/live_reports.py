@@ -69,7 +69,7 @@ async def get_live_report_cost(
     current_user: User = Depends(get_current_user),
 ) -> CostBreakdown | None:
     """What the report's model calls have cost so far, the orchestrator's and every
-    subagent's; none for a report from before calls were recorded."""
+    subagent's; none before its first call."""
 
     thread = await _live_report(thread_id, current_user)
     values = await load_thread_values(

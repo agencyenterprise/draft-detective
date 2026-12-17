@@ -13,8 +13,6 @@ of a subagent's input, so a subagent starts with no records and hands back only
 its own, rather than a copy of the parent's.
 
 ``thread_cost`` prices what was recorded with the same pricing as workflow runs.
-A thread begun before calls were recorded has no cost, rather than the cost of its
-recent turns: its first orchestrator call that reported usage has no record.
 """
 
 from collections.abc import Sequence
@@ -90,25 +88,14 @@ class LlmUsageMiddleware(AgentMiddleware[Any, Any, Any]):
 
 
 def thread_cost(values: dict[str, Any]) -> CostBreakdown | None:
-    """The cost of every model call recorded in a thread; None when it recorded
-    none, or when it began before calls were recorded."""
+    """The cost of every model call recorded in a thread; None before any.
 
-    usage = values.get(LLM_USAGE_KEY) or {}
-    if not usage or _has_unrecorded_calls(values.get("messages") or [], usage):
-        return None
-    return compute_cost([UsageRecord.model_validate(r) for r in usage.values()])
-
-
-def _has_unrecorded_calls(messages: list[Any], usage: dict[str, Any]) -> bool:
-    """Whether the thread's first orchestrator call that reported usage has no
-    record: a thread begun before calls were recorded.
-
-    Only the first call decides. A later call can lose its record when a turn
-    stops between the model's step and the one that records it (a cancel, a
-    restart); that call goes uncounted, but the rest of the cost still shows.
+    A call can lose its record when a turn stops between the model's step and the
+    one that records it (a cancel, a restart); it goes uncounted, and the rest of
+    the cost still shows.
     """
 
-    first = next(
-        (m for m in messages if isinstance(m, AIMessage) and usage_record(m)), None
-    )
-    return first is not None and first.id not in usage
+    usage = values.get(LLM_USAGE_KEY) or {}
+    if not usage:
+        return None
+    return compute_cost([UsageRecord.model_validate(r) for r in usage.values()])

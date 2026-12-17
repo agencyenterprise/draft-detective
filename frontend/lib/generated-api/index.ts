@@ -551,6 +551,7 @@ export {
   type Project,
   type ProjectCreated,
   type ProjectDocument,
+  ProjectKind,
   type ProjectListItem,
   type ProjectListPage,
   type ProjectOverview,

@@ -6,8 +6,6 @@ import { streamChatTurn } from '@/lib/chat/stream';
 import type { ChatMessage } from '@/lib/chat/turn';
 import {
   cancelChatTurnApiChatThreadsThreadIdCancelPost,
-  createThreadApiChatThreadsPost,
-  extractAttachmentTextApiChatExtractPost,
   getLiveReportCostApiLiveReportsThreadIdCostGet,
   getThreadApiChatThreadsThreadIdGet,
   listLiveReportFilesApiLiveReportsThreadIdFilesGet,
@@ -16,6 +14,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { authorQuestions, FILE_OF, fileContent, MESSAGES, researchItems, type Exchange } from './live-report-state';
 import { finishesMapAlone, intakeTime, missingOutputs, stepOf } from './run-step';
+import { startReport, type StartStage } from './start-report';
 import { forgetStop, rememberStop, stoppedOn } from './stopped-turns';
 
 export const liveReportKey = (threadId: string | null) => ['live-report', threadId] as const;
@@ -77,6 +76,8 @@ export function useLiveReport(threadId: string | null) {
   // must not show this one's turn or its error there.
   const [sendingFor, setSendingFor] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  // Where a new report's start has got to (uploading, reading it), while it starts.
+  const [startStage, setStartStage] = useState<StartStage | null>(null);
   // Reports whose turn the person stopped: the page doesn't carry their work on alone.
   const [stoppedFor, setStoppedFor] = useState<ReadonlySet<string>>(new Set());
   // The mapping passes whose checks the page carried on, by report and intake: once each.
@@ -206,6 +207,10 @@ export function useLiveReport(threadId: string | null) {
     /** The report's file name, as the thread was titled when it started. */
     title: thread.data?.title ?? null,
     working,
+    /** What a new report's start is doing, for the upload box; null once it's sent. */
+    starting: threadId === null ? (startStage?.label ?? null) : null,
+    /** The project holding the report's document, files and images; null until the report is open. */
+    projectId: thread.data?.project_id ?? null,
     error: errors[key] ?? null,
     files: fileList,
     /** The stored messages, tool calls included, for the conversation panel. */
@@ -214,7 +219,7 @@ export function useLiveReport(threadId: string | null) {
     /** The last message the person (a button) sent. */
     lastSent: sent.at(-1),
     lastReply,
-    /** What the report's model calls have cost so far; null for a report from before costs were recorded. */
+    /** What the report's model calls have cost so far; null before the first. */
     cost: cost.data ?? null,
     /** The plan's researched items, each with its note's verdict once written. */
     research,
@@ -237,19 +242,23 @@ export function useLiveReport(threadId: string | null) {
       }
       await refresh();
     },
-    /** Start a new live report from a document; returns its id once the first turn is sent. */
+    /**
+     * Start a new live report from a document: upload it to the live report's project,
+     * wait until it has been read, then send the first turn, which reads it from there.
+     */
     async start(file: File, onCreated: (id: string) => void) {
       setError(NEW, null);
       setSending(NEW, true);
       try {
-        const { text } = await extractAttachmentTextApiChatExtractPost({ body: { file } });
-        const created = await createThreadApiChatThreadsPost({ body: { kind: 'live_report', title: file.name } });
+        const id = await startReport(file, setStartStage);
         setSending(NEW, false);
-        onCreated(created.id);
-        await send(MESSAGES.start, created.id, [{ name: file.name, text }]);
+        setStartStage(null);
+        onCreated(id);
+        await send(MESSAGES.start, id);
       } catch (caught) {
         setError(NEW, getErrorMessage(caught, `Could not read "${file.name}".`));
         setSending(NEW, false);
+        setStartStage(null);
       }
     },
   };

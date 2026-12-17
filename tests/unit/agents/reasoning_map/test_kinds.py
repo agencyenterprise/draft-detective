@@ -5,7 +5,7 @@ from typing import Any
 from lib.agents.reasoning_map.anchors import comparable, locate
 from lib.agents.reasoning_map.checks import check_map
 from lib.agents.reasoning_map.render import render_map
-from lib.agents.reasoning_map.schema import Fact, ReasoningMap
+from lib.agents.reasoning_map.schema import ReasoningMap
 from tests.unit.agents.reasoning_map.map_fixture import REPORT, a_map
 
 TABLE = """
@@ -174,34 +174,6 @@ def test_a_table_or_figure_fact_names_its_label_and_a_quote_doesnt() -> None:
     assert _check(quoted, REPORT) == [
         'F3: "label" names the table or figure of a table or figure fact; a quoted fact leaves it out.'
     ]
-
-
-def test_a_map_written_with_from_table_reads_as_a_table_or_figure_fact() -> None:
-    table = Fact.model_validate(
-        {
-            "id": "F3",
-            "section": "x",
-            "text": "t",
-            "anchor": "Table A.1. Inter-Rater Reliability",
-            "from_table": True,
-        }
-    )
-    figure = Fact.model_validate(
-        {
-            "id": "F4",
-            "section": "x",
-            "text": "t",
-            "anchor": "**Figure 2.** Trends",
-            "from_table": True,
-        }
-    )
-    quote = Fact.model_validate(
-        {"id": "F5", "section": "x", "text": "t", "anchor": "t", "from_table": False}
-    )
-
-    assert (table.kind, table.label) == ("table", "Table A.1")
-    assert (figure.kind, figure.label) == ("figure", "Figure 2")
-    assert (quote.kind, quote.label) == ("quote", None)
 
 
 def test_the_readable_map_marks_a_summary_and_leaves_lines_out() -> None:

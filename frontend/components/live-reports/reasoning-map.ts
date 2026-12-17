@@ -31,9 +31,9 @@ export const ITEM_LINKS = /(?<=[."”)?!])\s+(?:Rests on|Because:|Derived:|Cited
 export const MAP_JSON = 'reasoning-map.json';
 
 /**
- * The map's JSON as it stands, indented for reading, or null when the run has none
- * (maps drafted before the JSON existed). JSON that doesn't parse is shown as written,
- * so a map the mapper is still fixing can be read too.
+ * The map's JSON as it stands, indented for reading, or null before the mapper
+ * writes it. JSON that doesn't parse is shown as written, so a map the mapper is
+ * still fixing can be read too.
  */
 export function mapJson(files: RunFile[]): string | null {
   const raw = files.find((f) => f.name === MAP_JSON)?.content;

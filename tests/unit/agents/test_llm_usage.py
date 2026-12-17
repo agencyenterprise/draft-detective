@@ -111,16 +111,6 @@ def test_a_thread_whose_every_call_was_recorded_is_priced() -> None:
     assert cost.request_count == 2
 
 
-def test_a_thread_begun_before_calls_were_recorded_has_no_cost() -> None:
-    # An older report continued later: its first call has usage but no record.
-    old, new = _call("resp_old"), _call("resp_new")
-    values = {
-        "messages": [HumanMessage("go"), old, HumanMessage("again"), new],
-        **(usage_update({"messages": [new]}) or {}),
-    }
-    assert thread_cost(values) is None
-
-
 def test_a_later_call_that_lost_its_record_leaves_the_rest_of_the_cost() -> None:
     # A turn stopped between the model's step and the one that records it.
     first, lost, last = _call("resp_1"), _call("resp_lost"), _call("resp_3")

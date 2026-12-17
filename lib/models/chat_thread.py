@@ -2,7 +2,15 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, String
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Field, SQLModel
 
@@ -37,7 +45,14 @@ class ChatThread(SQLModel, table=True):
     """
 
     __tablename__ = "chat_threads"
-    __table_args__ = (Index("ix_chat_threads_user_id", "user_id"),)
+    __table_args__ = (
+        Index("ix_chat_threads_user_id", "user_id"),
+        # A live report always keeps its document in a project; a /chat thread never.
+        CheckConstraint(
+            "(kind = 'live_report') = (project_id IS NOT NULL)",
+            name="ck_chat_threads_live_report_project",
+        ),
+    )
 
     id: uuid.UUID = Field(
         sa_column=Column(
@@ -55,6 +70,21 @@ class ChatThread(SQLModel, table=True):
             nullable=False,
         ),
         description="Owner of the thread",
+    )
+    project_id: uuid.UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            UUID(as_uuid=True),
+            # Deleting the project deletes its live report first
+            # (``projects.service.delete_project``), never from under it.
+            ForeignKey("projects.id", ondelete="RESTRICT"),
+            nullable=True,
+            index=True,
+        ),
+        description=(
+            "The project holding a live report's document, its files and images; "
+            "None for a /chat thread"
+        ),
     )
     kind: ChatThreadKind = Field(
         default=ChatThreadKind.CHAT,

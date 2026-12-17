@@ -5,6 +5,10 @@
 graph a thread's state is read back through: always the one that wrote it.
 """
 
+import uuid
+from collections.abc import Callable
+from functools import partial
+
 from pydantic import BaseModel, ConfigDict
 
 from lib.agents.chat_agent import (
@@ -39,6 +43,16 @@ class ThreadAgent(BaseModel):
     run_config: RunConfigBuilder
     reader: ThreadReader
     default_model: LLMModel
+    # The agent for a thread kept with a project, which its tools may reach; None
+    # for a kind whose threads have none.
+    for_project: Callable[[uuid.UUID], AgentBuilder] | None = None
+
+    def builder(self, project_id: uuid.UUID | None) -> AgentBuilder:
+        """The agent for a turn on a thread with this project, or with none."""
+
+        if project_id is None or self.for_project is None:
+            return self.build_agent
+        return self.for_project(project_id)
 
 
 THREAD_AGENTS: dict[ChatThreadKind, ThreadAgent] = {
@@ -55,6 +69,9 @@ THREAD_AGENTS: dict[ChatThreadKind, ThreadAgent] = {
         run_config=live_report_run_config,
         reader=live_report_reader,
         default_model=LIVE_REPORT_DEFAULT_MODEL,
+        for_project=lambda project_id: partial(
+            build_live_report_agent, project_id=project_id
+        ),
     ),
 }
 

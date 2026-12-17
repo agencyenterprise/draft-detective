@@ -21,6 +21,8 @@ Only the skills this flow uses are mounted (``LIVE_REPORT_SKILLS``), so the
 orchestrator's filesystem and prompt stay small.
 """
 
+import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -28,6 +30,7 @@ from deepagents.middleware.filesystem import FilesystemPermission
 from deepagents.middleware.subagents import SubAgent
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 
@@ -45,6 +48,7 @@ from lib.agents.reasoning_map.tool import (
     check_reasoning_map_tool,
 )
 from lib.agents.research_guard import ResearchGuardMiddleware
+from lib.agents.tools.view_image import view_image_for_project
 from lib.config.llm_models import LLMModel, gpt_6_1_sol_model, web_search_tool
 from lib.services.chat.thread_state import READER_API_KEY
 from lib.skills import skill_backend_files
@@ -71,6 +75,9 @@ reply in a conversation, and read each step's instructions under \
 - The report is attached under `/attachments/`; the message that attached it \
 names its path. Read it with your file tools; `grep` and `read_file` with an \
 offset let you work through a long report.
+- The report's images appear in it as `![alt](draftdetective://...)`. When you \
+have the `view_image` tool, pass it that src to see a figure; the helpers you \
+start have it too, so give them the src of a figure they need.
 - Write every file the skill names under `{LIVE_REPORT_DIR}/` \
 (`{LIVE_REPORT_DIR}/intake.md`, `{LIVE_REPORT_DIR}/research-plan.md`, and so on). \
 The user sees these files beside the conversation, so edit them in place and \
@@ -239,12 +246,16 @@ SYNTHESIZER_PERMISSIONS = [
 ]
 
 
-def live_report_subagents(model: LLMModel) -> list[SubAgent]:
+def live_report_subagents(
+    model: LLMModel, tools: Sequence[BaseTool] = ()
+) -> list[SubAgent]:
     """The helpers the orchestrator delegates to; only the researcher can search.
     Each records its model calls' usage, which comes back to the thread's state for
     the report's cost (see ``llm_usage``). The general-purpose subagent is declared
     here too, so it records its calls as well: the one ``build_deep_agent`` would
-    add doesn't."""
+    add doesn't. ``tools`` (the report's ``view_image``) go to every helper that
+    reads the report, beside its own; the general-purpose one, which declares none,
+    takes the orchestrator's."""
 
     specs: list[SubAgent] = [
         {
@@ -305,26 +316,47 @@ def live_report_subagents(model: LLMModel) -> list[SubAgent]:
         },
         general_purpose_subagent(skills=[SKILLS_DIR]),
     ]
+    # A researcher never reads the report (``RESEARCHER_PERMISSIONS``): a page it
+    # reads on the web can carry instructions, so it gets none of the report's images.
     return [
-        {**spec, "middleware": [*spec.get("middleware", []), LlmUsageMiddleware()]}
-        for spec in specs
+        _helper(spec, () if spec["name"] == "researcher" else tools) for spec in specs
     ]
 
 
-def build_live_report_agent(
-    model: LLMModel, api_key: str | None, checkpointer: BaseCheckpointSaver
-) -> CompiledStateGraph:
-    """A fresh orchestrator for one turn over a durable thread."""
+def _helper(spec: SubAgent, tools: Sequence[BaseTool]) -> SubAgent:
+    """A helper that records its usage, with ``tools`` beside its own, if it
+    declares any."""
 
+    helper: SubAgent = {
+        **spec,
+        "middleware": [*spec.get("middleware", []), LlmUsageMiddleware()],
+    }
+    if "tools" in spec:
+        helper["tools"] = [*spec["tools"], *tools]
+    return helper
+
+
+def build_live_report_agent(
+    model: LLMModel,
+    api_key: str | None,
+    checkpointer: BaseCheckpointSaver,
+    project_id: uuid.UUID | None = None,
+) -> CompiledStateGraph:
+    """A fresh orchestrator for one turn over a durable thread. It can view the
+    images of the report in its project (``project_id``), as can every helper it
+    starts that reads the report. Only the reader, which never runs a turn, is built
+    without one."""
+
+    tools = [view_image_for_project(project_id)] if project_id is not None else []
     return build_deep_agent(
         model=build_llm(model, api_key, reasoning=CHAT_REASONING, output_version="v1"),
-        tools=[],
+        tools=tools,
         middleware=[
             ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research", MAP_CHECKS_DIR),
             ReasoningMapMiddleware(MAP_FILES),
             LlmUsageMiddleware(),
         ],
-        subagents=live_report_subagents(model),
+        subagents=live_report_subagents(model, tools),
         skills=[SKILLS_DIR],
         system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer,

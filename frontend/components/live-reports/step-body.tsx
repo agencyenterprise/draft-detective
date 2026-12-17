@@ -37,7 +37,7 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
         </Notice>
       );
     }
-    return <UploadBox disabled={report.working} onFile={onStart} />;
+    return <UploadBox disabled={report.working} label={report.starting} onFile={onStart} />;
   }
   if (step === 'research') {
     const items = report.research;
@@ -130,8 +130,15 @@ function UploadedReport({ name }: { name: string | null }) {
   );
 }
 
-function UploadBox({ disabled, onFile }: { disabled: boolean; onFile: (file: File) => void }) {
-  if (disabled) return <Working label="Reading the report and writing the intake…" />;
+interface UploadBoxProps {
+  disabled: boolean;
+  /** What a starting report is doing (uploading, being read), before the agent starts. */
+  label: string | null;
+  onFile: (file: File) => void;
+}
+
+function UploadBox({ disabled, label, onFile }: UploadBoxProps) {
+  if (disabled) return <Working label={label ?? 'Reading the report and writing the intake…'} />;
   return (
     <label
       className="hover:bg-muted/40 flex cursor-pointer flex-col items-center gap-3 rounded-lg border border-dashed py-12 text-center"

@@ -3,7 +3,8 @@
 import { Button } from '@/components/ui/button';
 import { WorkflowRunCost } from '@/components/workflows/workflow-run-cost';
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { FolderOpen, Plus } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ConversationSheet } from './conversation-sheet';
 import { GuidedSteps } from './guided-steps';
@@ -31,6 +32,14 @@ export function LiveReportsView({ threadId }: { threadId: string | null }) {
           <Plus className="size-4" /> New live report
         </Button>
         {threadId && <WorkflowRunCost cost={report.cost} className="text-muted-foreground text-sm" />}
+        {/* The report's project: its files, sharing and the other assessments. */}
+        {report.projectId && (
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/projects/${report.projectId}`}>
+              <FolderOpen className="size-4" /> Open as project
+            </Link>
+          </Button>
+        )}
         {threadId && <ConversationSheet messages={report.messages} running={report.working} />}
       </header>
 

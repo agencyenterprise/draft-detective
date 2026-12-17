@@ -21,7 +21,6 @@ vi.mock('@/lib/generated-api', () => ({
   listLiveReportFilesApiLiveReportsThreadIdFilesGet: api.listFiles,
   cancelChatTurnApiChatThreadsThreadIdCancelPost: vi.fn(),
   createThreadApiChatThreadsPost: vi.fn(),
-  extractAttachmentTextApiChatExtractPost: vi.fn(),
 }));
 
 let report: LiveReport;
