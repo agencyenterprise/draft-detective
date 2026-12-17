@@ -37,7 +37,7 @@ export function GraphToolbar(props: ToolbarProps) {
   const { query, onQuery, onNext, found, at, weakCount, weakOnly, onWeakOnly, isolated, onWhole, expanded, onExpand } =
     props;
   return (
-    <div className="bg-card/95 flex items-center gap-2 rounded-md border p-1.5 shadow-sm">
+    <div className="bg-card/95 flex max-w-[calc(100cqw-1.5rem)] flex-wrap items-center gap-2 rounded-md border p-1.5 shadow-sm">
       <div className="relative">
         <Search className="text-muted-foreground absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
         <Input
@@ -46,7 +46,7 @@ export function GraphToolbar(props: ToolbarProps) {
           onKeyDown={(e) => e.key === 'Enter' && onNext()}
           placeholder="Find an id or words"
           aria-label="Find an item"
-          className="h-8 w-52 pl-7 text-xs"
+          className="h-8 w-44 pl-7 text-xs"
         />
       </div>
       {query.trim() && (

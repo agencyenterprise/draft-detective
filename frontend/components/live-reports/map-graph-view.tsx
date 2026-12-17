@@ -12,9 +12,9 @@ import {
   useViewportStore,
 } from '@xyflow/react';
 import { useTheme } from 'next-themes';
-import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { scrollToGraph, WHOLE_MAP, type GraphView } from './graph-link';
+import { useMemo, useState } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { MAP_GRAPH_ID, scrollToGraph, WHOLE_MAP, type GraphView } from './graph-link';
 import { GraphCard } from './map-graph-card';
 import {
   chainLinks,
@@ -28,14 +28,27 @@ import {
   type MapGraph,
 } from './map-graph';
 import { flowEdges, flowNodes, type Lit } from './map-graph-elements';
-import { frameFor, layoutGraph, NODE_HEIGHT, NODE_WIDTH } from './map-graph-layout';
+import {
+  frameFor,
+  layoutGraph,
+  marginsFor,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  WIDE_CANVAS,
+  type Margins,
+} from './map-graph-layout';
 import { NODE_TYPES, type ItemNode } from './map-graph-node';
 import { GraphLegend, GraphToolbar } from './map-graph-panels';
 
 // Room for the toolbar above and the legend below, and for the card on the right when an item is open.
-const MAP_PADDING = { top: '72px', bottom: '100px', x: '24px' } as const;
-const CHAIN_PADDING = { top: '72px', bottom: '100px', left: '24px', right: '360px' } as const;
-const CHAIN_MARGINS = { top: 72, right: 360, bottom: 100, left: 24 };
+/** Margins as React Flow takes padding. */
+const asPadding = (m: Margins) =>
+  ({
+    top: `${m.top}px`,
+    right: `${m.right}px`,
+    bottom: `${m.bottom}px`,
+    left: `${m.left}px`,
+  }) as const;
 const MINIMAP_COLORS: Record<Layer, string> = { R: '#8b5cf6', C: '#0ea5e9', F: '#10b981', D: '#f59e0b' };
 
 interface MapGraphViewProps {
@@ -49,48 +62,51 @@ export function MapGraphView({ json, view: asked, onView }: MapGraphViewProps) {
   const graph = useMemo(() => mapGraph(json), [json]);
   // A request for an item the map doesn't hold shows the whole map.
   const view = asked.isolated && !graph?.nodes.some((n) => n.id === asked.isolated) ? WHOLE_MAP : asked;
-  // Full window: the graph moves to the top of the page, above everything, until Escape.
+  // Full window: a dialog the size of the window, so focus stays in the graph and
+  // the page behind is out of reach until Escape or the button closes it.
   const [expanded, setExpanded] = useState(false);
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setExpanded(false);
+  const expand = (on: boolean) => {
+    setExpanded(on);
+    // Back on the page: where the graph was, with focus on the button that left it.
+    if (!on) {
       scrollToGraph();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [expanded]);
+      requestAnimationFrame(() => requestAnimationFrame(() => fillButton()?.focus()));
+    }
+  };
   if (!graph) {
     return <p className="text-muted-foreground text-sm">The map&apos;s JSON has no items to draw yet.</p>;
   }
-  const box = (
-    <div
-      className={
-        expanded
-          ? 'bg-background fixed inset-0 z-50'
-          : // As wide as the reading area, past the column's margins, and as tall as the screen leaves.
-            'ml-[calc(50%-50cqw+1.5rem)] h-[calc(100dvh-14rem)] min-h-[480px] w-[calc(100cqw-3rem)] overflow-hidden rounded-md border'
-      }
-    >
-      {/* A new view of the graph, or a new size, lays it out afresh and fits it. */}
-      <ReactFlowProvider key={`${view.isolated ?? ''}:${view.seq ?? ''}:${expanded}`}>
-        <Canvas
-          graph={graph}
-          view={view}
-          onView={onView}
-          expanded={expanded}
-          onExpand={(on) => {
-            setExpanded(on);
-            // Back on the page, where the graph was.
-            if (!on) scrollToGraph();
-          }}
-        />
-      </ReactFlowProvider>
+  // A new view of the graph, or a new size, lays it out afresh and fits it.
+  const canvas = (
+    <ReactFlowProvider key={`${view.isolated ?? ''}:${view.seq ?? ''}:${expanded}`}>
+      <Canvas graph={graph} view={view} onView={onView} expanded={expanded} onExpand={expand} />
+    </ReactFlowProvider>
+  );
+  if (expanded) {
+    return (
+      <Dialog open onOpenChange={(open) => !open && expand(false)}>
+        <DialogContent
+          showCloseButton={false}
+          aria-describedby={undefined}
+          className="@container/graph top-0 left-0 block h-dvh w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 p-0 sm:max-w-none"
+        >
+          <DialogTitle className="sr-only">Reasoning map graph</DialogTitle>
+          {canvas}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  return (
+    // As wide as the reading area, past the column's margins, and as tall as the screen leaves.
+    <div className="@container/graph ml-[calc(50%-50cqw+1.5rem)] h-[calc(100dvh-14rem)] min-h-[480px] w-[calc(100cqw-3rem)] overflow-hidden rounded-md border">
+      {canvas}
     </div>
   );
-  // The reading column is a size container, which would hold a fixed box inside it: lift it out.
-  return expanded ? createPortal(box, document.body) : box;
+}
+
+/** The graph's own Fill the window button, on the page. */
+function fillButton(): HTMLButtonElement | null {
+  return document.querySelector(`#${MAP_GRAPH_ID} button[aria-label="Fill the window"]`);
 }
 
 interface CanvasProps {
@@ -137,15 +153,17 @@ function Canvas({ graph, view, onView, expanded, onExpand }: CanvasProps) {
   const go = (id: string) => {
     setSelected(id);
     const chain = [...chainOf(shown, id)].map((n) => points.get(n)!);
-    const frame = frameFor(chain, { width, height }, CHAIN_MARGINS);
+    const margins = marginsFor({ width, height }, true);
+    const frame = frameFor(chain, { width, height }, margins);
     if (frame) {
       void flow.setCenter(frame.x, frame.y, { zoom: frame.zoom, duration: 400 });
       return;
     }
     const zoom = Math.max(flow.getZoom(), 0.8);
     const at = points.get(id)!;
-    const x = at.x + NODE_WIDTH / 2 + (CHAIN_MARGINS.right - CHAIN_MARGINS.left) / 2 / zoom;
-    void flow.setCenter(x, at.y + NODE_HEIGHT / 2, { zoom, duration: 400 });
+    const x = at.x + NODE_WIDTH / 2 + (margins.right - margins.left) / 2 / zoom;
+    const y = at.y + NODE_HEIGHT / 2 + (margins.bottom - margins.top) / 2 / zoom;
+    void flow.setCenter(x, y, { zoom, duration: 400 });
   };
   const next = () => {
     if (!matches.length) return;
@@ -154,7 +172,9 @@ function Canvas({ graph, view, onView, expanded, onExpand }: CanvasProps) {
     go(matches[at]);
   };
   const node = selected ? shown.nodes.find((n) => n.id === selected) : undefined;
-  const padding = selected ? CHAIN_PADDING : MAP_PADDING;
+  const narrow = width > 0 && width < WIDE_CANVAS;
+  const padding = asPadding(marginsFor({ width, height }, selected !== null));
+  const mapPadding = asPadding(marginsFor({ width, height }, false));
 
   return (
     <ReactFlow
@@ -203,22 +223,31 @@ function Canvas({ graph, view, onView, expanded, onExpand }: CanvasProps) {
         />
       </Panel>
       {node && (
-        <Panel position="top-right" className="max-h-[calc(100%-2rem)] overflow-y-auto">
+        <Panel
+          position={narrow ? 'bottom-center' : 'top-right'}
+          className={
+            narrow ? 'max-h-[45%] w-[calc(100%-2rem)] overflow-y-auto' : 'max-h-[calc(100%-2rem)] overflow-y-auto'
+          }
+        >
           <GraphCard
             node={node}
             weak={spots.get(node.id)}
             {...neighboursOf(shown, node.id)}
             onGo={go}
             onClose={() => setSelected(null)}
+            className={narrow ? 'w-full' : undefined}
             onIsolate={view.isolated === node.id ? undefined : () => onView({ isolated: node.id, selected: node.id })}
           />
         </Panel>
       )}
-      <Panel position="bottom-center">
-        <GraphLegend />
-      </Panel>
-      <Controls showInteractive={false} fitViewOptions={{ padding: MAP_PADDING }} />
-      {!node && (
+      {!(narrow && node) && (
+        <Panel position="bottom-center">
+          <GraphLegend />
+        </Panel>
+      )}
+      {/* A narrow canvas has no room for the zoom buttons beside an open card, nor for the minimap. */}
+      {!(narrow && node) && <Controls showInteractive={false} fitViewOptions={{ padding: mapPadding }} />}
+      {!node && !narrow && (
         <MiniMap
           pannable
           zoomable

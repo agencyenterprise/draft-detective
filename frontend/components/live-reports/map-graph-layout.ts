@@ -54,6 +54,23 @@ export interface Margins {
   left: number;
 }
 
+/** Below this width the card sits at the bottom, under the graph, not beside it. */
+export const WIDE_CANVAS = 760;
+
+/**
+ * The room the toolbar, the legend and the card take, for a canvas of this size:
+ * the card on the right of a wide canvas, across the bottom half of a narrow one,
+ * where the toolbar may also wrap onto more rows.
+ */
+export function marginsFor(view: { width: number; height: number }, card: boolean): Margins {
+  const narrow = view.width < WIDE_CANVAS;
+  const top = narrow ? 120 : 72;
+  if (!card) return { top, right: 24, bottom: 100, left: 24 };
+  return narrow
+    ? { top, right: 24, bottom: Math.round(view.height / 2), left: 24 }
+    : { top, right: 360, bottom: 100, left: 24 };
+}
+
 /**
  * Where to centre the view, and at what zoom, so these items fill what the
  * margins leave free, at most at 1.1; null when they'd be too small to read.

@@ -12,6 +12,7 @@ import {
 import {
   frameFor,
   layoutGraph,
+  marginsFor,
   NODE_HEIGHT,
   NODE_WIDTH,
   orderColumns,
@@ -245,5 +246,18 @@ describe('frameFor', () => {
     const tall = Array.from({ length: 40 }, (_, i) => ({ x: 0, y: i * 100 }));
     expect(frameFor(tall, view, margins)).toBeNull();
     expect(READABLE_ZOOM).toBeGreaterThan(600 / (39 * 100 + NODE_HEIGHT));
+  });
+});
+
+describe('marginsFor', () => {
+  it('keeps room for the card on the right of a wide canvas', () => {
+    expect(marginsFor({ width: 1200, height: 600 }, true)).toMatchObject({ right: 360, bottom: 100 });
+    expect(marginsFor({ width: 1200, height: 600 }, false)).toMatchObject({ right: 24 });
+  });
+
+  it('keeps the bottom half for the card on a narrow canvas, and more room for a wrapped toolbar', () => {
+    const narrow = marginsFor({ width: 400, height: 600 }, true);
+    expect(narrow).toMatchObject({ right: 24, bottom: 300 });
+    expect(narrow.top).toBeGreaterThan(marginsFor({ width: 1200, height: 600 }, true).top);
   });
 });

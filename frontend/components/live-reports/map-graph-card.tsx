@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Focus, X } from 'lucide-react';
 import type { GraphNode } from './map-graph';
 import { ItemCard, useDocumentReferences } from './reference-pill';
@@ -14,17 +15,23 @@ interface GraphCardProps {
   onClose: () => void;
   /** Shows the item's chain alone; absent when it already is. */
   onIsolate?: () => void;
+  className?: string;
 }
 
 /**
  * The item in focus: the same card the Map tab opens, what's thin about it, and
  * the items one step either way, which walk the graph when clicked.
  */
-export function GraphCard({ node, weak, restsOn, supports, onGo, onClose, onIsolate }: GraphCardProps) {
+export function GraphCard({ node, weak, restsOn, supports, onGo, onClose, onIsolate, className }: GraphCardProps) {
   // The Map tab's card reads the rendered map, which also names a table's summary: prefer it.
   const item = useDocumentReferences('brief')?.items[node.id] ?? node.item;
   return (
-    <div className="bg-popover text-popover-foreground relative flex w-80 max-w-[calc(100vw-4rem)] flex-col gap-1.5 rounded-md border p-3 text-sm shadow-md">
+    <div
+      className={cn(
+        'bg-popover text-popover-foreground relative flex w-80 max-w-full flex-col gap-1.5 rounded-md border p-3 text-sm shadow-md',
+        className,
+      )}
+    >
       <Button
         variant="ghost"
         size="icon"

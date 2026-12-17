@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderInto } from '@/lib/test-render';
 import { GraphLinkProvider, type GraphLink, type GraphView } from './graph-link';
 import { MapView } from './map-view';
@@ -18,6 +18,11 @@ vi.mock('./map-graph-view', () => ({
     </div>
   ),
 }));
+
+// jsdom lays nothing out, so it has no scrolling.
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
 
 const MAP = '- **C1 (Results).** Offices stay empty. Rests on F1.\n- **F1 (Results).** Vacancy rose to 20 percent.';
 const PLAN = '- **A1 (on C1’s premise that offices stay empty).** Check the vacancy series.';
