@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { flush, renderInto, testQueryClient, withQueryClient, type Rendered } from '@/lib/test-render';
 import { useUpload } from '@/lib/hooks/upload/use-upload';
 import type { UseUploadOptions, UseUploadReturn } from '@/lib/hooks/upload/types';
@@ -63,10 +64,9 @@ afterEach(async () => {
 });
 
 describe('useUpload', () => {
-  it('uploads each file with its project and role, and reports both completions', async () => {
-    const onFileComplete = vi.fn();
-    const onAllComplete = vi.fn();
-    mounted = await mount({ onFileComplete, onAllComplete });
+  it('uploads each file with its project and role, and reports once the last one finished', async () => {
+    const onSettled = vi.fn();
+    mounted = await mount({ onSettled });
     const invalidate = vi.spyOn(mounted.client, 'invalidateQueries');
     const a = pdf('a.pdf');
     const b = pdf('b.pdf');
@@ -81,14 +81,12 @@ describe('useUpload', () => {
     expect(held('a.pdf').meta).toMatchObject({ filename: 'a.pdf', project_id: PROJECT, role: FileRole.Support });
     expect(held('a.pdf').meta).not.toHaveProperty('reference_id');
 
-    await step(() => held('a.pdf').succeed());
-    expect(onFileComplete).toHaveBeenCalledWith(a, expect.objectContaining({ name: 'a.pdf' }));
-    expect(onAllComplete).not.toHaveBeenCalled();
+    await step(() => held('b.pdf').succeed());
+    expect(onSettled).not.toHaveBeenCalled();
     expect(mounted.current().completedCount).toBe(1);
 
-    await step(() => held('b.pdf').succeed());
-    expect(onFileComplete).toHaveBeenCalledTimes(2);
-    expect(onAllComplete).toHaveBeenCalledOnce();
+    await step(() => held('a.pdf').succeed());
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith({ completed: [b, a], total: 2 });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: projectQueryKeys.all(PROJECT) });
     expect(mounted.current()).toMatchObject({
       isUploading: false,
@@ -133,24 +131,24 @@ describe('useUpload', () => {
     expect(mounted.current().overallProgress).toBe(25);
   });
 
-  it('marks a failed file and reports it, and skips the all-complete callback when nothing succeeded', async () => {
-    const onError = vi.fn();
-    const onAllComplete = vi.fn();
-    mounted = await mount({ onError, onAllComplete });
+  it('marks a failed file and says why, and reports the batch settled with nothing uploaded', async () => {
+    const onSettled = vi.fn();
+    mounted = await mount({ onSettled });
     await step(() => mounted!.current().startUpload([pdf('a.pdf')]));
 
     await step(() => held('a.pdf').fail(new Error('Server said no')));
 
     expect(mounted.current().files[0]).toMatchObject({ status: 'error', error: 'Server said no' });
-    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Server said no' }), 'a.pdf');
-    expect(onAllComplete).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Failed to upload a.pdf: Server said no');
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith({ completed: [], total: 1 });
     expect(mounted.current().isUploading).toBe(false);
   });
 
-  it('still reports all-complete when one file of the batch failed', async () => {
-    const onAllComplete = vi.fn();
-    mounted = await mount({ onAllComplete });
-    await step(() => mounted!.current().startUpload([pdf('a.pdf'), pdf('b.pdf')]));
+  it('reports the files that uploaded when one file of the batch failed', async () => {
+    const onSettled = vi.fn();
+    mounted = await mount({ onSettled });
+    const b = pdf('b.pdf');
+    await step(() => mounted!.current().startUpload([pdf('a.pdf'), b]));
 
     await step(() => held('a.pdf').fail(new Error('boom')));
     await step(() => held('b.pdf').succeed());
@@ -159,12 +157,25 @@ describe('useUpload', () => {
       ['a.pdf', 'error'],
       ['b.pdf', 'completed'],
     ]);
-    expect(onAllComplete).toHaveBeenCalledOnce();
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith({ completed: [b], total: 2 });
+  });
+
+  it('reports the batch settled when its last unfinished file is cancelled', async () => {
+    const onSettled = vi.fn();
+    mounted = await mount({ onSettled });
+    const a = pdf('a.pdf');
+    await step(() => mounted!.current().startUpload([a, pdf('b.pdf')]));
+    await step(() => held('a.pdf').succeed());
+
+    await step(() => mounted!.current().removeFile(mounted!.current().files[1].id));
+
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith({ completed: [a], total: 2 });
+    expect(held('b.pdf').isGone()).toBe(true);
   });
 
   it('reports a file Uppy turns away as failed at once, and uploads the rest', async () => {
-    const onError = vi.fn();
-    mounted = await mount({ onError });
+    const onSettled = vi.fn();
+    mounted = await mount({ onSettled });
     const exe = new File(['x'], 'tool.exe', { type: 'application/octet-stream' });
     const a = pdf('a.pdf');
 
@@ -176,17 +187,33 @@ describe('useUpload', () => {
       ['a.pdf', 'uploading'],
       ['a.pdf', 'error'],
     ]);
-    expect(onError.mock.calls.map(([, name]) => name)).toEqual(['tool.exe', 'a.pdf']);
+    expect(vi.mocked(toast.error).mock.calls.map(([message]) => message)).toEqual([
+      expect.stringMatching(/^Failed to upload tool\.exe: /),
+      expect.stringMatching(/^Failed to upload a\.pdf: /),
+    ]);
     expect(tus.held.map((h) => h.name)).toEqual(['a.pdf']);
+    expect(onSettled).not.toHaveBeenCalled();
+
+    await step(() => held('a.pdf').succeed());
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith({ completed: [a], total: 3 });
+  });
+
+  it('reports at once when Uppy turns every file away', async () => {
+    const onSettled = vi.fn();
+    mounted = await mount({ onSettled });
+
+    await step(() => mounted!.current().startUpload([new File(['x'], 'tool.exe')]));
+
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith({ completed: [], total: 1 });
   });
 
   it('calls the callbacks from the latest render, not the first', async () => {
     const first = vi.fn();
     const latest = vi.fn();
-    mounted = await mount({ onFileComplete: first });
+    mounted = await mount({ onSettled: first });
     await step(() => mounted!.current().startUpload([pdf('a.pdf')]));
 
-    await mounted.rerender({ projectId: PROJECT, onFileComplete: latest });
+    await mounted.rerender({ projectId: PROJECT, onSettled: latest });
     await step(() => held('a.pdf').succeed());
 
     expect(first).not.toHaveBeenCalled();
@@ -231,14 +258,19 @@ describe('useUpload', () => {
     ]);
   });
 
-  it('cancels unfinished files and keeps the finished ones', async () => {
-    mounted = await mount();
-    await step(() => mounted!.current().startUpload([pdf('a.pdf'), pdf('b.pdf'), pdf('c.pdf')]));
+  it('cancels unfinished files and keeps the finished ones, returning them instead of reporting', async () => {
+    const onSettled = vi.fn();
+    mounted = await mount({ onSettled });
+    const a = pdf('a.pdf');
+    await step(() => mounted!.current().startUpload([a, pdf('b.pdf'), pdf('c.pdf')]));
     await step(() => held('a.pdf').succeed());
     await step(() => mounted!.current().pauseFile(mounted!.current().files[2].id));
 
-    await step(() => mounted!.current().cancelAll());
+    let kept: File[] = [];
+    await step(() => (kept = mounted!.current().cancelAll()));
 
+    expect(kept).toEqual([a]);
+    expect(onSettled).not.toHaveBeenCalled();
     expect(mounted.current().files.map((f) => [f.file.name, f.status, f.error])).toEqual([
       ['a.pdf', 'completed', undefined],
       ['b.pdf', 'error', 'Cancelled'],
@@ -250,22 +282,24 @@ describe('useUpload', () => {
   });
 
   it('starts over after reset, sending the props of the latest render', async () => {
-    const onAllComplete = vi.fn();
-    mounted = await mount({ referenceId: 'ref-A', onAllComplete });
+    const onSettled = vi.fn();
+    mounted = await mount({ referenceId: 'ref-A', onSettled });
     await step(() => mounted!.current().startUpload([pdf('a.pdf')]));
 
     // The reference dialogs reset on open so the next upload carries the new reference.
-    await mounted.rerender({ projectId: PROJECT, referenceId: 'ref-B', onAllComplete });
+    await mounted.rerender({ projectId: PROJECT, referenceId: 'ref-B', onSettled });
     await step(() => mounted!.current().reset());
     expect(mounted.current().files).toEqual([]);
 
     resetFakeTus();
-    await step(() => mounted!.current().startUpload([pdf('b.pdf')]));
+    const b = pdf('b.pdf');
+    await step(() => mounted!.current().startUpload([b]));
     expect(held('b.pdf').meta.reference_id).toBe('ref-B');
     await step(() => held('b.pdf').succeed());
 
     expect(statuses(mounted.current())).toEqual([['b.pdf', 'completed']]);
-    expect(onAllComplete).toHaveBeenCalledOnce();
+    // Only the batch since the reset: the abandoned a.pdf counts for nothing.
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith({ completed: [b], total: 1 });
   });
 
   it('sends the project, role and reference of the render that added the file, without a reset', async () => {
