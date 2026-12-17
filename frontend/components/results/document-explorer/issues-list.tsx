@@ -5,6 +5,7 @@ import { Issue } from '@/lib/generated-api';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Ref, useImperativeHandle, useMemo } from 'react';
 import { issueListRows } from './issue-list-rows';
+import { adjustScrollOnFirstMeasure } from './issue-list-scroll';
 import { GroupHeader, IssueRow } from './issue-row';
 
 export interface IssuesListHandle {
@@ -40,8 +41,9 @@ export function IssuesList({ ref, issues, scrollElement, activeIssueId, readOnly
     },
   });
 
-  // Expanding a row in place should not yank the scroll position around it.
-  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
+  // Expanding a row in place should not yank the scroll position around it, but a row measured for the first time
+  // above the viewport must still move it, or the visible rows jump while the user scrolls up.
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = adjustScrollOnFirstMeasure;
 
   useImperativeHandle(
     ref,
