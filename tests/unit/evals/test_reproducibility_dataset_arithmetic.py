@@ -226,3 +226,45 @@ def test_appendix_parameters_historical_yield_is_achievable(documents: dict[str,
         f"the document's own inflows and parameters yield {low:.1f} Ml/d, "
         f"but Table 1 reports {stated} Ml/d"
     )
+
+
+def test_web_retrievable_params_loss_sensitivity_follows_from_table_1(
+    documents: dict[str, str],
+):
+    """The site-specific loss results have to follow from Table 1's LCOEs.
+
+    Onshore wind carries no variable O&M in the cited ATB, so changing the loss
+    changes only net generation: each LCOE scales by (1 - 12%) / (1 - site loss).
+    The first version of this document gave values no single cost treatment
+    produces, and the agent under test spotted it.
+    """
+    doc = documents["web_retrievable_params"]
+    baseline = {
+        site: float(
+            _capture(rf"\| {site} \|[^\n]*\| ([\d.]+) \|\n", doc, f"{site}'s LCOE")
+        )
+        for site in ("Ridge A", "Plateau B", "Coastal C")
+    }
+    losses = dict(
+        zip(
+            ("Ridge A", "Plateau B", "Coastal C"),
+            (
+                float(x) / 100
+                for x in re.search(
+                    r"([\d.]+)% for Ridge A, ([\d.]+)% for Plateau B and ([\d.]+)% for Coastal C",
+                    doc,
+                ).groups()  # type: ignore[union-attr]
+            ),
+        )
+    )
+    reported = [
+        float(x)
+        for x in _capture(
+            r"LCOE values of\s+([\d., and]+) USD/MWh", doc, "the loss-sensitivity LCOEs"
+        )
+        .replace(" and ", ", ")
+        .split(", ")
+    ]
+    expected = [baseline[site] * (1 - 0.12) / (1 - losses[site]) for site in baseline]
+    assert reported == pytest.approx(expected, abs=0.006)
+    assert max(abs(r - baseline[s]) for r, s in zip(reported, baseline)) < 1.20

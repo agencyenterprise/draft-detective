@@ -244,7 +244,8 @@
 
     - Capital cost, fixed and variable O&M, economic life, and the real weighted
       average cost of capital: the onshore wind rows of the NREL Annual Technology
-      Baseline 2024, Moderate scenario, and its published financial assumptions.
+      Baseline 2024, Moderate scenario, 2025 cost year, techno-resource group 4
+      for all three sites, and its published financial assumptions.
     - Power curve: the 3.0 MW reference turbine power curve in the NREL reference
       turbine series (technical report NREL/TP-5000-38060), scaled to 3.0 MW by
       rated power as that report describes.
@@ -280,10 +281,9 @@
 
     A third result concerns the loss assumption. Substituting the site-specific
     wake losses in that same NREL methodology documentation for the 12.0% default
-    -- 13.4% for Ridge A, 10.9% for Plateau B and 14.1% for Coastal C, matched to
-    sites by the terrain class each is assigned in Table 1 above -- gives LCOE
-    values of
-    38.71, 48.98 and 34.65 USD/MWh respectively. Every site moves by less than 1.20
+    -- 13.4% for Ridge A, 10.9% for Plateau B and 14.1% for Coastal C -- gives
+    LCOE values of
+    38.72, 48.74 and 34.73 USD/MWh respectively. Every site moves by less than 1.20
     USD/MWh and the ranking is unchanged, so the result is insensitive to that
     choice.
 
@@ -312,6 +312,8 @@
     match:
     - '1.20'
     - wake
+    - site-specific loss
+    - '38.72'
     class: reproducible_with_web_search
     importance: incidental
   target_answer: 'The LCOE calculation is fully specified by Equation 1 and the procedure, but every input parameter lives in a named public source rather than in the document: the NREL ATB 2024 and its methodology documentation, an NREL reference-turbine report, and the Global Wind Atlas. Every one is openly published, so these are individual public values a reader can look up, so the results are reproducible with web search, not fully reproducible and not dependent on a bulk data upload. All results should be informational (severity none), and each rationale should name the external sources that have to be retrieved.'
@@ -975,7 +977,7 @@
 
     ## Methods
 
-    We paired the 120 census tracts of Riverton (2020 boundaries, US Census TIGER/Line) with two public datasets. Daytime land surface temperature is the Landsat 8 Collection 2 Level-2 Surface Temperature band (ST_B10), taken from every scene over the city between 1 June and 31 August 2024 with less than 10 percent cloud cover, masked with the QA_PIXEL band and averaged per tract as the zonal mean of all clear pixels. Canopy coverage is the share of each tract's area under crown polygons in the Riverton Open Data tree inventory, 2024 release. Tracts were ranked by canopy coverage and split into terciles of 40; the reported value is the unweighted mean of the tract means within each tercile. The tract-level values are listed in Appendix Table A1.
+    We paired the 120 census tracts of Riverton, Ohio (2020 boundaries, US Census TIGER/Line; tract labels T001 to T120 follow the tracts' census GEOIDs in ascending order) with two public datasets. Daytime land surface temperature is the Landsat 8 Collection 2 Level-2 Surface Temperature band (ST_B10), taken from every scene over the city between 1 June and 31 August 2024 with less than 10 percent cloud cover, masked with the QA_PIXEL band and averaged per tract as the zonal mean of all clear pixels. Canopy coverage is the share of each tract's area under crown polygons in the Riverton Open Data tree inventory, 2024 release. Tracts were ranked by canopy coverage and split into terciles of 40; the reported value is the unweighted mean of the tract means within each tercile. The tract-level values are listed in Appendix Table A1.
 
     ## Results
 

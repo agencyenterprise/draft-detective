@@ -102,6 +102,14 @@ them -- but say, for each result, which specific ingredient it is missing.
 it is one verdict being carried across results by association, and it turns a
 single arguable call into a verdict on the whole document.
 
+Classify the claim the document makes. When it presents a figure as an effect
+or a test result -- a change an intervention caused, a difference found
+significant -- reproducing it means rerunning the analysis behind it, so
+recomputing the difference from the group figures it reports does not count when
+the data and procedure behind those figures are withheld. Plain arithmetic the
+document does on figures it reports in full -- a range, a spread, a ratio, a mean
+of listed values -- is reproducible from those figures.
+
 Not Reproducible means nobody outside the author team could regenerate the
 result. It is not the default for a result that depends on something the
 document does not itself contain.
