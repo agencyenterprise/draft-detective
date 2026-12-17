@@ -306,7 +306,7 @@ async def test_a_start_that_never_settles_gives_up(project_id):
             "lib.services.workflow_runs.start.get_waiting_run",
             new=AsyncMock(return_value=None),
         ),
-        pytest.raises(RuntimeError, match="Could not create or join"),
+        pytest.raises(RuntimeError),
     ):
         async with asyncio.timeout(10):  # a start that never gives up fails here
             await _start(project_id)

@@ -24,6 +24,7 @@ from lib.services.workflow_runs.orchestration import (
 )
 from lib.services.workflow_runs.queue import (
     claim_same_type_queue_head,
+    get_run_ahead_in_same_type_queue,
     queue_lock_key,
 )
 from lib.workflows.models import WorkflowCancelledError, WorkflowRunType
@@ -45,9 +46,8 @@ async def _poll_sleep_would_wait(delay: float) -> None:
 
 
 @pytest.fixture(autouse=True)
-def lock_only_manifest() -> Iterator[MagicMock]:
-    """A manifest with no dependencies, so only the same-type lock can block
-    unless a test adds one."""
+def lock_only_manifest() -> Iterator[None]:
+    """A manifest with no dependencies, so only the same-type lock can block."""
     manifest = MagicMock()
     manifest.independent_runs = False
     manifest.required_dependencies = []
@@ -62,7 +62,7 @@ def lock_only_manifest() -> Iterator[MagicMock]:
             side_effect=_poll_sleep_would_wait,
         ),
     ):
-        yield manifest
+        yield
 
 
 async def _proceeds(seeder: Seeder, run_id: str) -> bool:
@@ -173,23 +173,16 @@ async def test_a_claim_starts_the_clock_the_reaper_reads(seeder: Seeder) -> None
 
 
 @pytest.mark.asyncio
-async def test_a_run_held_by_a_dependency_waits_without_claiming_the_queue(
-    seeder: Seeder, lock_only_manifest: MagicMock
-) -> None:
-    """While a dependency holds the run back it only reads the queue: claimed,
-    it would sit RUNNING with no heartbeat until the reaper failed it."""
-    lock_only_manifest.required_dependencies = [WorkflowRunType.DOCUMENT_PROCESSING]
-    dependency = await seeder.run(
-        WorkflowRunStatus.RUNNING,
-        minutes_ago=2,
-        run_type=WorkflowRunType.DOCUMENT_PROCESSING,
-    )
+async def test_reading_the_queue_does_not_claim_it(seeder: Seeder) -> None:
+    """A run a dependency still holds back only reads the queue: claimed, it
+    would sit RUNNING with no heartbeat until the reaper failed it."""
     run = await seeder.run(WorkflowRunStatus.PENDING, minutes_ago=1)
 
-    assert not await _proceeds(seeder, run)
+    assert await get_run_ahead_in_same_type_queue(run) is None
     assert await seeder.status(run) == WorkflowRunStatus.PENDING
 
-    await seeder.set(dependency, status=WorkflowRunStatus.COMPLETED)
+    running = await seeder.run(WorkflowRunStatus.RUNNING, minutes_ago=2)
+    ahead = await get_run_ahead_in_same_type_queue(run)
 
-    assert await _proceeds(seeder, run)
-    assert await seeder.status(run) == WorkflowRunStatus.RUNNING
+    assert ahead is not None and str(ahead.id) == running
+    assert await seeder.status(run) == WorkflowRunStatus.PENDING

@@ -43,6 +43,13 @@ async def _claimed(seeder: Seeder) -> str:
     return run
 
 
+async def _first_beat(seeder: Seeder, run: str) -> None:
+    """Wait for the setup's first heartbeat, however slow the runner is."""
+    async with asyncio.timeout(5):
+        while (await seeder.get(run)).heartbeat_at is None:
+            await asyncio.sleep(BEAT)
+
+
 @pytest.mark.asyncio
 async def test_a_claimed_run_preparing_slowly_is_not_reaped(seeder: Seeder) -> None:
     run = await _claimed(seeder)
@@ -50,7 +57,7 @@ async def test_a_claimed_run_preparing_slowly_is_not_reaped(seeder: Seeder) -> N
     await seeder.set(run, started_at=datetime.now(UTC) - timedelta(seconds=61))
 
     async with heartbeat_while_preparing(run):
-        await asyncio.sleep(4 * BEAT)
+        await _first_beat(seeder, run)
         stuck = await _find_stuck_runs(60, 7200)
 
     assert uuid.UUID(run) not in {r.id for r in stuck}
@@ -87,7 +94,7 @@ async def test_a_failed_setup_stops_beating_and_keeps_its_error(
     async with asyncio.timeout(2):
         with pytest.raises(SetupFailed):
             async with heartbeat_while_preparing(run):
-                await asyncio.sleep(2 * BEAT)
+                await _first_beat(seeder, run)
                 failed_at = loop.time()
                 raise SetupFailed
     assert loop.time() - failed_at < 1
@@ -96,5 +103,4 @@ async def test_a_failed_setup_stops_beating_and_keeps_its_error(
     last_beat = (await seeder.get(run)).heartbeat_at
     await asyncio.sleep(4 * BEAT)
 
-    assert last_beat is not None
     assert (await seeder.get(run)).heartbeat_at == last_beat
