@@ -25,7 +25,8 @@ export interface UseUploadOptions {
   referenceId?: string;
   /**
    * Called once every file handed over since the last reset has completed, failed or been cancelled one by one,
-   * however many of them uploaded. Not called after `cancelAll`, which returns the same news to its caller.
+   * however many of them uploaded. Not called after `cancelAll`, which returns the same news to its caller. The batch
+   * starts empty only on `reset()`, so call it before handing over each new batch.
    */
   onSettled?: (outcome: UploadOutcome) => void;
 }
