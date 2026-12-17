@@ -20,10 +20,6 @@ issue on the line names the planted risk, whether its action repairs it, and
 whether the run left each sound choice alone (see ``criteria``). The skill
 reports every gap it finds, not only the planted ones, so there is no
 precision against the plants; the sound choices are the false-positive check.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/methodological_alignment/methodological_alignment_e2e.py --epochs 3
 """
 
 import asyncio

@@ -24,10 +24,6 @@ section is high), this workflow's own deterministic checks (titles from the
 skill's set; an appendix issue quotes the sentence referring to it), and two
 judged criteria on the suggested actions, graded against the whole report.
 Each finding is one issue, so matching is ``one_to_one``.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/document_structure/document_structure_e2e.py --epochs 3
 """
 
 from pathlib import Path

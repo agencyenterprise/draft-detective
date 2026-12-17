@@ -9,11 +9,6 @@ the true-positive and true-negative rates separately, because raw agreement
 hides a judge that always passes. Run this before trusting a criterion change,
 and read the disagreements in ``inspect view``.
 
-Usage::
-
-    uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_judge_calibration.py --model-role grader=openai/gpt-6-luna
-    uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_judge_calibration.py -T calls=3
-
 Use ``-T purpose_rewrites=true`` to run the separate, rubric-derived purpose
 rewrite regression cases. Their labels are not human calibration evidence;
 the original human-labelled pairs remain the default dataset.

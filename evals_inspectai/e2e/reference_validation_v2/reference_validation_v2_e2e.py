@@ -18,10 +18,6 @@ references.
 Scorers: ``validation_checks``, deterministic, one key per check (see
 ``criteria``), and ``validation_judged``, one grader call per record with a
 labeller's rationale.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/reference_validation_v2/reference_validation_v2_e2e.py --epochs 3
 """
 
 import math

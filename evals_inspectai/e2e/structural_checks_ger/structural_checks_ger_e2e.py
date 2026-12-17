@@ -25,11 +25,6 @@ severities (high for a missing section, medium otherwise) and placement to the
 inventory, and four judged criteria on the suggested actions. The criteria take
 their rules from the skill file rather than restating them (``criteria.py``),
 so the suite keeps no copy of the rules of its own.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/structural_checks_ger/structural_checks_ger_e2e.py --epochs 3
-    uv run inspect eval evals_inspectai/e2e/structural_checks_ger/structural_checks_ger_e2e.py --sample-id=2
 """
 
 from pathlib import Path

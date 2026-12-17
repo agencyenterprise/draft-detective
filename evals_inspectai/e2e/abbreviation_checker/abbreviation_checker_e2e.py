@@ -42,10 +42,6 @@ Scorers:
   conflict).
 
 The issue text comes from code, so nothing is judged by a model.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/abbreviation_checker/abbreviation_checker_e2e.py --epochs 3
 """
 
 from pathlib import Path

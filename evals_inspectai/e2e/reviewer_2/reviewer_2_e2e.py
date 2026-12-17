@@ -19,10 +19,6 @@ four sections, five to seven next steps, the header blocks), and
 (see ``criteria.py``). No ``tool_called("view_image")``: the state carries the
 two documents and no transcript, so the figure sample's weaknesses, which exist
 only in the chart, are the proof instead.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/reviewer_2/reviewer_2_e2e.py --epochs 3
 """
 
 import asyncio

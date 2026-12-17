@@ -24,10 +24,6 @@ reported issue (known title, a one-line range, nothing in a skipped section), an
 suggested action (concrete, and faithful to the sentence). Each occurrence is
 its own issue, so matching is ``one_to_one``; a false positive under any title
 costs precision.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/advocacy_tone_v2/advocacy_tone_v2_e2e.py --epochs 3
 """
 
 from pathlib import Path

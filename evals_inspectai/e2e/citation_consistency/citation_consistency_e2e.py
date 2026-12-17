@@ -21,11 +21,6 @@ to a fixed citation must survive the edit.
 The last sample is a 473-line report (``files/long_report.md``), long enough
 for the skill's sub-agent path; it takes about two minutes, against well under
 one for the others.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/citation_consistency/citation_consistency_e2e.py
-    uv run inspect eval evals_inspectai/e2e/citation_consistency/citation_consistency_e2e.py --sample-id=2
 """
 
 from pathlib import Path

@@ -98,7 +98,18 @@ uv run dev.py
 
 # Run an e2e eval
 uv run inspect eval evals_inspectai/e2e/abbreviation_checker/abbreviation_checker_e2e.py
+
+# Three epochs, as the recorded runs in docs/eval-scores.md use
+uv run inspect eval evals_inspectai/e2e/abbreviation_checker/abbreviation_checker_e2e.py --epochs 3
+
+# One sample (1-indexed)
+uv run inspect eval evals_inspectai/e2e/abbreviation_checker/abbreviation_checker_e2e.py --sample-id=2
+
+# A suite's own options, e.g. three grader calls per judged item, scored by their median
+uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_e2e.py -T judge_calls=3
 ```
+
+Every eval module is run this way: its docstring describes what it checks, not how to run it.
 
 ### Choosing the workflow model
 
