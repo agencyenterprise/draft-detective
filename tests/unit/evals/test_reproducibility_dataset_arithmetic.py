@@ -230,7 +230,7 @@ def test_appendix_parameters_historical_yield_is_achievable(documents: dict[str,
 
 def test_web_retrievable_params_loss_sensitivity_follows_from_table_1(
     documents: dict[str, str],
-):
+) -> None:
     """The site-specific loss results have to follow from Table 1's LCOEs.
 
     Onshore wind carries no variable O&M in the cited ATB, so changing the loss
