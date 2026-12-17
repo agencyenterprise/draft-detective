@@ -271,7 +271,9 @@ async def test_start_workflow_run_queues_one_behind_a_running_run(project_id):
 
 
 @pytest.mark.asyncio
-async def test_a_start_that_sees_the_waiting_run_start_queues_a_new_one(project_id):
+async def test_a_start_that_sees_the_waiting_run_start_queues_a_new_one(
+    project_id: str,
+) -> None:
     """The waiting run claims the queue between this start's insert, which it
     blocked, and the start's read of the slot: the start tries again and
     queues a run behind it instead of returning nothing."""
@@ -296,7 +298,7 @@ async def test_a_start_that_sees_the_waiting_run_start_queues_a_new_one(project_
 
 
 @pytest.mark.asyncio
-async def test_a_start_that_never_settles_gives_up(project_id):
+async def test_a_start_that_never_settles_gives_up(project_id: str) -> None:
     """A slot that stays taken while no waiting run can be read fails the start
     instead of looping."""
     await _start(project_id)

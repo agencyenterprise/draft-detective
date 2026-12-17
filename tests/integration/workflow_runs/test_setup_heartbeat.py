@@ -90,12 +90,14 @@ async def test_a_failed_setup_stops_beating_and_keeps_its_error(
     run = await _claimed(seeder)
 
     loop = asyncio.get_running_loop()
-    # A beat that is never cancelled holds the exit until the timeout cancels it.
-    async with asyncio.timeout(2):
+    # A beat that is never cancelled holds the exit until the timeout cancels
+    # it. The bound starts once the first beat lands, so it times the exit only.
+    async with asyncio.timeout(None) as exit_bound:
         with pytest.raises(SetupFailed):
             async with heartbeat_while_preparing(run):
                 await _first_beat(seeder, run)
                 failed_at = loop.time()
+                exit_bound.reschedule(failed_at + 2)
                 raise SetupFailed
     assert loop.time() - failed_at < 1
 
