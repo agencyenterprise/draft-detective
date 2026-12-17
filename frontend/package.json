@@ -58,6 +58,7 @@
     "@tanstack/react-virtual": "^3.14.32",
     "@uppy/core": "^6.3.2",
     "@uppy/tus": "^6.0.1",
+    "@xyflow/react": "13.1.0",
     "assistant-stream": "0.3.60",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
