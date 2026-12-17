@@ -65,6 +65,11 @@ export class FakeTus extends BasePlugin<TusOpts, Meta, Body> {
   private hold(file: UppyFile<Meta, Body>) {
     const current = () => this.uppy.getFile(file.id);
     return new Promise<void>((resolve) => {
+      // Like the real uploader, a removed or cancelled file ends its upload quietly, so Uppy still completes the run.
+      this.uppy.on('file-removed', (removed) => {
+        if (removed.id === file.id) resolve();
+      });
+      this.uppy.on('cancel-all', () => resolve());
       fakeTus.held.push({
         name: file.name ?? '',
         meta: file.meta,
