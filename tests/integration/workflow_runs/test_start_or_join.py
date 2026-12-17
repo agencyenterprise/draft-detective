@@ -30,7 +30,7 @@ from lib.services.workflow_runs.gates import (
     approve_gate,
     release_runs_awaiting_approval,
 )
-from lib.services.workflow_runs.start import start_or_join_run
+from lib.services.workflow_runs.start import get_waiting_run, start_or_join_run
 from lib.workflows.models import WorkflowGate
 from lib.workflows.registry import get_config_type
 
@@ -268,6 +268,50 @@ async def test_start_workflow_run_queues_one_behind_a_running_run(project_id):
         WorkflowRunStatus.RUNNING,
         WorkflowRunStatus.PENDING,
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_start_that_sees_the_waiting_run_start_queues_a_new_one(project_id):
+    """The waiting run claims the queue between this start's insert, which it
+    blocked, and the start's read of the slot: the start tries again and
+    queues a run behind it instead of returning nothing."""
+    waiting = await _start(project_id)
+
+    async def started_meanwhile(*args: Any) -> WorkflowRun | None:
+        await _set_status(waiting.run_id, WorkflowRunStatus.RUNNING)
+        return await get_waiting_run(*args)
+
+    with patch(
+        "lib.services.workflow_runs.start.get_waiting_run",
+        new=AsyncMock(side_effect=started_meanwhile),
+    ):
+        start = await _start(project_id)
+
+    assert start.run_id != waiting.run_id
+    assert start.created and start.schedule
+    assert await _statuses(project_id, ABBREVIATIONS) == [
+        WorkflowRunStatus.RUNNING,
+        WorkflowRunStatus.PENDING,
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_start_that_never_settles_gives_up(project_id):
+    """A slot that stays taken while no waiting run can be read fails the start
+    instead of looping."""
+    await _start(project_id)
+
+    with (
+        patch(
+            "lib.services.workflow_runs.start.get_waiting_run",
+            new=AsyncMock(return_value=None),
+        ),
+        pytest.raises(RuntimeError, match="Could not create or join"),
+    ):
+        async with asyncio.timeout(10):  # a start that never gives up fails here
+            await _start(project_id)
+
+    assert await _statuses(project_id, ABBREVIATIONS) == [WorkflowRunStatus.PENDING]
 
 
 def _released_meanwhile(run_id: str, status: WorkflowRunStatus) -> Any:
