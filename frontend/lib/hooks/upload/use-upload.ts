@@ -1,6 +1,6 @@
 /**
  * React hook for managing multiple file uploads with progress tracking.
- * Used by file upload dialogs for supporting documents.
+ * Used by the reference file dialog and the Review Assistant's request composer.
  */
 
 import { useState, useCallback, useLayoutEffect, useRef, useMemo } from 'react';
@@ -15,7 +15,7 @@ import { createProgress, isActiveStatus } from './types';
 import { projectQueryKeys } from '@/lib/hooks/use-project-data';
 
 export function useUpload(options: UseUploadOptions): UseUploadReturn {
-  const { projectId, fileRole = FileRole.Support, referenceId, onFileComplete, onAllComplete, onError } = options;
+  const { projectId, fileRole = FileRole.Support, referenceId, onSettled } = options;
 
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<UploadFileState[]>([]);
@@ -23,11 +23,23 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
   const fileMapRef = useRef<Map<string, { file: File; state: UploadFileState }>>(new Map());
 
   // Refs for callbacks to get latest values in event handlers
-  const callbackRefs = useRef({ onFileComplete, onAllComplete, onError });
+  const callbackRefs = useRef({ onSettled });
 
   useLayoutEffect(() => {
-    callbackRefs.current = { onFileComplete, onAllComplete, onError };
+    callbackRefs.current = { onSettled };
   });
+
+  // The files handed over since the last reset: the Uppy ids still unsettled, the files that uploaded, and how many
+  // came in. Uppy's handlers update it, so it is a ref rather than state.
+  const batchRef = useRef(newBatch());
+
+  /** Settles one file (or, without an id, checks the batch after a file was turned away); the last one reports. */
+  const settle = useCallback((uppyId?: string) => {
+    const batch = batchRef.current;
+    if (uppyId !== undefined && !batch.open.delete(uppyId)) return;
+    if (batch.open.size > 0) return;
+    callbackRefs.current.onSettled?.({ completed: [...batch.completed], total: batch.total });
+  }, []);
 
   const findUppyId = useCallback((fileId: string): string | undefined => {
     for (const [uppyId, entry] of fileMapRef.current.entries()) {
@@ -74,9 +86,10 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
           status: 'completed',
           progress: createProgress(file.size ?? 0, file.size ?? 0),
         });
-        callbackRefs.current.onFileComplete?.(entry.file, file);
         // The project the file went to, set by addFiles from the render that added it.
         queryClient.invalidateQueries({ queryKey: projectQueryKeys.all(String(file.meta.project_id)) });
+        batchRef.current.completed.push(entry.file);
+        settle(file.id);
       }
     });
 
@@ -86,14 +99,8 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
       if (entry) {
         const errorMessage = error?.message || 'Upload failed';
         updateFileState(entry.state.id, { status: 'error', error: errorMessage });
-        callbackRefs.current.onError?.(error ?? new Error(errorMessage), file.name ?? 'unknown');
         toast.error(`Failed to upload ${file.name}: ${errorMessage}`);
-      }
-    });
-
-    uppy.on('complete', (result) => {
-      if (result.successful && result.successful.length > 0) {
-        callbackRefs.current.onAllComplete?.();
+        settle(file.id);
       }
     });
 
@@ -107,12 +114,14 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
 
     uppyRef.current = uppy;
     return uppy;
-  }, [projectId, queryClient, updateFileState]);
+  }, [projectId, queryClient, updateFileState, settle]);
 
   const addFiles = useCallback(
     (newFiles: File[]) => {
       const uppy = getUppy();
       const newStates: UploadFileState[] = [];
+      let turnedAway = 0;
+      batchRef.current.total += newFiles.length;
 
       for (const file of newFiles) {
         const stateId = `${projectId}-${file.name}-${Date.now()}-${Math.random()}`;
@@ -141,20 +150,22 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
             meta,
           });
           fileMapRef.current.set(uppyFileId, { file, state });
+          batchRef.current.open.add(uppyFileId);
         } catch (err) {
           // Uppy turned the file away before it started (a restriction, or a
           // duplicate). Report it like a failed upload: no upload event follows.
           const error = err instanceof Error ? err : new Error('Failed to add file');
           state.status = 'error';
           state.error = error.message;
-          callbackRefs.current.onError?.(error, file.name);
           toast.error(`Failed to upload ${file.name}: ${error.message}`);
+          turnedAway += 1;
         }
       }
 
       setFiles((prev) => [...prev, ...newStates]);
+      if (turnedAway > 0) settle();
     },
-    [getUppy, projectId, fileRole, referenceId],
+    [getUppy, projectId, fileRole, referenceId, settle],
   );
 
   const removeFile = useCallback(
@@ -170,8 +181,9 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
         fileMapRef.current.delete(uppyId);
       }
       setFiles((prev) => prev.filter((f) => f.id !== fileId));
+      if (uppyId) settle(uppyId);
     },
-    [getUppy, findUppyId],
+    [getUppy, findUppyId, settle],
   );
 
   const startUpload = useCallback(
@@ -214,6 +226,8 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
   const resumeAll = useCallback(() => getUppy().resumeAll(), [getUppy]);
 
   const cancelAll = useCallback(() => {
+    // Nothing left to settle, so nothing reports: the caller hears what uploaded from the return value.
+    batchRef.current.open.clear();
     getUppy().cancelAll();
     setFiles((prev) =>
       prev.map((f) =>
@@ -222,6 +236,7 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
           : f,
       ),
     );
+    return [...batchRef.current.completed];
   }, [getUppy]);
 
   const reset = useCallback(() => {
@@ -231,6 +246,7 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
       uppyRef.current = null;
     }
     fileMapRef.current.clear();
+    batchRef.current = newBatch();
     setFiles([]);
   }, []);
 
@@ -258,4 +274,8 @@ export function useUpload(options: UseUploadOptions): UseUploadReturn {
     cancelAll,
     reset,
   };
+}
+
+function newBatch() {
+  return { open: new Set<string>(), completed: [] as File[], total: 0 };
 }
