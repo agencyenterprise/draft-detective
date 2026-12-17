@@ -17,10 +17,6 @@ fairly be reported either way names that shared prefix. Scorers: the reusable ``
 own ``overflow_checks`` on the cap of technical-language issues and
 ``overflow_judge`` on the summary past it, and four judged criteria on the
 suggested action.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/audience_fit/audience_fit_e2e.py --epochs 3
 """
 
 from pathlib import Path

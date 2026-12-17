@@ -27,10 +27,6 @@ deterministic checks (accuracy by level, evidence quotes verbatim in a
 source, cited text verbatim in the document), and two judged criteria (the
 rationale gives the source's real reason; the action for an unsupported
 citation says what to change).
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/claim_reference_validation_v2/claim_reference_validation_v2_e2e.py --epochs 3
 """
 
 import json

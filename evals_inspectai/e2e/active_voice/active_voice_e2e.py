@@ -22,12 +22,6 @@ scorers from ``evals_inspectai/common`` that this module only composes:
   ``criteria.py``.
 - ``active_voice_edit_checks`` (defined here): this workflow's own deterministic
   edit check, that an edit removes the passive (``criteria.py``).
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_e2e.py
-    uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_e2e.py --epochs 3 --epochs-reducer at_least_3
-    uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_e2e.py -T judge_calls=3 --model-role grader=openai/gpt-5.4
 """
 
 from pathlib import Path

@@ -35,7 +35,7 @@ from pathlib import Path
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import MemoryDataset, Sample
-from inspect_ai.model import Model, get_model
+from inspect_ai.model import Model
 from inspect_ai.scorer import Score, Scorer, Target, mean, scorer, stderr
 from inspect_ai.solver import TaskState
 
@@ -62,14 +62,11 @@ from evals_inspectai.common.scorers import (
     criteria_for,
     failed_score,
     grade_criteria,
+    grader_model,
 )
 from evals_inspectai.common.viewer import checks_viewer_config
 
 _TARGET_OUTPUT = "reviewer_response_memos"
-
-# Grader for the judged criteria, set per suite rather than shared, so changing
-# this suite's judge does not silently re-grade any other.
-GRADER_MODEL = "openai/gpt-5.6-terra"
 
 # Two full drafts plus every memo at high reasoning effort; the all-outputs
 # sample writes three long documents from one run.
@@ -248,7 +245,7 @@ def rubric_criteria(model: str | Model | None = None) -> Scorer:
         if report is None:
             return failed_score(RUBRIC_CRITERIA, reason)
         return await grade_criteria(
-            grader=get_model(model) if model else get_model(GRADER_MODEL),
+            grader=grader_model(model),
             keys=RUBRIC_CRITERIA,
             criteria=criteria_for(state, SHARED_CRITERIA),
             answer=report.raw_text,

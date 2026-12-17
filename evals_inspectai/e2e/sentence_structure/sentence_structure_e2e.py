@@ -16,10 +16,6 @@ expected sentences can share a paragraph line) and
 ``decoy_checks``, this workflow's own deterministic edit checks (one sentence
 per edit, no passive introduced), and two judged criteria on Inspect's model-grading protocol
 (``criteria.py``).
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/sentence_structure/sentence_structure_e2e.py --epochs 3
 """
 
 from pathlib import Path

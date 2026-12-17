@@ -32,7 +32,21 @@ from pydantic import BaseModel, ValidationError
 
 from evals_inspectai.common.loaders import references_local_images
 
-DEFAULT_GRADER_MODEL = "openai/gpt-5.4"
+DEFAULT_GRADER_MODEL = "openai/gpt-6-luna"
+
+
+def grader_model(model: str | Model | None = None) -> Model:
+    """The model a judged scorer grades with.
+
+    ``model`` when the scorer was given one, else the ``grader`` model role
+    (``--model-role grader=...`` on the command line), else
+    ``DEFAULT_GRADER_MODEL``.
+    """
+    return (
+        get_model(model)
+        if model
+        else get_model(role="grader", default=DEFAULT_GRADER_MODEL)
+    )
 
 
 @scorer(metrics=[accuracy(), stderr()])
@@ -65,7 +79,8 @@ def model_graded_check(
         grade_pattern: Regex used to extract the grade from the grader's output.
         instructions: Custom grading instructions. Defaults to the built-in
             instructions (with optional partial-credit wording).
-        model: Model used for grading. Defaults to ``DEFAULT_GRADER_MODEL``.
+        model: Model used for grading. Defaults to the ``grader`` model role, or
+            ``DEFAULT_GRADER_MODEL`` when no role is given.
         partial_credit: When ``True``, default instructions allow partial credit.
 
     Returns:
@@ -86,9 +101,7 @@ def model_graded_check(
         else:
             target_text = target.text
 
-        # resolve model
-        grader_model = get_model(model) if model else get_model(DEFAULT_GRADER_MODEL)
-        assert grader_model is not None, "No model provided and no active model found"
+        grader = grader_model(model)
 
         # format the model grading template
         score_prompt = template.format(
@@ -100,7 +113,7 @@ def model_graded_check(
         )
 
         # query the model for the score
-        result = await grader_model.generate(score_prompt)
+        result = await grader.generate(score_prompt)
 
         # extract the grade
         match = re.search(grade_pattern, result.completion)

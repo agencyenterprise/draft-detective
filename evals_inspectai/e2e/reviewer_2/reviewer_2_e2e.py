@@ -19,10 +19,6 @@ four sections, five to seven next steps, the header blocks), and
 (see ``criteria.py``). No ``tool_called("view_image")``: the state carries the
 two documents and no transcript, so the figure sample's weaknesses, which exist
 only in the chart, are the proof instead.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/reviewer_2/reviewer_2_e2e.py --epochs 3
 """
 
 import asyncio
@@ -32,7 +28,7 @@ from pathlib import Path
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import Sample
-from inspect_ai.model import Model, get_model
+from inspect_ai.model import Model
 from inspect_ai.scorer import Score, Scorer, Target, scorer
 from inspect_ai.solver import TaskState
 from pydantic import ValidationError
@@ -41,7 +37,7 @@ from evals_inspectai.common.api_solver import api_workflow_agent
 from evals_inspectai.common.issue_checks import PER_KEY_METRICS
 from evals_inspectai.common.issue_judge import grade
 from evals_inspectai.common.loaders import resolve_input, yaml_dataset
-from evals_inspectai.common.scorers import DEFAULT_GRADER_MODEL
+from evals_inspectai.common.scorers import grader_model
 from evals_inspectai.common.viewer import checks_viewer_config
 from evals_inspectai.e2e.reviewer_2.criteria import (
     CLAIMS_ACCURATE,
@@ -175,7 +171,7 @@ def review_judged(calls: int = 1) -> Scorer:
                 explanation=error or "no peer review produced",
             )
         record = Reviewer2Record.model_validate(state.metadata["record"])
-        grader = get_model(role="grader", default=DEFAULT_GRADER_MODEL)
+        grader = grader_model()
         values, explanation = await judge_review(
             grader, state.input_text, output, record, calls
         )

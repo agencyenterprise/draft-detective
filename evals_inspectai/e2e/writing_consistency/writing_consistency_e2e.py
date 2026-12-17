@@ -27,10 +27,6 @@ read off the line with all of the issue's edits applied, since these edits
 swap single words. Scorers: the reusable ``issue_checks`` and
 ``decoy_checks``, this workflow's own deterministic edit check (the edit
 changes only the variant), and one judged criterion.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/writing_consistency/writing_consistency_e2e.py --epochs 3
 """
 
 from pathlib import Path
