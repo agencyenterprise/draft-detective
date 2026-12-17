@@ -15,6 +15,8 @@ import {
   type FileLink,
   type Step,
 } from './live-report-state';
+import { GraphLinkProvider, scrollToGraph, type GraphFocus, type GraphLink } from './graph-link';
+import { mapJson } from './reasoning-map';
 import { ReferencesProvider, type ReportReferences } from './reference-pill';
 import { planCatalog, sourceList } from './references';
 import { shownSteps, stepNotes } from './run-step';
@@ -75,6 +77,26 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
   const current = steps.indexOf(report.step);
   const shown = viewing && steps.includes(viewing) && steps.indexOf(viewing) < current ? viewing : report.step;
 
+  // A map item a pill asked to see in the graph. Leaving for another step drops it,
+  // so coming back to the map opens on the map as usual.
+  const [graphFocus, setGraphFocus] = useState<GraphFocus | null>(null);
+  const goTo = (step: Step | null) => {
+    setViewing(step);
+    setGraphFocus(null);
+  };
+  const mapAt = steps.indexOf('map');
+  const hasGraph = mapAt >= 0 && mapAt <= current && mapJson(report.files) !== null;
+  const graphLink: GraphLink = {
+    focus: graphFocus,
+    open: hasGraph
+      ? (id) => {
+          setViewing(mapAt < current ? 'map' : null);
+          setGraphFocus((was) => ({ id, seq: (was?.seq ?? 0) + 1 }));
+          scrollToGraph();
+        }
+      : null,
+  };
+
   // What the agent said as each step ended, shown on the steps already approved.
   const notes = stepNotes(
     report.conversation,
@@ -86,7 +108,7 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
     const target = steps.indexOf(link.step);
     if (target < 0) return;
     if (target > current) return;
-    setViewing(target < current ? link.step : null);
+    goTo(target < current ? link.step : null);
     requestAnimationFrame(() => {
       const place = document.getElementById(fileAnchor(link.file));
       // A check's findings are folded under the map: open the one linked to.
@@ -112,64 +134,69 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
 
   return (
     <ReferencesProvider value={references}>
-      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[264px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
-        {/* The steps: a tinted sidebar, set apart by its tint alone. */}
-        <ol className="bg-muted/40 flex flex-col gap-1 p-3 md:overflow-y-auto">
-          {steps.map((step, i) => {
-            const done = i < current;
-            return (
-              <li key={step}>
-                <button
-                  type="button"
-                  disabled={!done && i !== current}
-                  onClick={() => setViewing(done ? step : null)}
-                  className={cn(
-                    'flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left',
-                    step === shown && 'bg-background ring-border shadow-xs ring-1',
-                    done && step !== shown && 'hover:bg-background/60',
-                    i > current && 'opacity-50',
-                  )}
-                >
-                  <span
+      <GraphLinkProvider value={graphLink}>
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[264px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+          {/* The steps: a tinted sidebar, set apart by its tint alone. */}
+          <ol className="bg-muted/40 flex flex-col gap-1 p-3 md:overflow-y-auto">
+            {steps.map((step, i) => {
+              const done = i < current;
+              return (
+                <li key={step}>
+                  <button
+                    type="button"
+                    disabled={!done && i !== current}
+                    onClick={() => goTo(done ? step : null)}
                     className={cn(
-                      'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold',
-                      done && 'border-emerald-700 bg-emerald-700 text-white',
-                      i === current && 'border-primary text-primary',
+                      'flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left',
+                      step === shown && 'bg-background ring-border shadow-xs ring-1',
+                      done && step !== shown && 'hover:bg-background/60',
+                      i > current && 'opacity-50',
                     )}
                   >
-                    {done ? <Check className="size-3" /> : i + 1}
-                  </span>
-                  <span className="flex flex-col">
-                    <span className="text-sm font-medium">{TITLES[step]}</span>
-                    <span className="text-muted-foreground text-xs">{HINTS[step]}</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+                    <span
+                      className={cn(
+                        'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold',
+                        done && 'border-emerald-700 bg-emerald-700 text-white',
+                        i === current && 'border-primary text-primary',
+                      )}
+                    >
+                      {done ? <Check className="size-3" /> : i + 1}
+                    </span>
+                    <span className="flex flex-col">
+                      <span className="text-sm font-medium">{TITLES[step]}</span>
+                      <span className="text-muted-foreground text-xs">{HINTS[step]}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
 
-        {/* The page: a reading column that scrolls, and an action bar pinned under it. */}
-        <section className="flex min-h-0 flex-col">
-          {shown === report.step ? (
-            <CurrentStep report={report} draft={draft} onStart={onStart} onFileLink={openFile} />
-          ) : (
-            <ReadingColumn>
-              <StepHeading title={TITLES[shown]} hint={DESCRIPTIONS[shown]} />
-              {notes[shown] && <AgentNote markdown={notes[shown]} onFileLink={openFile} />}
-              <StepBody step={shown} report={report} onStart={onStart} onFileLink={openFile} />
-            </ReadingColumn>
-          )}
-        </section>
-      </div>
+          {/* The page: a reading column that scrolls, and an action bar pinned under it. */}
+          <section className="flex min-h-0 flex-col">
+            {shown === report.step ? (
+              <CurrentStep report={report} draft={draft} onStart={onStart} onFileLink={openFile} />
+            ) : (
+              <ReadingColumn>
+                <StepHeading title={TITLES[shown]} hint={DESCRIPTIONS[shown]} />
+                {notes[shown] && <AgentNote markdown={notes[shown]} onFileLink={openFile} />}
+                <StepBody step={shown} report={report} onStart={onStart} onFileLink={openFile} />
+              </ReadingColumn>
+            )}
+          </section>
+        </div>
+      </GraphLinkProvider>
     </ReferencesProvider>
   );
 }
 
-/** The scrolling area, with its content held to a comfortable reading width. */
+/**
+ * The scrolling area, with its content held to a comfortable reading width. It's
+ * a size container, so wide content (the map's graph) can take its full width.
+ */
 function ReadingColumn({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="@container min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-8">{children}</div>
     </div>
   );
