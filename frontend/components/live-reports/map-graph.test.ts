@@ -89,9 +89,10 @@ describe('mapGraph', () => {
     });
   });
 
-  it('puts recommendations first, claims resting on claims further right, then facts and data', () => {
+  it('puts recommendations first, a claim another claim rests on to its right, then facts and data', () => {
+    // C2 rests on C1, so C1 sits nearer the evidence; C3 rests on nothing.
     const columns = Object.fromEntries(graph().nodes.map((n) => [n.id, n.column]));
-    expect(columns).toMatchObject({ R1: 0, C2: 2, C1: 1, C3: 1, F1: 3, D1: 4 });
+    expect(columns).toMatchObject({ R1: 0, C2: 1, C1: 2, C3: 2, F1: 3, D1: 4 });
   });
 
   it('gives the card what the Map tab shows', () => {
@@ -100,6 +101,19 @@ describe('mapGraph', () => {
     expect(byId.F3.item.from).toBe('Cited: Smith 2020');
     expect(byId.C2.item).toMatchObject({ because: 'it follows', basis: 'not explicit' });
     expect(byId.F2.tag).toBe('Table 2');
+  });
+
+  it('tags a table or figure fact from a map written before `kind`', () => {
+    const legacy = {
+      facts: [
+        { id: 'F1', from_table: true, anchor: 'Table 3. Prices by city' },
+        { id: 'F2', from_table: true, anchor: 'Figure 1: Ridership' },
+        { id: 'F3', from_table: true, anchor: 'Prices by city' },
+        { id: 'F4', from_table: false, anchor: 'Table 3. Prices by city' },
+      ],
+    };
+    const tags = Object.fromEntries(mapGraph(JSON.stringify(legacy))!.nodes.map((n) => [n.id, n.tag]));
+    expect(tags).toEqual({ F1: 'Table 3', F2: 'Figure 1', F3: 'Table', F4: undefined });
   });
 
   it('survives a claim cycle', () => {
@@ -156,8 +170,8 @@ describe('layout', () => {
   it('draws the columns left to right and never overlaps two items', () => {
     const points = layoutGraph(graph());
     expect(points.get('R1')!.x).toBeLessThan(points.get('C1')!.x);
-    expect(points.get('C1')!.x).toBeLessThan(points.get('C2')!.x);
-    expect(points.get('C2')!.x).toBeLessThan(points.get('F1')!.x);
+    expect(points.get('C2')!.x).toBeLessThan(points.get('C1')!.x);
+    expect(points.get('C1')!.x).toBeLessThan(points.get('F1')!.x);
     expect(points.get('F1')!.x).toBeLessThan(points.get('D1')!.x);
     const facts = ['F1', 'F2', 'F3'].map((id) => points.get(id)!.y).sort((a, b) => a - b);
     expect(facts[1] - facts[0]).toBeGreaterThanOrEqual(NODE_HEIGHT);
@@ -203,8 +217,8 @@ describe('subgraph', () => {
     const g = subgraph(graph(), chainOf(graph(), 'C2'));
     expect(g.nodes.map((n) => [n.id, n.column])).toEqual([
       ['R1', 0],
-      ['C1', 1],
-      ['C2', 2],
+      ['C1', 2],
+      ['C2', 1],
       ['F1', 3],
       ['F2', 3],
       ['D1', 4],

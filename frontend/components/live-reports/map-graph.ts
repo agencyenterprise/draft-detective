@@ -15,7 +15,7 @@ export type LinkKind = 'stated' | 'inferred' | 'not explicit' | 'derived';
 export interface GraphNode {
   id: string;
   layer: Layer;
-  /** The column it's drawn in: claims resting on claims sit further right. */
+  /** The column it's drawn in: a claim that another claim rests on sits to the right of it, nearer the evidence. */
   column: number;
   /** "Table 2" for a fact summarising a numbered table or figure, "Table" for one without a number. */
   tag?: string;
@@ -77,7 +77,7 @@ export function mapGraph(json: string | null): MapGraph | null {
   const depth = claimDepths(raws, [...links.values()]);
   const deepest = Math.max(0, ...depth.values());
   const columnOf = (id: string, layer: Layer) =>
-    layer === 'R' ? 0 : layer === 'C' ? 1 + (depth.get(id) ?? 0) : layer === 'F' ? 2 + deepest : 3 + deepest;
+    layer === 'R' ? 0 : layer === 'C' ? 1 + deepest - (depth.get(id) ?? 0) : layer === 'F' ? 2 + deepest : 3 + deepest;
   const nodes = raws.map(([raw, layer]): GraphNode => {
     const id = raw.id as string;
     return { id, layer, column: columnOf(id, layer), tag: tagOf(raw, layer), item: itemOf(raw, layer) };
@@ -91,8 +91,24 @@ function basisOf(raw: Raw): LinkKind {
 }
 
 function tagOf(raw: Raw, layer: Layer): string | undefined {
-  if (layer !== 'F' || (raw.kind !== 'table' && raw.kind !== 'figure')) return undefined;
-  return text(raw.label) ?? (raw.kind === 'table' ? 'Table' : 'Figure');
+  if (layer !== 'F') return undefined;
+  const kind = raw.kind ?? legacyKind(raw);
+  if (kind !== 'table' && kind !== 'figure') return undefined;
+  return text(raw.label) ?? titleLabel(text(raw.anchor) ?? '') ?? (kind === 'table' ? 'Table' : 'Figure');
+}
+
+/**
+ * Maps written before `kind` marked a table's or figure's fact with `from_table`:
+ * a figure when its title opens with "Figure", else a table, as the backend reads them.
+ */
+function legacyKind(raw: Raw): 'table' | 'figure' | undefined {
+  if (raw.from_table !== true) return undefined;
+  return /^f/i.test(titleLabel(text(raw.anchor) ?? '') ?? '') ? 'figure' : 'table';
+}
+
+/** The number a table's or figure's title opens with ("Table 2"), as the backend's `title_label` finds it. */
+function titleLabel(title: string): string | undefined {
+  return title.match(/^\W*((?:Table|Figure|Exhibit|Chart)\s+[A-Z]?[\d.]*\d[a-z]?)/i)?.[1];
 }
 
 /** The card's fields, as the Map tab's card shows them. */

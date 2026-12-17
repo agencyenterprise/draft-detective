@@ -3,7 +3,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
-import { MAP_GRAPH_ID, scrollToGraph, useGraphLink } from './graph-link';
+import { MAP_GRAPH_ID, scrollToGraph, useGraphLink, viewOf } from './graph-link';
 import type { FileLink } from './live-report-state';
 import { MAP_JSON } from './reasoning-map';
 import { Doc } from './step-parts';
@@ -26,10 +26,14 @@ export function MapView({ markdown, json, onFileLink }: MapViewProps) {
   // A pill asking for an item in the graph opens the Graph tab, once per request.
   const { focus } = useGraphLink();
   const [tab, setTab] = useState(focus ? 'graph' : 'map');
+  // The graph's view lives here, not in the graph, which unmounts with its tab:
+  // coming back to the tab finds it as it was left, and a request applies once.
+  const [graphView, setGraphView] = useState(() => viewOf(focus));
   const [shownFocus, setShownFocus] = useState(focus?.seq);
   if (focus && focus.seq !== shownFocus) {
     setShownFocus(focus.seq);
     setTab('graph');
+    setGraphView(viewOf(focus));
   }
   const map = <Doc markdown={markdown} onFileLink={onFileLink} />;
   if (!json) return map;
@@ -47,7 +51,7 @@ export function MapView({ markdown, json, onFileLink }: MapViewProps) {
       </TabsList>
       <TabsContent value="map">{map}</TabsContent>
       <TabsContent value="graph" id={MAP_GRAPH_ID} className="scroll-mb-8">
-        <MapGraphView json={json} />
+        <MapGraphView json={json} view={graphView} onView={setGraphView} />
       </TabsContent>
       <TabsContent value="json">
         <p className="text-muted-foreground mb-2 text-sm">

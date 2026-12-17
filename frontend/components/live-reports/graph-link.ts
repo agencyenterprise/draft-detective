@@ -12,6 +12,21 @@ export interface GraphFocus {
   seq: number;
 }
 
+/** What the graph shows: one item's chain alone, if any, and the item whose card is open. */
+export interface GraphView {
+  isolated: string | null;
+  selected: string | null;
+  /** The request it opened on, so asking again for the same item draws it afresh. */
+  seq?: number;
+}
+
+export const WHOLE_MAP: GraphView = { isolated: null, selected: null };
+
+/** The view a request opens: the item's chain alone, its card open. */
+export function viewOf(focus: GraphFocus | null): GraphView {
+  return focus ? { isolated: focus.id, selected: focus.id, seq: focus.seq } : WHOLE_MAP;
+}
+
 export interface GraphLink {
   /** Opens an item in the graph; null when the run has no graph to open yet. */
   open: ((id: string) => void) | null;

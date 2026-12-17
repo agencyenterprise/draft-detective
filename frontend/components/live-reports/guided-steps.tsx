@@ -2,7 +2,7 @@
 
 import { cn } from '@/lib/utils';
 import { Check } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   FILE_OF,
   fileContent,
@@ -80,6 +80,8 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
   // A map item a pill asked to see in the graph. Leaving for another step drops it,
   // so coming back to the map opens on the map as usual.
   const [graphFocus, setGraphFocus] = useState<GraphFocus | null>(null);
+  // Numbers requests for the page's life: a request after focus was cleared must still read as new.
+  const requests = useRef(0);
   const goTo = (step: Step | null) => {
     setViewing(step);
     setGraphFocus(null);
@@ -91,7 +93,8 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
     open: hasGraph
       ? (id) => {
           setViewing(mapAt < current ? 'map' : null);
-          setGraphFocus((was) => ({ id, seq: (was?.seq ?? 0) + 1 }));
+          requests.current += 1;
+          setGraphFocus({ id, seq: requests.current });
           scrollToGraph();
         }
       : null,

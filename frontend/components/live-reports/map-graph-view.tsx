@@ -14,7 +14,7 @@ import {
 import { useTheme } from 'next-themes';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { scrollToGraph, useGraphLink, type GraphFocus } from './graph-link';
+import { scrollToGraph, WHOLE_MAP, type GraphView } from './graph-link';
 import { GraphCard } from './map-graph-card';
 import {
   chainLinks,
@@ -38,30 +38,17 @@ const CHAIN_PADDING = { top: '72px', bottom: '100px', left: '24px', right: '360p
 const CHAIN_MARGINS = { top: 72, right: 360, bottom: 100, left: 24 };
 const MINIMAP_COLORS: Record<Layer, string> = { R: '#8b5cf6', C: '#0ea5e9', F: '#10b981', D: '#f59e0b' };
 
-/** Which chain the graph shows alone, if any, and the item to open first. */
-interface View {
-  isolated: string | null;
-  selected: string | null;
-  /** The pill request it opened on, so asking again for the same item opens it afresh. */
-  seq?: number;
-}
-
-/** The view a pill's request opens: the item's chain alone, its card open. */
-function viewFor(graph: MapGraph | null, focus: GraphFocus | null): View {
-  if (!focus || !graph?.nodes.some((n) => n.id === focus.id)) return { isolated: null, selected: null };
-  return { isolated: focus.id, selected: focus.id, seq: focus.seq };
+interface MapGraphViewProps {
+  json: string;
+  view: GraphView;
+  onView: (view: GraphView) => void;
 }
 
 /** The reasoning map as a graph: recommendations on the left, down to the data on the right. */
-export function MapGraphView({ json }: { json: string }) {
+export function MapGraphView({ json, view: asked, onView }: MapGraphViewProps) {
   const graph = useMemo(() => mapGraph(json), [json]);
-  const { focus } = useGraphLink();
-  const [view, setView] = useState<View>(() => viewFor(graph, focus));
-  const [shownFocus, setShownFocus] = useState(focus?.seq);
-  if (focus && focus.seq !== shownFocus) {
-    setShownFocus(focus.seq);
-    setView(viewFor(graph, focus));
-  }
+  // A request for an item the map doesn't hold shows the whole map.
+  const view = asked.isolated && !graph?.nodes.some((n) => n.id === asked.isolated) ? WHOLE_MAP : asked;
   // Full window: the graph moves to the top of the page, above everything, until Escape.
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
@@ -91,10 +78,9 @@ export function MapGraphView({ json }: { json: string }) {
         <Canvas
           graph={graph}
           view={view}
-          onView={setView}
+          onView={onView}
           expanded={expanded}
-          onExpand={(on, selected) => {
-            setView({ ...view, selected });
+          onExpand={(on) => {
             setExpanded(on);
             // Back on the page, where the graph was.
             if (!on) scrollToGraph();
@@ -109,11 +95,11 @@ export function MapGraphView({ json }: { json: string }) {
 
 interface CanvasProps {
   graph: MapGraph;
-  view: View;
-  onView: (view: View) => void;
+  view: GraphView;
+  onView: (view: GraphView) => void;
   expanded: boolean;
-  /** Fills the window, or goes back to the page, keeping the item open. */
-  onExpand: (expanded: boolean, selected: string | null) => void;
+  /** Fills the window, or goes back to the page. */
+  onExpand: (expanded: boolean) => void;
 }
 
 function Canvas({ graph, view, onView, expanded, onExpand }: CanvasProps) {
@@ -127,7 +113,9 @@ function Canvas({ graph, view, onView, expanded, onExpand }: CanvasProps) {
   );
   const points = useMemo(() => layoutGraph(shown), [shown]);
   const spots = useMemo(() => weakSpots(graph), [graph]);
-  const [selected, setSelected] = useState(view.selected);
+  // The open item is part of the view, so it stays open across a new size or a return to the tab.
+  const selected = view.selected;
+  const setSelected = (id: string | null) => onView({ ...view, selected: id });
   const [hovered, setHovered] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState(0);
@@ -211,7 +199,7 @@ function Canvas({ graph, view, onView, expanded, onExpand }: CanvasProps) {
           isolated={view.isolated}
           onWhole={() => onView({ isolated: null, selected })}
           expanded={expanded}
-          onExpand={(on) => onExpand(on, selected)}
+          onExpand={onExpand}
         />
       </Panel>
       {node && (

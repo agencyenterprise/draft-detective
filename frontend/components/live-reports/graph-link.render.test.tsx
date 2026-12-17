@@ -1,14 +1,23 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderInto } from '@/lib/test-render';
-import { GraphLinkProvider, type GraphLink } from './graph-link';
+import { GraphLinkProvider, type GraphLink, type GraphView } from './graph-link';
 import { MapView } from './map-view';
 import { ReferencesProvider } from './reference-pill';
 import { planCatalog } from './references';
 import { Doc } from './step-parts';
 
 // The graph itself needs a browser's layout; these tests are about getting to it.
-vi.mock('./map-graph-view', () => ({ MapGraphView: () => <p>graph</p> }));
+vi.mock('./map-graph-view', () => ({
+  MapGraphView: ({ view, onView }: { view: GraphView; onView: (view: GraphView) => void }) => (
+    <div>
+      <p data-testid="chain">{view.isolated ?? 'whole map'}</p>
+      <button type="button" onClick={() => onView({ isolated: null, selected: null })}>
+        Whole map
+      </button>
+    </div>
+  ),
+}));
 
 const MAP = '- **C1 (Results).** Offices stay empty. Rests on F1.\n- **F1 (Results).** Vacancy rose to 20 percent.';
 const PLAN = '- **A1 (on C1’s premise that offices stay empty).** Check the vacancy series.';
@@ -69,6 +78,21 @@ describe('the map step', () => {
     const asked = await renderInto(mapView({ open: null, focus: { id: 'C1', seq: 1 } }));
     expect(selected()).toBe('Graph');
     await asked.unmount();
+  });
+
+  it("keeps the reader's own view when they leave the Graph tab and come back", async () => {
+    const chain = () => document.body.querySelector('[data-testid="chain"]')?.textContent;
+    const choose = (name: string) =>
+      act(async () => {
+        tab(name)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      });
+    const page = await renderInto(mapView({ open: null, focus: { id: 'C1', seq: 1 } }));
+    expect(chain()).toBe('C1');
+    await click(button('Whole map'));
+    await choose('Map');
+    await choose('Graph');
+    expect(chain()).toBe('whole map');
+    await page.unmount();
   });
 
   it('opens the graph again for a new request after the reader went back to the map', async () => {
