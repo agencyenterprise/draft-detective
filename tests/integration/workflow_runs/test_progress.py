@@ -19,6 +19,7 @@ from lib.services.workflow_runs.progress import (
     increment_and_complete_if_done,
     update_progress,
 )
+from lib.services.workflow_runs.service import cancel_workflow_run
 from tests.integration.workflow_runs.queue_support import Seeder
 
 
@@ -375,7 +376,9 @@ async def test_cancel_workflow_progress_completes_incomplete_entries(
         total_steps=3,
     )
 
-    await cancel_workflow_progress(project_id, WorkflowRunType.DOCUMENT_PROCESSING)
+    await cancel_workflow_progress(
+        project_id, WorkflowRunType.DOCUMENT_PROCESSING, workflow_run_id
+    )
 
     entries = await _progress_for(workflow_run_id)
     assert len(entries) == 2
@@ -399,7 +402,9 @@ async def test_cancel_workflow_progress_is_noop_when_all_already_complete(
     await _complete_progress(progress_id)
 
     # Should not raise even though there's nothing left to complete
-    await cancel_workflow_progress(project_id, WorkflowRunType.DOCUMENT_PROCESSING)
+    await cancel_workflow_progress(
+        project_id, WorkflowRunType.DOCUMENT_PROCESSING, workflow_run_id
+    )
 
     entries = await _progress_for(workflow_run_id)
     assert entries[0].completed_at is not None
@@ -437,7 +442,9 @@ async def test_cancel_workflow_progress_does_not_affect_different_type(
             total_steps=2,
         )
 
-        await cancel_workflow_progress(project_id, WorkflowRunType.DOCUMENT_PROCESSING)
+        await cancel_workflow_progress(
+            project_id, WorkflowRunType.DOCUMENT_PROCESSING, workflow_run_id
+        )
 
         target_entries = await _progress_for(workflow_run_id)
         other_entries = await _progress_for(other_run_id)
@@ -493,7 +500,9 @@ async def test_cancel_workflow_progress_clears_stuck_progress_from_previous_runs
             total_steps=2,
         )
 
-        await cancel_workflow_progress(project_id, WorkflowRunType.RECOMMENDATION_CHECK)
+        await cancel_workflow_progress(
+            project_id, WorkflowRunType.RECOMMENDATION_CHECK, current_run_id
+        )
 
         previous_entries = await _progress_for(previous_run_id)
         current_entries = await _progress_for(current_run_id)
@@ -512,6 +521,22 @@ async def test_cancel_workflow_progress_clears_stuck_progress_from_previous_runs
                 if run:
                     await session.delete(run)
             await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_ending_a_queued_run_leaves_the_running_runs_progress_open(seeder):
+    """Cancelling a run queued behind a running one of its type keeps that run's progress."""
+    running = await seeder.run(WorkflowRunStatus.RUNNING, 5)
+    queued = await seeder.run(WorkflowRunStatus.PENDING, 1)
+    await _start_progress(
+        uuid.UUID(running), "Download", ProgressLevel.NODE, total_steps=4
+    )
+
+    await cancel_workflow_run(queued, str(seeder.project_id))
+
+    assert await seeder.status(running) == WorkflowRunStatus.RUNNING
+    entries = await _progress_for(uuid.UUID(running))
+    assert entries[0].completed_at is None
 
 
 @pytest.mark.asyncio
@@ -535,7 +560,7 @@ async def test_cancel_workflow_progress_for_one_run_leaves_its_siblings(
     await _start_progress(sibling_run, "Review", ProgressLevel.NODE, total_steps=2)
 
     await cancel_workflow_progress(
-        seeder.project_id, WorkflowRunType.REVIEW_ASSISTANT, only_run_id=ended_run
+        seeder.project_id, WorkflowRunType.REVIEW_ASSISTANT, ended_run
     )
 
     [ended] = await _progress_for(ended_run)
