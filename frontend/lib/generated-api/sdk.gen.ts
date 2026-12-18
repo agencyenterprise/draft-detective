@@ -125,6 +125,9 @@ import type {
   GetLiveReportCostApiLiveReportsThreadIdCostGetData,
   GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
   GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
+  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetData,
+  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors,
+  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetData,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetErrors,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetResponses,
@@ -952,6 +955,32 @@ export const listLiveReportFilesApiLiveReportsThreadIdFilesGet = <ThrowOnError e
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/live-reports/{thread_id}/files',
+    ...options,
+  });
+
+/**
+ * Get Live Report Document
+ *
+ * Where the live report's document stands, for a page whose start didn't finish:
+ * whether it can start now, should wait, or has nothing to start from.
+ */
+export const getLiveReportDocumentApiLiveReportsThreadIdDocumentGet = <ThrowOnError extends boolean = true>(
+  options: Options<GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetData, ThrowOnError>,
+): RequestResult<
+  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses,
+  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses,
+    GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{thread_id}/document',
     ...options,
   });
 

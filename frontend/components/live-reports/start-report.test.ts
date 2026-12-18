@@ -19,7 +19,7 @@ vi.mock('@/lib/generated-api', () => ({
 }));
 vi.mock('@/lib/hooks/upload', () => upload);
 
-import { READ_POLL_MS, READ_TIMEOUT_MS, startReport, waitUntilRead } from './start-report';
+import { READ_POLL_MS, READ_TIMEOUT_MS, ReadTimeout, stalledAction, startReport, waitUntilRead } from './start-report';
 
 const FILE = new File(['%PDF'], 'report.pdf', { type: 'application/pdf' });
 const status = (value: string) => ({ run: { status: value } });
@@ -44,7 +44,7 @@ describe('startReport', () => {
     const stages: string[] = [];
     const id = await startReport(FILE, (stage) => stages.push(stage.label));
 
-    expect(id).toBe('t1');
+    expect(id).toEqual({ id: 't1', read: true });
     expect(api.createProjectEndpointApiProjectsPost).toHaveBeenCalledWith({
       body: { title: 'report.pdf', kind: 'live_report' },
     });
@@ -89,6 +89,18 @@ describe('startReport', () => {
     expect(api.deleteProjectEndpointApiProjectProjectIdDelete).toHaveBeenCalledWith({ path: { project_id: 'p1' } });
   });
 
+  it('keeps a live report whose report is still being read when the page stops waiting', async () => {
+    vi.useFakeTimers();
+    api.getWorkflowStateApiWorkflowsWorkflowRunIdGet.mockResolvedValue(status('running'));
+
+    const started = startReport(FILE, () => {});
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + READ_POLL_MS * 2);
+
+    expect(await started).toEqual({ id: 't1', read: false });
+    expect(api.deleteThreadApiChatThreadsThreadIdDelete).not.toHaveBeenCalled();
+    expect(api.deleteProjectEndpointApiProjectProjectIdDelete).not.toHaveBeenCalled();
+  });
+
   it("shows the start's own error when the clean-up fails too", async () => {
     upload.uploadSingleFile.mockRejectedValue(new Error('offline'));
     api.deleteThreadApiChatThreadsThreadIdDelete.mockRejectedValue(new Error('gone'));
@@ -120,12 +132,12 @@ describe('waitUntilRead', () => {
     await expect(waitUntilRead('run1', 'report.pdf')).rejects.toThrow(`"report.pdf" couldn't be read`);
   });
 
-  it('gives up after the timeout', async () => {
+  it('stops waiting after the timeout', async () => {
     vi.useFakeTimers();
     api.getWorkflowStateApiWorkflowsWorkflowRunIdGet.mockResolvedValue(status('running'));
 
     const read = waitUntilRead('run1', 'report.pdf');
-    const failed = expect(read).rejects.toThrow('taking too long');
+    const failed = expect(read).rejects.toBeInstanceOf(ReadTimeout);
     await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + READ_POLL_MS * 2);
     await failed;
   });
@@ -133,5 +145,15 @@ describe('waitUntilRead', () => {
   it('fails at once when no reading started', async () => {
     await expect(waitUntilRead(undefined, 'report.pdf')).rejects.toThrow("processing didn't start");
     expect(api.getWorkflowStateApiWorkflowsWorkflowRunIdGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('stalledAction', () => {
+  it('waits while the report is read, starts once read, and offers to delete one with nothing to start from', () => {
+    expect(stalledAction(null)).toBe('wait');
+    expect(stalledAction('reading')).toBe('wait');
+    expect(stalledAction('ready')).toBe('start');
+    expect(stalledAction('missing')).toBe('delete');
+    expect(stalledAction('failed')).toBe('delete');
   });
 });

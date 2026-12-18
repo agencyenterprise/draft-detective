@@ -3248,6 +3248,18 @@ export type LinkReferenceFileResponse = {
 };
 
 /**
+ * LiveReportDocumentResponse
+ */
+export type LiveReportDocumentResponse = {
+  /**
+   * State
+   *
+   * Where the report stands in its project: missing (never fully uploaded), reading, failed (couldn't be read) or ready.
+   */
+  state: 'missing' | 'reading' | 'failed' | 'ready';
+};
+
+/**
  * LiveReportFileResponse
  *
  * One of the files, as it stands now. ``name`` is relative to the live
@@ -6866,6 +6878,38 @@ export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses = {
 
 export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponse =
   ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses[keyof ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses];
+
+export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetData = {
+  body?: never;
+  path: {
+    /**
+     * Thread Id
+     */
+    thread_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{thread_id}/document';
+};
+
+export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetError =
+  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors[keyof GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors];
+
+export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: LiveReportDocumentResponse;
+};
+
+export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponse =
+  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses[keyof GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses];
 
 export type GetLiveReportCostApiLiveReportsThreadIdCostGetData = {
   body?: never;

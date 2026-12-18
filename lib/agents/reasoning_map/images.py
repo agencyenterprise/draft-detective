@@ -53,11 +53,9 @@ def _has_image(lines: list[str], first: int, last: int) -> bool:
 
 
 def _referred_to(lines: list[str], label: str, first: int, last: int) -> bool:
-    """Whether the report's body names the figure: "Figure 1 gives…". Its own title,
-    any other caption-like line opening with it (a list of figures), and the alt
-    text of an image don't count."""
-
-    mention = re.compile(rf"\b{re.escape(label)}(?![\d.]*\d)", re.I)
+    """Whether the report's body names the figure: "Figure 1 gives…", "Fig. 1",
+    "Figures 1 and 2", "Figs. 1–3". Its own title, any other caption-like line
+    opening with it (a list of figures), and the alt text of an image don't count."""
 
     def body(i: int, line: str) -> bool:
         text = line.strip()
@@ -69,4 +67,33 @@ def _referred_to(lines: list[str], label: str, first: int, last: int) -> bool:
         )
         return not caption
 
-    return any(mention.search(line) for i, line in enumerate(lines) if body(i, line))
+    return any(_names(line, label) for i, line in enumerate(lines) if body(i, line))
+
+
+_NUMBER = r"[A-Z]?[\d.]*\d[a-z]?"
+_SEPARATOR = r"\s*(,|and|&|to|–|—|-)\s*"
+_RANGE = {"to", "–", "—", "-"}
+
+
+def _names(line: str, label: str) -> bool:
+    """Whether ``line`` names ``label``'s figure, alone or in a list or range."""
+
+    word, _, number = label.rpartition(" ")
+    prefix = (
+        r"fig(?:ure)?s?\.?" if word.lower() == "figure" else rf"{re.escape(word)}s?"
+    )
+    mention = re.compile(
+        rf"\b{prefix}\s+({_NUMBER}(?:{_SEPARATOR}{_NUMBER})*)(?![\d.]*\d)", re.I
+    )
+    return any(number.lower() in _numbers(m.group(1)) for m in mention.finditer(line))
+
+
+def _numbers(listed: str) -> set[str]:
+    """The figure numbers a list names: "1, 2 and 4" and "1–3" both name 2."""
+
+    parts = re.split(_SEPARATOR, listed)
+    numbers = {part.lower() for part in parts[::2]}
+    for low, sep, high in zip(parts[:-2:2], parts[1::2], parts[2::2], strict=False):
+        if sep in _RANGE and low.isdigit() and high.isdigit():
+            numbers |= {str(n) for n in range(int(low), int(high) + 1)}
+    return numbers

@@ -5,6 +5,8 @@ to it."""
 
 from typing import Any
 
+import pytest
+
 from lib.agents.reasoning_map.checks import check_map
 from lib.agents.reasoning_map.render import render_map
 from lib.agents.reasoning_map.schema import ReasoningMap
@@ -125,3 +127,29 @@ def test_only_the_body_refers_to_a_figure() -> None:
     problems = _check(_fact(), report)
 
     assert any("never refers to Figure 1" in p for p in problems)
+
+
+@pytest.mark.parametrize(
+    "mention",
+    [
+        "As Fig. 1 shows, the North is burdened.",
+        "The regions differ (see Fig. 1).",
+        "Figures 1 and 2 compare the regions.",
+        "Figs. 1–3 compare the regions.",
+        "Figures 3, 1 and 4 compare the regions.",
+    ],
+)
+def test_a_short_or_plural_reference_counts(mention: str) -> None:
+    report = REPORT + _figure(referred=False).replace("The regions differ.", mention)
+
+    assert _check(_fact(), report) == []
+
+
+def test_another_figures_number_in_a_list_is_no_reference() -> None:
+    report = REPORT + _figure(referred=False).replace(
+        "The regions differ.", "Figures 2 and 12 compare the regions."
+    )
+
+    (problem,) = _check(_fact(), report)
+
+    assert "never refers to Figure 1" in problem

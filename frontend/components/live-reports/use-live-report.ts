@@ -6,7 +6,9 @@ import { streamChatTurn } from '@/lib/chat/stream';
 import type { ChatMessage } from '@/lib/chat/turn';
 import {
   cancelChatTurnApiChatThreadsThreadIdCancelPost,
+  deleteThreadApiChatThreadsThreadIdDelete,
   getLiveReportCostApiLiveReportsThreadIdCostGet,
+  getLiveReportDocumentApiLiveReportsThreadIdDocumentGet,
   getThreadApiChatThreadsThreadIdGet,
   listLiveReportFilesApiLiveReportsThreadIdFilesGet,
 } from '@/lib/generated-api';
@@ -14,7 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { authorQuestions, FILE_OF, fileContent, MESSAGES, researchItems, type Exchange } from './live-report-state';
 import { finishesMapAlone, intakeTime, missingOutputs, stepOf } from './run-step';
-import { startReport, type StartStage } from './start-report';
+import { READ_POLL_MS, startReport, type StartStage } from './start-report';
 import { forgetStop, rememberStop, stoppedOn } from './stopped-turns';
 
 export const liveReportKey = (threadId: string | null) => ['live-report', threadId] as const;
@@ -147,6 +149,15 @@ export function useLiveReport(threadId: string | null) {
   });
 
   const conversation = conversationOf(messages.data ?? []);
+  // A start the page didn't finish: the report is in its project and nothing was sent.
+  // Asks where its report stands, again while it's being read.
+  const stalled = Boolean(thread.data?.project_id) && messages.isSuccess && conversation.length === 0 && !working;
+  const document = useQuery({
+    queryKey: [...liveReportKey(threadId), 'document'],
+    queryFn: () => getLiveReportDocumentApiLiveReportsThreadIdDocumentGet({ path: { thread_id: threadId! } }),
+    enabled: enabled && stalled,
+    refetchInterval: (query) => (query.state.data?.state === 'reading' ? READ_POLL_MS : false),
+  });
   const sent = conversation.filter((m) => m.from === 'you').map((m) => m.text);
   const lastReply = conversation.at(-1)?.from === 'agent' ? conversation.at(-1)?.text : undefined;
   const fileList = files.data ?? [];
@@ -209,6 +220,8 @@ export function useLiveReport(threadId: string | null) {
     working,
     /** What a new report's start is doing, for the upload box; null once it's sent. */
     starting: threadId === null ? (startStage?.label ?? null) : null,
+    /** Where a stalled start's report stands in its project; null unless the start stalled. */
+    readState: stalled ? (document.data?.state ?? null) : null,
     /** The project holding the report's document, files and images; null until the report is open. */
     projectId: thread.data?.project_id ?? null,
     error: errors[key] ?? null,
@@ -242,6 +255,17 @@ export function useLiveReport(threadId: string | null) {
       }
       await refresh();
     },
+    /** Delete this live report, which deletes its project, files and all; whether it did. */
+    async remove(): Promise<boolean> {
+      if (!threadId) return false;
+      try {
+        await deleteThreadApiChatThreadsThreadIdDelete({ path: { thread_id: threadId } });
+        return true;
+      } catch (caught) {
+        setError(threadId, getErrorMessage(caught, "The live report couldn't be deleted. Try again."));
+        return false;
+      }
+    },
     /**
      * Start a new live report from a document: upload it to the live report's project,
      * wait until it has been read, then send the first turn, which reads it from there.
@@ -250,11 +274,12 @@ export function useLiveReport(threadId: string | null) {
       setError(NEW, null);
       setSending(NEW, true);
       try {
-        const id = await startReport(file, setStartStage);
+        const { id, read } = await startReport(file, setStartStage);
         setSending(NEW, false);
         setStartStage(null);
         onCreated(id);
-        await send(MESSAGES.start, id);
+        // Not read in time: the live report waits for it, and offers Start once it's read.
+        if (read) await send(MESSAGES.start, id);
       } catch (caught) {
         setError(NEW, getErrorMessage(caught, `Could not read "${file.name}".`));
         setSending(NEW, false);

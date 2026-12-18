@@ -711,9 +711,20 @@ class TestLiveReportProjects:
         (call,) = calls
         assert call["attachments"] == [DOCUMENT, ChatAttachment(**extra)]
 
-    def test_a_report_still_being_read_holds_the_first_turn(self) -> None:
-        response, calls, _ = self._stream(messages=[], document=DocumentNotReady())
-        assert response.status_code == 409
+    @pytest.mark.parametrize(
+        ("state", "code", "says"),
+        [
+            ("reading", 409, "still being read"),
+            ("missing", 422, "never finished uploading"),
+            ("failed", 422, "couldn't be read"),
+        ],
+    )
+    def test_a_report_not_ready_holds_the_first_turn_and_says_why(
+        self, state: str, code: int, says: str
+    ) -> None:
+        response, calls, _ = self._stream(messages=[], document=DocumentNotReady(state))  # type: ignore[arg-type]
+        assert response.status_code == code
+        assert says in response.json()["detail"]
         assert calls == []
 
     def test_a_live_report_without_a_project_is_refused(self) -> None:

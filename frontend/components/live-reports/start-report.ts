@@ -27,14 +27,35 @@ export const READ_TIMEOUT_MS = 10 * 60_000;
 /** What the page shows while the report starts. */
 export type StartStage = { label: string };
 
+/** A started live report, and whether its report was read in time to send the first turn. */
+export type Started = { id: string; read: boolean };
+
+/** Reading took longer than the page waits; the run goes on. */
+export class ReadTimeout extends Error {}
+
+/** Where a live report's document stands in its project (`GET /api/live-reports/{id}/document`). */
+export type ReadState = 'missing' | 'reading' | 'failed' | 'ready';
+
+/**
+ * What a live report whose start didn't finish offers: wait while its report is
+ * read, start once it's read, or delete it when the report never arrived or
+ * couldn't be read. Not known yet counts as reading.
+ */
+export function stalledAction(state: ReadState | null): 'wait' | 'start' | 'delete' {
+  if (state === 'ready') return 'start';
+  if (state === 'missing' || state === 'failed') return 'delete';
+  return 'wait';
+}
+
 /**
  * Uploads `file` into a new live report's project, waits until it has been read,
- * and returns the live report's id. The live report is created first, right after
+ * and returns the live report's id. When reading takes longer than the page waits,
+ * the live report is kept, unread, to start once it's read. It is created first, right after
  * its project: a start the page doesn't finish (a closed tab) leaves a live report
  * the person can see and start again, never a hidden project. A failure on the way
  * deletes the live report, and its project with it.
  */
-export async function startReport(file: File, onStage: (stage: StartStage) => void): Promise<string> {
+export async function startReport(file: File, onStage: (stage: StartStage) => void): Promise<Started> {
   onStage({ label: 'Uploading the report…' });
   const { project } = await createProjectEndpointApiProjectsPost({
     body: { title: file.name, kind: ProjectKind.LiveReport },
@@ -55,8 +76,10 @@ export async function startReport(file: File, onStage: (stage: StartStage) => vo
       body: { project_id: project.id, workflow_types: [WorkflowRunType.DocumentProcessing] },
     });
     await waitUntilRead(started.workflow_run_ids[0], file.name);
-    return thread.id;
+    return { id: thread.id, read: true };
   } catch (caught) {
+    // A slow read is still running: keep the live report, which offers Start once it's read.
+    if (caught instanceof ReadTimeout && threadId) return { id: threadId, read: false };
     await discard(project.id, threadId);
     throw caught;
   }
@@ -85,7 +108,7 @@ export async function waitUntilRead(runId: string | undefined, name: string): Pr
     if (run.status === WorkflowRunStatus.Failed || run.status === WorkflowRunStatus.Cancelled) {
       throw new Error(`"${name}" couldn't be read. Check that it's a PDF or DOCX that opens, then try again.`);
     }
-    if (Date.now() > deadline) throw new Error(`Reading "${name}" is taking too long. Try again later.`);
+    if (Date.now() > deadline) throw new ReadTimeout(`Reading "${name}" is taking a while.`);
     await new Promise((resolve) => setTimeout(resolve, READ_POLL_MS));
   }
 }

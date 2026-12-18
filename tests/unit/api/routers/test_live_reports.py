@@ -123,3 +123,22 @@ def test_a_report_that_recorded_no_calls_has_no_cost() -> None:
 
     assert response.status_code == 200
     assert response.json() is None
+
+
+def test_the_document_says_where_the_report_stands_in_its_project() -> None:
+    thread = _thread(ChatThreadKind.LIVE_REPORT)
+    thread.project_id = uuid.uuid4()
+    with (
+        patch.object(
+            live_reports.chat_thread_service,
+            "get_thread",
+            AsyncMock(return_value=thread),
+        ),
+        patch.object(
+            live_reports, "read_state", AsyncMock(return_value="reading")
+        ) as read,
+    ):
+        response = _client().get(f"/api/live-reports/{THREAD_ID}/document")
+
+    assert response.json() == {"state": "reading"}
+    read.assert_awaited_once_with(thread.project_id)

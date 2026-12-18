@@ -19,6 +19,7 @@ from lib.models.chat_thread import ChatThread, ChatThreadKind
 from lib.models.user import User
 from lib.services import chat_thread_service
 from lib.services.chat.thread_state import list_thread_files, load_thread_values
+from lib.services.live_report_projects import ReadState, read_state
 from lib.services.workflow_runs.cost.breakdown import CostBreakdown
 
 router = APIRouter(prefix="/api/live-reports", tags=["live-reports"])
@@ -61,6 +62,29 @@ async def list_live_report_files(
         )
         for path, file in files.items()
     ]
+
+
+class LiveReportDocumentResponse(BaseModel):
+    state: ReadState = Field(
+        description=(
+            "Where the report stands in its project: missing (never fully uploaded), "
+            "reading, failed (couldn't be read) or ready."
+        )
+    )
+
+
+@router.get("/{thread_id}/document", response_model=LiveReportDocumentResponse)
+async def get_live_report_document(
+    thread_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+) -> LiveReportDocumentResponse:
+    """Where the live report's document stands, for a page whose start didn't finish:
+    whether it can start now, should wait, or has nothing to start from."""
+
+    thread = await _live_report(thread_id, current_user)
+    if thread.project_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return LiveReportDocumentResponse(state=await read_state(thread.project_id))
 
 
 @router.get("/{thread_id}/cost", response_model=CostBreakdown | None)

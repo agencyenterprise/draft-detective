@@ -69,6 +69,16 @@ from lib.services.users import get_user_decrypted_api_key
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
+# Why a live report's first turn can't start yet, by where its document stands.
+NOT_READY = {
+    "reading": "The report is still being read. Try again in a moment.",
+    "missing": "The report never finished uploading. Start a new live report from it.",
+    "failed": (
+        "The report couldn't be read. Start a new live report from a PDF or DOCX "
+        "that opens."
+    ),
+}
+
 # Sent with a 409 while another turn runs on the thread (``turn_claims.claim``).
 STILL_ANSWERING = "Draft Detective is still answering in this thread."
 
@@ -392,8 +402,10 @@ async def _first_turn_document(
         return [await project_document(thread.project_id)]
     except DocumentNotReady as error:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="The report is still being read. Try again in a moment.",
+            status_code=status.HTTP_409_CONFLICT
+            if error.state == "reading"
+            else status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=NOT_READY[error.state],
         ) from error
 
 

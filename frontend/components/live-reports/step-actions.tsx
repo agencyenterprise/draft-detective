@@ -1,7 +1,9 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, Square } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import {
   BRIEF_APPROVED,
   finishOutputsMessage,
@@ -12,7 +14,9 @@ import {
   type Outputs,
   type Step,
 } from './live-report-state';
+import { REPORT_LIST_KEY } from './report-picker';
 import { mapAction, outputsAction } from './run-step';
+import { stalledAction } from './start-report';
 import { RefineBox, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
 
@@ -76,8 +80,7 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
             (report.conversation.length ? (
               <Button onClick={() => report.send(MESSAGES.retryIntake)}>Try again</Button>
             ) : (
-              // A start the page didn't finish: the report is in its project, nothing was sent.
-              <Button onClick={() => report.send(MESSAGES.start)}>Start</Button>
+              <StalledStart report={report} />
             ))}
           {step === 'research' && !working && (
             <Button onClick={() => report.send(MESSAGES.resumeResearch)}>Resume the research</Button>
@@ -111,8 +114,9 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
             </Button>
           )}
           {step === 'outputs' && <OutputsActions report={report} />}
-          {/* On Upload, a reply to the agent's question (an undated report, say). */}
-          {(step !== 'research' || !working) && (
+          {/* On Upload, a reply to the agent's question (an undated report, say); a start that
+              didn't finish has no conversation to reply in yet. */}
+          {(step !== 'research' || !working) && (step !== 'upload' || report.conversation.length > 0) && (
             <RefineBox step={step === 'research' ? 'plan' : step} disabled={working} onSend={report.send} />
           )}
           {working && (
@@ -152,6 +156,31 @@ function OutputsActions({ report }: { report: LiveReport }) {
   return (
     <Button disabled={working} onClick={() => report.send(MESSAGES.approveOutputs)}>
       Approve
+    </Button>
+  );
+}
+
+/**
+ * A start the page didn't finish, its report in the project and nothing sent: start
+ * it once the report is read, or delete it when the report never arrived or couldn't
+ * be read. Nothing while it's being read.
+ */
+function StalledStart({ report }: { report: LiveReport }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const action = stalledAction(report.readState);
+  if (action === 'start') return <Button onClick={() => report.send(MESSAGES.start)}>Start</Button>;
+  if (action === 'wait') return null;
+  return (
+    <Button
+      variant="destructive"
+      onClick={async () => {
+        if (!(await report.remove())) return;
+        await queryClient.invalidateQueries({ queryKey: REPORT_LIST_KEY });
+        router.push('/live-reports');
+      }}
+    >
+      Delete this live report
     </Button>
   );
 }

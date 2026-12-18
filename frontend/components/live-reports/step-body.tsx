@@ -14,6 +14,7 @@ import {
 } from './live-report-state';
 import { MapView } from './map-view';
 import { mapJson } from './reasoning-map';
+import { stalledAction } from './start-report';
 import { Doc, ResearchProgress, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
 
@@ -37,11 +38,17 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
         </Notice>
       );
     }
-    // Uploaded, but the page that started it closed before the agent began.
+    // A start the page didn't finish: its report is in the project, nothing was sent.
     if (report.projectId && !report.working) {
+      const action = stalledAction(report.readState);
+      if (action === 'wait') return <Working label="Reading the report…" />;
+      if (action === 'start') {
+        return <Notice>The report has been read, but the live report didn&apos;t start. Start it now.</Notice>;
+      }
       return (
         <Notice>
-          This report was uploaded but its start didn&apos;t finish. Start it now, or start a new live report.
+          {report.readState === 'missing' ? 'The report never finished uploading.' : "The report couldn't be read."}{' '}
+          Delete this live report, and start a new one from a PDF or DOCX that opens.
         </Notice>
       );
     }
