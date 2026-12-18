@@ -28,8 +28,6 @@ from lib.services.workflow_runs.service import (
 )
 
 CLAIM = WorkflowRunType.CLAIM_REFERENCE_VALIDATION_V2
-# A workflow type whose manifest was removed; its old rows stay in workflow_runs.
-RETIRED_TYPE = "claim_substantiation"
 BASE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
 
@@ -65,7 +63,7 @@ class Seeder:
     async def runs(
         self,
         project: Project,
-        rows: Sequence[tuple[WorkflowRunType | str, WorkflowRunStatus]],
+        rows: Sequence[tuple[WorkflowRunType, WorkflowRunStatus]],
         *,
         revision: int = 1,
         state_json: dict | None = None,
@@ -225,16 +223,17 @@ async def test_include_state_loads_the_state_of_an_active_or_ended_run(seeder, s
 
 
 @pytest.mark.asyncio
-async def test_summaries_rank_each_type_and_drop_retired_workflows(seeder):
+async def test_summaries_give_each_type_its_most_relevant_run(seeder):
+    """A newer terminal run must not hide the one still working (retired
+    workflows are covered in test_retired_workflow_filtering.py)."""
     user = await seeder.user()
     project = await seeder.project(user)
-    _, running_id, processing_id, _ = await seeder.runs(
+    running_id, _newer_completed, processing_id = await seeder.runs(
         project,
         [
-            (CLAIM, WorkflowRunStatus.COMPLETED),
             (CLAIM, WorkflowRunStatus.RUNNING),
+            (CLAIM, WorkflowRunStatus.COMPLETED),
             (WorkflowRunType.DOCUMENT_PROCESSING, WorkflowRunStatus.COMPLETED),
-            (RETIRED_TYPE, WorkflowRunStatus.COMPLETED),
         ],
     )
 

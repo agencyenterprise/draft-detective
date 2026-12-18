@@ -1,7 +1,7 @@
 """Integration tests for workflow progress service."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
@@ -564,7 +564,7 @@ async def test_project_progress_lists_the_revisions_entries_oldest_first(seeder)
                     workflow_run_id=run_id,
                     name=name,
                     level=ProgressLevel.NODE,
-                    created_at=datetime(2026, 1, 1, 0, minute),
+                    created_at=datetime(2026, 1, 1, 0, minute, tzinfo=UTC),
                 )
             )
         await session.commit()

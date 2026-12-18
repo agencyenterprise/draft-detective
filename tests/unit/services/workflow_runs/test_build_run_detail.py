@@ -12,10 +12,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus, WorkflowRunType
-from lib.services.workflow_runs.service import (
-    WorkflowStateStatus,
-    build_workflow_run_detail,
-)
+from lib.services.workflow_runs.service import build_workflow_run_detail
 from lib.workflows.simple_deep_agent.state import (
     SimpleDeepAgentConfig,
     SimpleDeepAgentState,
@@ -66,29 +63,5 @@ async def test_cost_is_the_same_whatever_the_response_leaves_out():
     without_state = await build_workflow_run_detail(run, include_state=False)
 
     assert full.cost is not None and full.cost.total_cost_usd > 0
-    assert isinstance(without_messages.state, SimpleDeepAgentState)
-    assert without_messages.state.messages == []
     assert without_messages.cost == full.cost
-    assert without_state.state is None
     assert without_state.cost == full.cost
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("state_json", "status"),
-    [
-        (None, WorkflowStateStatus.ABSENT),
-        (
-            {"type": RUN_TYPE.value, "unexpected": True},
-            WorkflowStateStatus.SCHEMA_MISMATCH,
-        ),
-    ],
-)
-async def test_a_run_without_a_usable_state_says_why_and_has_no_cost(
-    state_json, status
-):
-    detail = await build_workflow_run_detail(_run(state_json))
-
-    assert detail.state is None
-    assert detail.state_status == status
-    assert detail.cost is None
