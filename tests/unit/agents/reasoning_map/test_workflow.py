@@ -148,6 +148,41 @@ def test_rewording_a_fact_can_match_another_without_losing_its_anchor() -> None:
     verify_ids(prior, revised)
 
 
+def test_swap_anchors_without_renumbering_the_facts() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    revised = prior.model_copy(deep=True)
+    first, second = revised.facts
+    first.anchor, second.anchor = second.anchor, first.anchor
+    verify_ids(prior, revised)
+
+
+def test_existing_fact_can_move_to_a_deleted_facts_anchor() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    revised = prior.model_copy(deep=True)
+    revised.facts[0].anchor = revised.facts.pop().anchor
+    verify_ids(prior, revised)
+
+
+def test_new_fact_can_use_an_anchor_vacated_by_a_surviving_fact() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    revised = prior.model_copy(deep=True)
+    first, second = revised.facts
+    revised.facts.append(
+        first.model_copy(update={"id": "F3", "text": "A new assertion"})
+    )
+    first.anchor = second.anchor
+    verify_ids(prior, revised)
+
+
+def test_swapping_ids_of_two_facts_sharing_an_anchor_is_still_renumbering() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    prior.facts[0].anchor = prior.facts[1].anchor
+    revised = prior.model_copy(deep=True)
+    revised.facts[0].id, revised.facts[1].id = "F2", "F1"
+    with pytest.raises(WorkflowAbortedError, match="renumbered"):
+        verify_ids(prior, revised)
+
+
 @pytest.mark.parametrize("survivor", ["F1", "F2"])
 def test_removing_either_duplicate_preserves_the_survivor(survivor: str) -> None:
     prior = ReasoningMap.model_validate(a_map())
