@@ -153,3 +153,15 @@ def test_another_figures_number_in_a_list_is_no_reference() -> None:
     (problem,) = _check(_fact(), report)
 
     assert "never refers to Figure 1" in problem
+
+
+def test_a_huge_range_costs_no_more_than_a_small_one() -> None:
+    report = REPORT + _figure(referred=False).replace(
+        "The regions differ.", "Figures 1 to 999999999999 compare the regions."
+    )
+
+    # Named as the range's first end; the range itself is never spelled out.
+    assert _check(_fact(), report) == []
+    huge = report.replace("Figures 1 to", "Figures 2 to")
+    (problem,) = _check(_fact(), huge)
+    assert "never refers to Figure 1" in problem

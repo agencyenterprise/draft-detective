@@ -85,15 +85,26 @@ def _names(line: str, label: str) -> bool:
     mention = re.compile(
         rf"\b{prefix}\s+({_NUMBER}(?:{_SEPARATOR}{_NUMBER})*)(?![\d.]*\d)", re.I
     )
-    return any(number.lower() in _numbers(m.group(1)) for m in mention.finditer(line))
+    return any(_lists(m.group(1), number) for m in mention.finditer(line))
 
 
-def _numbers(listed: str) -> set[str]:
-    """The figure numbers a list names: "1, 2 and 4" and "1–3" both name 2."""
+def _lists(listed: str, number: str) -> bool:
+    """Whether a list of figure numbers names ``number``: "1, 2 and 4" and "1–3" both
+    name 2. A range is read by its ends, never spelled out, so any range costs the same."""
 
     parts = re.split(_SEPARATOR, listed)
-    numbers = {part.lower() for part in parts[::2]}
+    if number.lower() in {part.lower() for part in parts[::2]}:
+        return True
+    if not number.isdigit():
+        return False
     for low, sep, high in zip(parts[:-2:2], parts[1::2], parts[2::2], strict=False):
-        if sep in _RANGE and low.isdigit() and high.isdigit():
-            numbers |= {str(n) for n in range(int(low), int(high) + 1)}
-    return numbers
+        if sep in _RANGE and _small(low) and _small(high):
+            if int(low) <= int(number) <= int(high):
+                return True
+    return False
+
+
+def _small(text: str) -> bool:
+    """A figure number short enough to compare as an integer."""
+
+    return text.isdigit() and len(text) <= 6
