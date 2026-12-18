@@ -37,6 +37,10 @@ Change can enter at any layer. A newer data release, a correction or a comparabl
 
 So the research checks data, facts and recommendations, which change in the world, and the arguments of the claims and recommendations that matter most, a recommendation's audience among them. The brief judges what those changes do to each claim and recommendation, and says for each where the change entered and why it does or doesn't change the conclusion. A fact doesn't get stronger or weaker: it stands, needs correcting, or has newer findings beside it. Only an argument, and so a claim or a recommendation, gets stronger or weaker.
 
+## Figures
+
+A report's figures may come with it as images. When you have a way to view images, look at a figure the text relies on to see what it shows, and pass it on to whoever works on that part of the report. A figure can carry facts of its own: a value the figure prints as a label (a data label on a bar or a point, a value written in a cell) counts, when the report's text refers to that figure. A value you estimate from a bar's height, a line's position or an axis doesn't. The reasoning map's steps say how a figure's facts are written.
+
 ## The steps
 
 Each step produces one file. Read a step's instructions when you start that step, not before.

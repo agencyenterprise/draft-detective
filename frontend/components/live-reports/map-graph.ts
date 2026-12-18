@@ -17,7 +17,7 @@ export interface GraphNode {
   layer: Layer;
   /** The column it's drawn in: a claim that another claim rests on sits to the right of it, nearer the evidence. */
   column: number;
-  /** "Table 2" for a fact summarising a numbered table or figure, "Table" for one without a number. */
+  /** "Table 2" for a fact summarising a numbered table or figure, "Table" for one without a number, "Figure 1 · image" for one read from its image. */
   tag?: string;
   item: PlanItem;
 }
@@ -91,24 +91,10 @@ function basisOf(raw: Raw): LinkKind {
 }
 
 function tagOf(raw: Raw, layer: Layer): string | undefined {
-  if (layer !== 'F') return undefined;
-  const kind = raw.kind ?? legacyKind(raw);
-  if (kind !== 'table' && kind !== 'figure') return undefined;
-  return text(raw.label) ?? titleLabel(text(raw.anchor) ?? '') ?? (kind === 'table' ? 'Table' : 'Figure');
-}
-
-/**
- * Maps written before `kind` marked a table's or figure's fact with `from_table`:
- * a figure when its title opens with "Figure", else a table, as the backend reads them.
- */
-function legacyKind(raw: Raw): 'table' | 'figure' | undefined {
-  if (raw.from_table !== true) return undefined;
-  return /^f/i.test(titleLabel(text(raw.anchor) ?? '') ?? '') ? 'figure' : 'table';
-}
-
-/** The number a table's or figure's title opens with ("Table 2"), as the backend's `title_label` finds it. */
-function titleLabel(title: string): string | undefined {
-  return title.match(/^\W*((?:Table|Figure|Exhibit|Chart)\s+[A-Z]?[\d.]*\d[a-z]?)/i)?.[1];
+  if (layer !== 'F' || !['table', 'figure', 'image'].includes(String(raw.kind))) return undefined;
+  const tag = text(raw.label) ?? (raw.kind === 'table' ? 'Table' : 'Figure');
+  // Its values come from the figure's image, not the text.
+  return raw.kind === 'image' ? `${tag} · image` : tag;
 }
 
 /** The card's fields, as the Map tab's card shows them. */

@@ -10,15 +10,19 @@ supports is the reverse of what rests on it, so the map doesn't state it twice.
 """
 
 import re
-from typing import Any, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 Basis = Literal["stated", "inferred", "not explicit"]
-Kind = Literal["quote", "table", "figure"]
+# Where a fact's numbers come from: the sentence it quotes, a table's cells, what a
+# figure's caption and the text around it print, or the labels in a figure's image.
+Kind = Literal["quote", "table", "figure", "image"]
 
 # A table's or figure's number as its title opens: "Table 2", "Figure A.1", "Exhibit 3".
-_LABEL = re.compile(r"\W*((?:Table|Figure|Exhibit|Chart)\s+[A-Z]?[\d.]*\d[a-z]?)", re.I)
+# A table's or figure's number as reports print it: "2", "2.1", "2-1", "3a", "S1", "A-1".
+LABEL_NUMBER = r"(?:[A-Z][.-]?)?\d+(?:[.-]\d+)*[a-z]?"
+_LABEL = re.compile(rf"\W*((?:Table|Figure|Exhibit|Chart)\s+{LABEL_NUMBER})", re.I)
 
 
 def title_label(title: str) -> str | None:
@@ -94,34 +98,21 @@ class DataSource(MapItem):
 
 class Fact(AnchoredItem):
     """Evidence a claim rests on: a sentence the report states (``quote``), or a
-    sentence of the mapper's own reporting a table's or figure's figures, anchored to
-    its title and named by its ``label``."""
+    sentence of the mapper's own reporting a table's or figure's figures (``table``,
+    ``figure``) or the values a figure's image labels (``image``), anchored to its
+    title and named by its ``label``."""
 
     kind: Kind = "quote"
     label: str | None = Field(
         default=None,
         description=(
             'The table or figure the fact reports, as the report numbers it ("Table 2", '
-            '"Figure 1"): set for a table or figure fact whose title is numbered.'
+            '"Figure 1"): set for a table or figure fact whose title is numbered, and '
+            "always for an image fact."
         ),
     )
     derived: Derived | None = None
     cited: str | None = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def _from_table(cls, data: Any) -> Any:
-        """Maps written before ``kind`` marked a table's or figure's fact with
-        ``from_table``: read it as that kind, labelled by its title's opening words."""
-
-        if not isinstance(data, dict) or "from_table" not in data:
-            return data
-        data = dict(data)
-        if data.pop("from_table") and "kind" not in data:
-            label = title_label(str(data.get("anchor") or ""))
-            data["kind"] = "figure" if label and label[0] in "Ff" else "table"
-            data.setdefault("label", label)
-        return data
 
 
 class Claim(AnchoredItem):

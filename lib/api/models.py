@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, computed_field, field_validator
 
+from lib.models.project import ProjectKind
 from lib.models.user import UserRole
 from lib.models.workflow_progress import ProgressLevel
 from lib.workflows.models import WorkflowGate, WorkflowRunType
@@ -148,6 +149,13 @@ class CreateProjectRequest(BaseModel):
     group_by_severity: bool | None = Field(
         default=None,
         description="Present issues by severity. Defaults to the user's last project.",
+    )
+    kind: ProjectKind = Field(
+        default=ProjectKind.REVIEW,
+        description=(
+            "What the project is for: a live report's project stays out of the "
+            "project list."
+        ),
     )
 
 

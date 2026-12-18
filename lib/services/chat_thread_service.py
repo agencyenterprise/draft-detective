@@ -67,7 +67,7 @@ async def list_threads(
         )
     for word in (search or "").split():
         stmt = stmt.where(
-            col(ChatThread.title).ilike(f"%{_escape_like(word)}%", escape="\\")
+            col(ChatThread.title).ilike(f"%{escape_like(word)}%", escape="\\")
         )
     if limit is not None:
         stmt = stmt.limit(limit)
@@ -75,7 +75,7 @@ async def list_threads(
         return list((await session.execute(stmt)).scalars().all())
 
 
-def _escape_like(text: str) -> str:
+def escape_like(text: str) -> str:
     """``text`` matched literally inside a LIKE pattern: its % and _ aren't wildcards."""
 
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -85,14 +85,32 @@ async def create_thread(
     user: User,
     title: str | None = None,
     kind: ChatThreadKind = ChatThreadKind.CHAT,
+    project_id: uuid.UUID | None = None,
 ) -> ChatThread:
+    """A new thread. ``project_id`` is a live report's project, checked by the caller."""
+
     async with get_async_db_session() as session:
-        thread_id = await conversations.start(session, ConversationKind.WEB, user.id)
-        thread = ChatThread(id=thread_id, user_id=user.id, title=title, kind=kind)
-        session.add(thread)
+        thread = await add_thread(session, user, title, kind, project_id)
         await session.commit()
         await session.refresh(thread)
         return thread
+
+
+async def add_thread(
+    session: AsyncSession,
+    user: User,
+    title: str | None,
+    kind: ChatThreadKind,
+    project_id: uuid.UUID | None,
+) -> ChatThread:
+    """Adds a new thread to ``session``, for the caller to commit."""
+
+    thread_id = await conversations.start(session, ConversationKind.WEB, user.id)
+    thread = ChatThread(
+        id=thread_id, user_id=user.id, title=title, kind=kind, project_id=project_id
+    )
+    session.add(thread)
+    return thread
 
 
 async def _get_owned_thread(

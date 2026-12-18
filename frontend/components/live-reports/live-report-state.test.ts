@@ -75,21 +75,6 @@ describe('researchItems', () => {
     expect(researchItems(plan, [], map)).toEqual([{ id: 'F1', text: 'Vacancy was 17 percent.', verdict: undefined }]);
   });
 
-  it('still lists the angles of a plan written before argument checks replaced them', () => {
-    const plan = `## Facts to check
-
-- **F1 (Section 1).** "Vacancy is 17 percent." From: inference over D1.
-
-## Angles beyond the report
-
-- **A1.** New conversion incentives.`;
-    const files: RunFile[] = [file('research/A1.md', '# A1\n\n- **Verdict:** Significant developments\n')];
-    expect(researchItems(plan, files)).toEqual([
-      { id: 'F1', text: '"Vacancy is 17 percent."', verdict: undefined },
-      { id: 'A1', text: 'New conversion incentives.', verdict: 'Significant developments', note: files[0].content },
-    ]);
-  });
-
   it("keeps an argument check's premise whole when it has parentheses of its own", () => {
     const plan =
       "## Argument checks\n\n- **A1 (on C2's premise that survey answers (self-reported) reflect behaviour).** Look for validation studies.";
@@ -138,7 +123,7 @@ describe('fileLinkOf', () => {
 describe('verdictOf', () => {
   it('keeps the label and drops the explanation', () => {
     expect(verdictOf('- **Verdict:** newer release. Many models came out.')).toBe('Newer release');
-    expect(verdictOf('- **Verdict:** Contrary views found (on C3); agreeing on C4')).toBe('Contrary views found');
+    expect(verdictOf('- **Verdict:** Contrary recommendations (on R2); none on R3')).toBe('Contrary recommendations');
   });
 });
 
@@ -205,8 +190,8 @@ describe('verdictKind', () => {
   it('tells apart verdicts that share words', () => {
     expect(verdictKind('Newer release')).toBe('update');
     expect(verdictKind('No newer release')).toBe('nothing');
-    expect(verdictKind('Discontinued or replaced')).toBe('caution');
-    expect(verdictKind('Still holds')).toBe('holds');
+    expect(verdictKind('Premise holds')).toBe('holds');
+    expect(verdictKind('Not adopted')).toBe('caution');
   });
 
   it("is neutral for a verdict the skill doesn't list", () => {

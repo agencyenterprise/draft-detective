@@ -11,7 +11,7 @@ import re
 from decimal import Decimal, InvalidOperation, Overflow, localcontext
 
 from lib.agents.reasoning_map.folding import without_marks
-from lib.agents.reasoning_map.schema import Fact
+from lib.agents.reasoning_map.schema import LABEL_NUMBER, Fact
 
 # How far past its title a table or figure is read, at most, when nothing ends it.
 MAX_LINES = 120
@@ -60,18 +60,18 @@ _HEADING = re.compile(r"^#{1,6}\s")
 # The number is followed by punctuation, the end of the line, or a capitalized title
 # ("TABLE 1.2 Other Results"); prose that cites a table ("Table 2 shows…") goes on in
 # lowercase and doesn't end anything.
-_CAPTION = re.compile(
-    r"^\W*(?i:table|figure|exhibit|chart)\s+[A-Z]?[\d.]*\d[a-z]?\W*(?:[.:—–-]\s|$|\s+[A-Z])"
+CAPTION = re.compile(
+    rf"^\W*(?i:table|figure|exhibit|chart)\s+{LABEL_NUMBER}\W*(?:[.:—–-]\s|$|\s+[A-Z])"
 )
 _NOTE = re.compile(r"^\W*(?:notes?|sources?)\b\W*:", re.I)
 # Where a converter left an image: "<!-- image -->", "![Figure 1](…)". Read as a blank
 # line, so a figure's caption still reaches its source line and the text after it.
-_IMAGE = re.compile(r"^(?:<!--.*?-->|!\[[^\]]*\]\([^)]*\))$")
+IMAGE = re.compile(r"^(?:<!--.*?-->|!\[[^\]]*\]\([^)]*\))$")
 
 
 def _blank(line: str) -> bool:
     text = line.strip()
-    return not text or bool(_IMAGE.match(text))
+    return not text or bool(IMAGE.match(text))
 
 
 def unprinted(fact: Fact, report: str, first: int, last: int) -> list[str]:
@@ -163,7 +163,7 @@ def _paragraph_before(lines: list[str], i: int) -> list[str]:
 
 
 def _ends(text: str) -> bool:
-    return bool(_HEADING.match(text) or _CAPTION.match(text))
+    return bool(_HEADING.match(text) or CAPTION.match(text))
 
 
 def _with_table(lines: list[str], i: int, title_end: int) -> list[str]:

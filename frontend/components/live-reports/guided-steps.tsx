@@ -10,6 +10,7 @@ import {
   OUTPUT_FILES,
   outputsMessage,
   questionKey,
+  STEPS,
   type Outputs,
   fileAnchor,
   type FileLink,
@@ -19,7 +20,7 @@ import { GraphLinkProvider, scrollToGraph, type GraphFocus, type GraphLink } fro
 import { mapJson } from './reasoning-map';
 import { ReferencesProvider, type ReportReferences } from './reference-pill';
 import { planCatalog, sourceList } from './references';
-import { shownSteps, stepNotes } from './run-step';
+import { stepNotes } from './run-step';
 import { StepActions } from './step-actions';
 import { StepBody } from './step-body';
 import { BriefForm, Doc, IntakeForm } from './step-parts';
@@ -72,8 +73,7 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [outputs, setOutputs] = useState<Outputs>({ addendum: true, changePlan: true });
   const draft: BriefDraft = { answers, setAnswers, outputs, setOutputs };
-  // A run from before the reasoning map lists no map step.
-  const steps = shownSteps(report.files, report.step);
+  const steps = STEPS;
   const current = steps.indexOf(report.step);
   const shown = viewing && steps.includes(viewing) && steps.indexOf(viewing) < current ? viewing : report.step;
 
@@ -101,10 +101,7 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
   };
 
   // What the agent said as each step ended, shown on the steps already approved.
-  const notes = stepNotes(
-    report.conversation,
-    report.files.some((f) => f.name === FILE_OF.map),
-  );
+  const notes = stepNotes(report.conversation);
 
   /** A link the agent wrote to one of its files: open its step, then scroll to the file. */
   const openFile = (link: FileLink) => {
@@ -263,7 +260,7 @@ function CurrentStep({ report, draft, onStart, onFileLink }: CurrentStepProps) {
         {lastReply && !working && <AgentNote markdown={lastReply} onFileLink={onFileLink} />}
         <StepBody step={step} report={report} onStart={onStart} onFileLink={onFileLink} />
         {/* Before a thread exists there is no action bar, so a failed upload's error shows here. */}
-        {step === 'upload' && !report.conversation.length && report.error && (
+        {step === 'upload' && !report.conversation.length && !report.projectId && report.error && (
           <p className="text-destructive text-sm">{report.error}</p>
         )}
         {step === 'intake' && !working && <IntakeForm questions={questions} answers={answers} onAnswers={setAnswers} />}
@@ -278,7 +275,7 @@ function CurrentStep({ report, draft, onStart, onFileLink }: CurrentStepProps) {
         )}
       </ReadingColumn>
 
-      {(step !== 'upload' || report.conversation.length > 0) && (
+      {(step !== 'upload' || report.conversation.length > 0 || report.projectId) && (
         <StepActions
           report={report}
           onApproveIntake={() => report.send(intakeMessage(answers, questions))}

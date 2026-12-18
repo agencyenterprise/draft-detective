@@ -14,6 +14,7 @@ from lib.agents.tools.view_image import (
     redact_image_blocks,
     view_image,
     view_image_for_conversation,
+    view_image_for_project,
 )
 from lib.models.file import FileRole
 
@@ -278,5 +279,31 @@ class TestOwnership:
             result = await view_image_for_conversation(CONVERSATION_ID).coroutine(
                 str(IMAGE_ID)
             )
+
+        assert isinstance(result, str) and result.startswith("Error: no document image")
+
+    @pytest.mark.asyncio
+    async def test_a_live_report_reads_its_projects_image(self, tmp_path):
+        tool = view_image_for_project(PROJECT_ID)
+        with _patched_lookup(_image_file(tmp_path)):
+            result = await tool.coroutine(f"draftdetective://{IMAGE_ID}?w=4&h=3")
+
+        assert tool.name == "view_image"
+        assert result[0]["data"] == base64.b64encode(PNG_BYTES).decode()
+
+    @pytest.mark.parametrize(
+        "owner",
+        [
+            {"project_id": uuid.uuid4(), "conversation_id": None},
+            {"project_id": None, "conversation_id": CONVERSATION_ID},
+        ],
+        ids=["another project's", "a conversation's"],
+    )
+    @pytest.mark.asyncio
+    async def test_a_live_report_cannot_read_an_image_its_project_does_not_own(
+        self, tmp_path, owner
+    ):
+        with _patched_lookup(_image_file(tmp_path, **owner)):
+            result = await view_image_for_project(PROJECT_ID).coroutine(str(IMAGE_ID))
 
         assert isinstance(result, str) and result.startswith("Error: no document image")

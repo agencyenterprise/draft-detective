@@ -18,6 +18,7 @@ import type {
   GetThreadApiChatThreadsThreadIdGetResponse,
   GetWorkflowStateApiWorkflowsWorkflowRunIdGetResponse,
   ListAnnotatedItemsApiAdminAnnotationsSetsSlugItemsGetResponse,
+  ListLiveReportsEndpointApiLiveReportsGetResponse,
   ListLogsApiAdminLogsGetResponse,
   ListPendingApiMicrosoftWordHandoffsGetResponse,
   ListProjectFilesEndpointApiProjectProjectIdFilesGetResponse,
@@ -26,6 +27,7 @@ import type {
   ListRevisionsEndpointApiProjectProjectIdRevisionsGetResponse,
   ListThreadsApiChatThreadsGetResponse,
   ListThreadsApiMicrosoftWordChatThreadsGetResponse,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponse,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostResponse,
   UnresolveIssueEndpointApiIssuesIssueIdUnresolvePostResponse,
   UpdateProjectEndpointApiProjectProjectIdPatchResponse,
@@ -171,6 +173,25 @@ export const updateThreadApiChatThreadsThreadIdPatchResponseTransformer = async 
 export const generateThreadTitleApiChatThreadsThreadIdTitlePostResponseTransformer = async (
   data: any,
 ): Promise<GenerateThreadTitleApiChatThreadsThreadIdTitlePostResponse> => {
+  data = chatThreadResponseSchemaResponseTransformer(data);
+  return data;
+};
+
+const liveReportSummarySchemaResponseTransformer = (data: any) => {
+  data.last_updated_at = new Date(data.last_updated_at);
+  return data;
+};
+
+export const listLiveReportsEndpointApiLiveReportsGetResponseTransformer = async (
+  data: any,
+): Promise<ListLiveReportsEndpointApiLiveReportsGetResponse> => {
+  data = data.map((item: any) => liveReportSummarySchemaResponseTransformer(item));
+  return data;
+};
+
+export const openLiveReportConversationApiLiveReportsProjectIdConversationPostResponseTransformer = async (
+  data: any,
+): Promise<OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponse> => {
   data = chatThreadResponseSchemaResponseTransformer(data);
   return data;
 };

@@ -29,7 +29,6 @@ const TONES: Record<VerdictKind, string> = {
   holds: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   update: 'bg-sky-50 text-sky-800 border-sky-200',
   caution: 'bg-amber-50 text-amber-900 border-amber-200',
-  broken: 'bg-rose-50 text-rose-800 border-rose-200',
   nothing: 'bg-muted text-muted-foreground',
 };
 

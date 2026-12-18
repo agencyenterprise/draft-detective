@@ -34,7 +34,7 @@ Read the report's summary, conclusions and recommendations, and the sections the
 - **Links both ways.** Every "Rests on" has the matching "Supports", and every id the map names exists.
 - **One idea, one item.** Two items that say the same thing.
 
-Don't check each claim's argument in detail: other checks do that. When the map's JSON gives each item's `lines`, code has already checked its ids, its links, that every anchor is in the report, and that a table's or figure's fact gives only numbers printed with it: spend your attention on what only reading can judge.
+Don't check each claim's argument in detail: other checks do that. When the map's JSON gives each item's `lines`, code has already checked its ids, its links, that every anchor is in the report, and that a table's or figure's fact gives only numbers printed with it, except an image fact (`"kind": "image"`), whose numbers code can't see: spend your attention on what only reading can judge. For an image fact, look at the figure when you have a way to view images: every number in the fact must be printed on it as a label, exactly as given, and a value estimated from a bar's height, a line's position or an axis is a finding. When you can't view it, say the fact's values couldn't be checked.
 
 ## What counts as a finding
 

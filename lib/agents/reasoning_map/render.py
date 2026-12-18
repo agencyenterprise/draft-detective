@@ -69,7 +69,10 @@ def _line(item: MapItem, supports: dict[str, list[str]]) -> str:
     if supports.get(item.id):
         links.append(f"Supports {', '.join(supports[item.id])}.")
     text = _sentence(item.text)
-    if isinstance(item, Fact) and item.kind != "quote":
+    if isinstance(item, Fact) and item.kind == "image":
+        # Read off the image's labels: nothing in the text to compare it with.
+        text += f" (Read from {item.label or 'the figure'}'s labels.)"
+    elif isinstance(item, Fact) and item.kind != "quote":
         # The sentence is the map's own, not the report's: say so.
         text += f" (Summary of {item.label or 'the ' + item.kind}.)"
     return f"- **{item.id}{_where(item)}.** {text} {' '.join(links)}".rstrip()

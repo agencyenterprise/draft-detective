@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { finishOutputsMessage, intakeMessage, MESSAGES, outputsMessage, type RunFile } from './live-report-state';
-import { finishesMapAlone, mapAction, missingOutputs, outputsAction, shownSteps, stepNotes, stepOf } from './run-step';
+import { finishesMapAlone, mapAction, missingOutputs, outputsAction, stepNotes, stepOf } from './run-step';
 
 const file = (name: string, content = ''): RunFile => ({ name, content });
 
@@ -123,25 +123,6 @@ describe('stepNotes', () => {
   it('gives a step no note when its turn ended without a reply', () => {
     expect(stepNotes([you(MESSAGES.start)])).toEqual({});
   });
-
-  it("gives a run from before the map the plan's note after the intake", () => {
-    const notes = stepNotes([you(intakeMessage([], [])), agent('Plan drafted: 9 items.')], false);
-    expect(notes).toEqual({ plan: 'Plan drafted: 9 items.' });
-  });
-});
-
-describe('shownSteps', () => {
-  const plan = { name: 'research-plan.md', content: '# Plan' };
-  const map = { name: 'reasoning-map.md', content: '# Map' };
-
-  it('lists no map step for a run from before the map, once past it', () => {
-    expect(shownSteps([plan], 'plan')).not.toContain('map');
-  });
-
-  it('lists the map step for a run that has one, or has yet to reach it', () => {
-    expect(shownSteps([map, plan], 'plan')).toContain('map');
-    expect(shownSteps([], 'intake')).toContain('map');
-  });
 });
 
 describe('mapAction', () => {
@@ -231,14 +212,5 @@ describe('finishesMapAlone', () => {
   it('tries once, and never after the person stopped the turn', () => {
     expect(finishesMapAlone(unchecked, { ...idle, lastSent: MESSAGES.finishMapChecks })).toBe(false);
     expect(finishesMapAlone(unchecked, { ...idle, stopped: true })).toBe(false);
-  });
-
-  it('starts nothing on a map drafted before the JSON and its checks existed', () => {
-    expect(
-      finishesMapAlone(
-        unchecked.filter((f) => f.name !== 'reasoning-map.json'),
-        idle,
-      ),
-    ).toBe(false);
   });
 });
