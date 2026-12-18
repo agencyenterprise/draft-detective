@@ -8,9 +8,10 @@ refers to it by that number, outside its own caption.
 """
 
 import re
+from collections.abc import Iterable
 
 from lib.agents.reasoning_map.printed import CAPTION
-from lib.agents.reasoning_map.schema import LABEL_NUMBER, Fact, title_label
+from lib.agents.reasoning_map.schema import LABEL_NUMBER, Fact
 
 # How far from its title a figure's image is looked for, in lines, either way: a
 # converter puts it just before or just after the caption, with a blank line or two.
@@ -47,25 +48,34 @@ def image_problems(fact: Fact, report: str, first: int, last: int) -> list[str]:
 
 
 def _has_image(lines: list[str], first: int, last: int) -> bool:
-    start = max(0, first - IMAGE_REACH)
-    near = lines[start : last + 1 + IMAGE_REACH]
-    return any(IMAGE.match(line.strip()) for line in near)
+    """Whether an image is printed with the figure: within ``IMAGE_REACH`` lines of its
+    title, and before the next caption either way, which starts another figure's."""
+
+    before = reversed(lines[max(0, first - IMAGE_REACH) : first])
+    after = lines[last + 1 : last + 1 + IMAGE_REACH]
+    return _image_first(before) or _image_first(after)
+
+
+def _image_first(lines: Iterable[str]) -> bool:
+    for line in lines:
+        text = line.strip()
+        if IMAGE.match(text):
+            return True
+        if CAPTION.match(text):
+            return False
+    return False
 
 
 def _referred_to(lines: list[str], label: str, first: int, last: int) -> bool:
     """Whether the report's body names the figure: "Figure 1 gives…", "Fig. 1",
-    "Figures 1 and 2", "Figs. 1–3". Its own title, any other caption-like line
-    opening with it (a list of figures), and the alt text of an image don't count."""
+    "Figures 1 and 2", "Figs. 1–3". Its own title, every caption (a list of figures,
+    another figure's "Figure 2. Compared with Figure 1") and the alt text of an
+    image don't count."""
 
     def body(i: int, line: str) -> bool:
         text = line.strip()
-        if first <= i <= last or IMAGE.match(text):
-            return False
         # A caption names its figure ("Figure 1. Title"); prose goes on ("Figure 1 shows").
-        caption = (
-            CAPTION.match(text) and (title_label(text) or "").lower() == label.lower()
-        )
-        return not caption
+        return not (first <= i <= last or IMAGE.match(text) or CAPTION.match(text))
 
     return any(_names(line, label) for i, line in enumerate(lines) if body(i, line))
 

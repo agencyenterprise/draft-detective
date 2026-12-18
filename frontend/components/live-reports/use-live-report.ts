@@ -225,7 +225,11 @@ export function useLiveReport(reportId: string | null) {
 
   return {
     loading,
-    failed: loadFailure(thread.error ?? files.error ?? messages.error, thread.data?.kind),
+    // A stalled start whose report can't be looked up offers a retry, not an endless wait.
+    failed: loadFailure(
+      thread.error ?? files.error ?? messages.error ?? (stalled ? document.error : null),
+      thread.data?.kind,
+    ),
     /** The report's file name, as the thread was titled when it started. */
     title: thread.data?.title ?? null,
     working,

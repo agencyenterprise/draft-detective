@@ -16,12 +16,13 @@ vi.mock('@/lib/chat/follow', () => ({ FOLLOW_INTERVAL_MS: 60_000, fetchThreadMes
 const api = vi.hoisted(() => ({
   getThread: vi.fn(async () => ({ id: 't', is_running: false, title: null, kind: 'live_report' })),
   listFiles: vi.fn(async () => [] as { name: string; content: string }[]),
+  getDocument: vi.fn(async (): Promise<{ state: string }> => ({ state: 'ready' })),
 }));
 vi.mock('@/lib/generated-api', () => ({
   openLiveReportConversationApiLiveReportsProjectIdConversationPost: api.getThread,
   listLiveReportFilesApiLiveReportsProjectIdFilesGet: api.listFiles,
   getLiveReportCostApiLiveReportsProjectIdCostGet: vi.fn(async () => null),
-  getLiveReportDocumentApiLiveReportsProjectIdDocumentGet: vi.fn(async () => ({ state: 'ready' })),
+  getLiveReportDocumentApiLiveReportsProjectIdDocumentGet: api.getDocument,
   cancelChatTurnApiChatThreadsThreadIdCancelPost: vi.fn(),
   deleteProjectEndpointApiProjectProjectIdDelete: vi.fn(),
 }));
@@ -90,6 +91,24 @@ describe('useLiveReport opening a report', () => {
     const view = await renderInto(withQueryClient(client, <Probe id="S" />));
     await flush();
     expect(api.listFiles.mock.calls.length).toBeGreaterThanOrEqual(2);
+    await view.unmount();
+  });
+});
+
+describe('useLiveReport on a start that stalled', () => {
+  it("offers a retry when its report can't be looked up, and shows where it stands once it can", async () => {
+    api.getDocument.mockRejectedValueOnce(new Error('502 Bad Gateway'));
+    const client = testQueryClient();
+    const view = await renderInto(withQueryClient(client, <Probe id="S" />));
+    // The conversation, then its messages, then the report's state.
+    for (let i = 0; i < 3; i++) await flush();
+    expect(report.failed).toBe('error');
+    expect(report.readState).toBeNull();
+
+    await act(async () => report.refresh());
+    for (let i = 0; i < 3; i++) await flush();
+    expect(report.failed).toBeNull();
+    expect(report.readState).toBe('ready');
     await view.unmount();
   });
 });

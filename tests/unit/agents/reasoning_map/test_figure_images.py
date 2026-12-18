@@ -191,3 +191,27 @@ def test_another_chapters_figure_is_no_reference() -> None:
     (problem,) = _check(fact, report)
 
     assert "never refers to Figure 2-1" in problem
+
+
+def test_the_next_figures_image_is_not_this_figures() -> None:
+    # Figure 1 has no image; Figure 2's follows its own caption, within reach of Figure 1's.
+    report = REPORT + _figure(image=False).replace(
+        "SOURCE: The 2024 survey.",
+        "Figure 2. Rent Burden by Region\n\n" + IMAGE,
+    )
+
+    (problem,) = _check(_fact(), report)
+
+    assert "no image is printed with Figure 1" in problem
+
+
+def test_another_figures_caption_is_no_reference() -> None:
+    report = (
+        REPORT
+        + _figure(referred=False)
+        + ("\nFigure 2. Rent Burden Compared with Figure 1\n\n" + IMAGE + "\n")
+    )
+
+    (problem,) = _check(_fact(), report)
+
+    assert "never refers to Figure 1" in problem
