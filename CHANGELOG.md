@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.15.0] - 2026-12-18
+
+### Added
+- Added an interactive reasoning map graph with chain tracing, search, and weak-spot highlighting. (#1238)
+
+### Changed
+- Live reports now retain their original documents in projects, allowing agents to read their figures. (#1245)
+- Reasoning maps now check table and figure facts by their numbers, show sections instead of line numbers, and finish checks automatically. (#1229)
+- The upload hook now reports when every file in a batch has uploaded, failed, or been cancelled. (#1239)
+- Reproducibility Check now judges effect claims by their underlying analysis, and its evaluation fixtures were corrected. (#1234)
+- Review Assistant verdicts and headings no longer use em dashes. (#1233)
+
+### Fixed
+- Ending a queued workflow run no longer closes an active run’s progress. (#1247)
+- Workflow runs cancelled at the end of setup no longer start their graphs. (#1242)
+- Fixed jumping in the Document Explorer issues list when scrolling up. (#1244)
+- Suppressed PostHog warnings when no PostHog key is configured. (#1241)
+- Abbreviation Scan no longer flags clipped words such as “Chem” in names as undefined abbreviations. (#1231)
+- Issue reporting now rejects locations past the end of the document. (#1227)
+- Backend connection failures now show the action’s fallback error message instead of “Failed to fetch.” (#1226)
+
+### Security
+- Addressed Vite and Next.js advisories and updated frontend packages within their major versions. (#1243)
+- Addressed orjson advisories and updated Python dependencies, including the LangChain agent stack. (#1224)
+
+### Removed
+- The migration to live report projects deletes live reports created before this change. (#1245)
+
+
 ## [v2.14.0] - 2026-12-16
 
 ### Added
