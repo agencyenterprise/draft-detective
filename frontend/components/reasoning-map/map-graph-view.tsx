@@ -96,12 +96,7 @@ export function MapGraphView({ json, view: asked, onView }: MapGraphViewProps) {
       </Dialog>
     );
   }
-  return (
-    // As wide as the reading area, past the column's margins, and as tall as the screen leaves.
-    <div className="@container/graph ml-[calc(50%-50cqw+1.5rem)] h-[calc(100dvh-14rem)] min-h-[480px] w-[calc(100cqw-3rem)] overflow-hidden rounded-md border">
-      {canvas}
-    </div>
-  );
+  return canvas;
 }
 
 /** The graph's own Fill the window button, on the page. */

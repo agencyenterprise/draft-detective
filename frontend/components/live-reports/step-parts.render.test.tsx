@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderInto } from '@/lib/test-render';
-import { ReferencesProvider } from './reference-pill';
-import { planCatalog } from './references';
+import { ReferencesProvider } from '@/components/reasoning-map/reference-pill';
+import { planCatalog } from '@/components/reasoning-map/references';
 import { Doc } from './step-parts';
 
 const MAP =

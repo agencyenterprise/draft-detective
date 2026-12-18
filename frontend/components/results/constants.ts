@@ -1,6 +1,13 @@
 import { WorkflowRunType } from '@/lib/generated-api';
 
-export const TABS = ['document-explorer', 'references', 'files', 'analyses', 'review-assistant'] as const;
+export const TABS = [
+  'document-explorer',
+  'references',
+  'files',
+  'analyses',
+  'review-assistant',
+  'reasoning-map',
+] as const;
 
 export type TabType = (typeof TABS)[number];
 

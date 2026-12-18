@@ -200,6 +200,8 @@ def build_llm(
     *,
     reasoning: ReasoningDict = REASONING,
     output_version: str | None = None,
+    timeout: int = REQUEST_TIMEOUT,
+    max_retries: int = 4,
 ) -> BaseChatModel:
     """The construction LangChainAgent uses for an OpenAI model, including the shared
     rate limiter.
@@ -221,8 +223,8 @@ def build_llm(
 
     kwargs: dict[str, Any] = {
         "model": model.model_name,
-        "timeout": REQUEST_TIMEOUT,
-        "max_retries": 4,
+        "timeout": timeout,
+        "max_retries": max_retries,
         "rate_limiter": get_rate_limiter(hash_api_key(resolved or "default")),
         "reasoning": reasoning,
     }

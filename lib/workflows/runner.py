@@ -48,6 +48,8 @@ from lib.workflows.models import (
     DependencyWaitTimeoutError,
     WorkflowCancelledError,
 )
+from lib.workflows.reasoning_map.state import ReasoningMapState
+from lib.workflows.reasoning_map.usage import MapUsage
 from lib.workflows.registry import create_graph, create_state, get_workflow_manifest
 from lib.workflows.state_updates import apply_node_update
 from lib.workflows.workflow_types import WorkflowConfig, WorkflowState
@@ -222,10 +224,15 @@ async def run_workflow(
         manifest.max_concurrency if manifest else env_config.LANGGRAPH_MAX_CONCURRENCY
     )
 
+    usage = MapUsage(state.usage) if isinstance(state, ReasoningMapState) else None
     app = graph.compile().with_config(
         {
             "run_name": f"{workflow_type.value}",
-            "callbacks": [langfuse_handler, error_logging_callback],
+            "callbacks": [
+                langfuse_handler,
+                error_logging_callback,
+                *([usage] if usage else []),
+            ],
             "metadata": {"langfuse_session_id": project_id},
             "max_concurrency": max_concurrency,
         }
@@ -243,6 +250,10 @@ async def run_workflow(
                 updated_state = _merge_stream_chunk(
                     updated_state, mode, chunk, graph.channels
                 )
+                if usage and isinstance(updated_state, ReasoningMapState):
+                    # Graph snapshots omit in-flight helpers. Keep the live list
+                    # on the runner's copy so cancel/timeout also save their calls.
+                    updated_state.usage = usage.records
                 # state_json is the single source of truth: snapshot the
                 # accumulated state after every superstep and every task
                 # completion, so fan-out workflows show partial results.

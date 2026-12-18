@@ -2,16 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   authorQuestions,
   fileLinkOf,
-  INTAKE_APPROVED,
-  intakeMessage,
-  MESSAGES,
   verdictKind,
   outputsMessage,
   researchItems,
   verdictOf,
   type RunFile,
 } from './live-report-state';
-import { mapChecked } from './reasoning-map';
 
 const file = (name: string, content = '') => ({ name, content });
 
@@ -106,14 +102,10 @@ describe('fileLinkOf', () => {
     expect(fileLinkOf('file:///live-report/reasoning-map.md')).toEqual({ step: 'map', file: 'reasoning-map.md' });
     expect(fileLinkOf('intake.md')).toEqual({ step: 'intake', file: 'intake.md' });
     expect(fileLinkOf('sandbox:/live-report/research/F1.md')).toEqual({ step: 'research', file: 'research/F1.md' });
-    expect(fileLinkOf('/live-report/map-checks/decisions.md')).toEqual({
-      step: 'map',
-      file: 'map-checks/decisions.md',
-    });
-    expect(fileLinkOf('map-checks/C3.md')).toEqual({ step: 'map', file: 'map-checks/C3.md' });
   });
 
   it('leaves other links alone', () => {
+    expect(fileLinkOf('/live-report/map-checks/decisions.md')).toBeNull();
     expect(fileLinkOf('https://example.org/report.md')).toBeNull();
     expect(fileLinkOf('/live-report/notes.md')).toBeNull();
     expect(fileLinkOf(undefined)).toBeNull();
@@ -153,23 +145,6 @@ describe('authorQuestions', () => {
   });
 });
 
-describe('intakeMessage', () => {
-  const questions = authorQuestions(
-    '## Questions for the authors\n\n1. **Audience.** Is the planning department the audience?\n2. **Audience.** What can it fund?',
-  );
-
-  it('is the plain approval when nothing was answered', () => {
-    expect(intakeMessage(['', ' '], questions)).toBe(MESSAGES.approveIntake);
-  });
-
-  it('passes on the answers given, still reading as an approval of the intake', () => {
-    const message = intakeMessage(['', 'Only planning grants.'], questions);
-    expect(message.startsWith(INTAKE_APPROVED)).toBe(true);
-    expect(message).toContain('2. Audience: What can it fund?\n   Answer: Only planning grants.');
-    expect(message).not.toContain('1. Audience');
-  });
-});
-
 describe('outputsMessage', () => {
   const questions = authorQuestions(BRIEF);
 
@@ -196,22 +171,5 @@ describe('verdictKind', () => {
 
   it("is neutral for a verdict the skill doesn't list", () => {
     expect(verdictKind('Done')).toBe('nothing');
-  });
-});
-
-describe('mapChecked', () => {
-  const at = (name: string, modified_at: string) => ({ name, content: name, modified_at });
-
-  it('is true once the mapper has written its decisions on the checks', () => {
-    expect(
-      mapChecked([file('reasoning-map.md', '# Reasoning map'), file('map-checks/decisions.md', '# Decisions')]),
-    ).toBe(true);
-  });
-
-  it("is false before the checks finish, or with only an earlier pass's decisions", () => {
-    expect(mapChecked([file('reasoning-map.md', '# Reasoning map'), file('map-checks/C1.md', 'C1: no findings')])).toBe(
-      false,
-    );
-    expect(mapChecked([at('map-checks/decisions.md', '2026-12-09T10:00:00Z')], '2026-12-09T11:00:00Z')).toBe(false);
   });
 });

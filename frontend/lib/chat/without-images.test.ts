@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '@/lib/chat/turn';
-import { withoutImages } from './conversation-sheet';
+import { withoutImages } from './without-images';
 
 describe('withoutImages', () => {
   it('turns every markdown image into a link, in replies and nested blocks alike', () => {

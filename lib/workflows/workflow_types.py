@@ -18,6 +18,7 @@ from lib.workflows.document_summarization.state import (
     DocumentSummarizationState,
     DocumentSummarizationWorkflowConfig,
 )
+from lib.workflows.reasoning_map.state import ReasoningMapConfig, ReasoningMapState
 from lib.workflows.reference_downloader.state import (
     ReferenceDownloaderState,
     ReferenceDownloaderWorkflowConfig,
@@ -58,6 +59,7 @@ WorkflowState = (
     | ReferenceDownloaderState
     | ReferenceValidationV2State
     | Reviewer2State
+    | ReasoningMapState
     | ReviewAssistantState
     | SimpleDeepAgentState
 )
@@ -73,6 +75,7 @@ WorkflowConfig = (
     | ReferenceDownloaderWorkflowConfig
     | ReferenceValidationV2WorkflowConfig
     | Reviewer2Config
+    | ReasoningMapConfig
     | ReviewAssistantConfig
     | SimpleDeepAgentConfig
 )

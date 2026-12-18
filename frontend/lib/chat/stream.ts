@@ -31,6 +31,7 @@ interface StreamChatTurnOptions {
   message: string;
   /** The id the page already shows the message under; the backend stores it as given. */
   messageId?: string;
+  mapRunId?: string;
   attachments?: ChatAttachment[];
   signal?: AbortSignal;
 }
@@ -48,6 +49,7 @@ export async function* streamChatTurn({
   model,
   message,
   messageId,
+  mapRunId,
   attachments = [],
   signal,
 }: StreamChatTurnOptions): AsyncGenerator<ChatStreamEvent> {
@@ -59,7 +61,7 @@ export async function* streamChatTurn({
       Accept: 'text/event-stream',
       ...(authorization ? { Authorization: authorization } : {}),
     },
-    body: JSON.stringify({ model, message, message_id: messageId, attachments }),
+    body: JSON.stringify({ model, message, message_id: messageId, map_run_id: mapRunId, attachments }),
     signal,
   });
 

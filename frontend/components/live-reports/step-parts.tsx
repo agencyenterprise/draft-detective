@@ -1,6 +1,6 @@
 'use client';
 
-import { Markdown, markdownComponents } from '@/components/shared/markdown';
+import { MapMarkdown } from '@/components/reasoning-map/map-markdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { ChevronRight, Circle, Loader2, MessageSquareText } from 'lucide-react';
 import { defaultUrlTransform } from 'react-markdown';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   fileAnchor,
   fileLinkOf,
@@ -21,9 +21,6 @@ import {
   type VerdictKind,
   verdictKind,
 } from './live-report-state';
-import { ReferencePill, useDocumentReferences } from './reference-pill';
-import { PILL, rehypeReferences } from './references';
-import { plainIds } from './reasoning-map';
 
 const TONES: Record<VerdictKind, string> = {
   holds: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -60,29 +57,8 @@ interface DocProps {
  * ids (C1, F3…) and the cited sources ([S3], [3]) are pills that say what they are.
  */
 export function Doc({ markdown, onFileLink, cites = 'brief' }: DocProps) {
-  const refs = useDocumentReferences(cites);
-  // A new component type on every render would remount each pill and close its
-  // card; this one changes only when the run's references do.
-  const referenceProps = useMemo(
-    () =>
-      refs && {
-        rehypePlugins: [rehypeReferences(refs)],
-        components: {
-          ...markdownComponents,
-          [PILL]: (props: Record<string, unknown>) => (
-            <ReferencePill
-              label={String(props['data-ref'])}
-              kind={props['data-kind'] as 'item' | 'source'}
-              refs={refs}
-            />
-          ),
-        },
-      },
-    [refs],
-  );
   return (
     <div
-      className="max-w-none text-sm leading-relaxed"
       onClick={(event) => {
         const link = fileLinkOf((event.target as HTMLElement).closest('a')?.getAttribute('href'));
         if (link && onFileLink) {
@@ -91,11 +67,7 @@ export function Doc({ markdown, onFileLink, cites = 'brief' }: DocProps) {
         }
       }}
     >
-      {/* No images: a web page a researcher read could plant one whose URL carries
-          data out, and the browser would fetch it as soon as the note shows. */}
-      <Markdown urlTransform={onFileLink ? keepFileLinks : undefined} disallowedElements={['img']} {...referenceProps}>
-        {plainIds(markdown)}
-      </Markdown>
+      <MapMarkdown markdown={markdown} cites={cites} urlTransform={onFileLink ? keepFileLinks : undefined} />
     </div>
   );
 }
@@ -111,7 +83,7 @@ export function Working({ label }: { label: string }) {
 /** Suggestions per step; each one is a message the button sends. */
 const PRESETS: Partial<Record<Step, string[]>> = {
   intake: ['The publication date is wrong', 'Put the summary and recommendations in scope'],
-  map: ['Explain the findings you rejected', 'Mark which arguments the report states and which you inferred'],
+  map: ['Check for missing claims in the conclusions', 'Mark which arguments the report states and which you inferred'],
   plan: [
     'Drop the items that matter least',
     'Check the argument behind the first recommendation',
