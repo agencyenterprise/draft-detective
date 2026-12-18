@@ -26,6 +26,7 @@ async def request_map(
     *,
     context: MapContext,
     regenerate: bool = False,
+    attachment_hash: str | None = None,
     thread_id: uuid.UUID | None = None,
     parent_id: uuid.UUID | None = None,
     correction: str = "",
@@ -38,6 +39,10 @@ async def request_map(
         parent_id=str(parent_id) if parent_id else None,
         correction=correction,
     )
+    if attachment_hash is not None and attachment_hash != config.source_hash:
+        raise HTTPException(
+            409, "The document changed. Start a fresh intake before mapping."
+        )
     if parent_id:
         parent, previous = await load_map(
             project.id, project.current_revision, parent_id

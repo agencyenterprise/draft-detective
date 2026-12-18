@@ -47,5 +47,5 @@ class ReasoningMapState(BaseWorkflowState):
     findings: Annotated[dict[str, str], or_] = Field(default_factory=dict)
     # Native LangChain messages (including tool-call IDs) for this run's thread.
     messages: Annotated[list[dict[str, Any]], add] = Field(default_factory=list)
-    usage: Annotated[list[dict[str, Any]], add] = Field(default_factory=list)
+    usage: list[dict[str, Any]] = Field(default_factory=list)
     result: MapResult | None = None

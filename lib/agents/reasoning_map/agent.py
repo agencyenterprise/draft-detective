@@ -36,7 +36,6 @@ until sound. Code renders /reasoning-map.md. Preserve existing IDs when editing.
 class TaskOutput(BaseModel):
     files: dict[str, str]
     summary: str
-    usage: list[dict[str, Any]]
 
     def require(self, path: str) -> str:
         text = self.files.get(path, "")
@@ -80,22 +79,7 @@ async def run_task(
         config={"recursion_limit": RECURSION_LIMIT},
     )
     written = result.get("files") or {}
-    if (
-        MAP_JSON in inputs
-        and outputs == [MAP_JSON]
-        and written.get(MAP_JSON) == files[MAP_JSON]
-    ):
-        raise WorkflowAbortedError(
-            "The mapper did not write a correction. Retry the request."
-        )
-    messages = result["messages"]
-    # Only the helper's short reply and usage travel back to the coordinator.
     return TaskOutput(
         files={p: file_data_to_string(written[p]) for p in outputs if written.get(p)},
-        summary=messages[-1].text,
-        usage=[
-            m.model_dump(include={"usage_metadata", "response_metadata"})
-            for m in messages
-            if getattr(m, "usage_metadata", None)
-        ],
+        summary=result["messages"][-1].text,
     )

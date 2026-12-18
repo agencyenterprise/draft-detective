@@ -10,11 +10,13 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from lib.agents.reasoning_map.agent import TaskOutput, run_task
+from lib.agents.reasoning_map.schema import ReasoningMap
 from lib.agents.reasoning_map.tool import MAP_JSON, MARKDOWN
 from lib.services.live_report_maps import intake_context
 from lib.workflows.context import ContextSchema
 from lib.workflows.models import WorkflowAbortedError
 from lib.workflows.reasoning_map.failures import map_failure
+from lib.workflows.reasoning_map.identity import verify_ids
 from lib.workflows.reasoning_map.manifest import validated
 from lib.workflows.reasoning_map.review import verify_decisions
 from lib.workflows.reasoning_map.state import MapContext
@@ -106,9 +108,48 @@ def test_review_must_cover_every_finding_once() -> None:
 
 
 def test_corrections_cannot_renumber_surviving_items() -> None:
-    draft = TaskOutput(files={MAP_JSON: as_json(a_map())}, summary="", usage=[])
+    draft = TaskOutput(files={MAP_JSON: as_json(a_map())}, summary="")
     prior = validated(draft, REPORT, None)
     # The initial input lists F1 and F2 in reverse order. Replaying that input
     # after the first draft would swap them back.
     with pytest.raises(WorkflowAbortedError, match="renumbered"):
         validated(draft, REPORT, prior)
+
+
+def test_rewording_cannot_hide_a_changed_id_at_the_same_anchor() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    revised = a_map()
+    revised["claims"][0].update(
+        text="Housing has become unaffordable for most renters [surveyed].", id="C2"
+    )
+    revised["recommendations"][0]["rests_on"] = ["C2"]
+    with pytest.raises(WorkflowAbortedError, match="renumbered"):
+        validated(
+            TaskOutput(files={MAP_JSON: as_json(revised)}, summary=""), REPORT, prior
+        )
+
+
+@pytest.mark.parametrize("survivor", ["F1", "F2"])
+def test_removing_either_duplicate_preserves_the_survivor(survivor: str) -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    prior.facts[1] = prior.facts[0].model_copy(update={"id": "F2"})
+    revised = prior.model_copy(deep=True)
+    revised.facts = [item for item in revised.facts if item.id == survivor]
+    revised.claims[0].rests_on = [survivor]
+    verify_ids(prior, revised)
+    revised.facts[0].id = "F3"
+    with pytest.raises(WorkflowAbortedError, match="renumbered"):
+        verify_ids(prior, revised)
+
+
+def test_split_keeps_the_original_id_and_needs_a_fresh_id_for_the_new_part() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    revised = prior.model_copy(deep=True)
+    original = revised.facts[0]
+    original.text = "Rents rose faster than wages."
+    extra = original.model_copy(update={"id": "F3", "text": "In every region."})
+    revised.facts = [original, extra]
+    verify_ids(prior, revised)
+    extra.id = "F2"  # the other fact was deleted
+    with pytest.raises(WorkflowAbortedError, match="renumbered"):
+        verify_ids(prior, revised)

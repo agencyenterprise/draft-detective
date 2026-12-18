@@ -86,12 +86,26 @@ def task_tool(targets: list[str]) -> dict[str, Any]:
     }
 
 
+def check_retries(state: ReasoningMapState) -> None:
+    # Only abort once all parallel replies, including the last failure, are saved.
+    rejected: set[str] = set()
+    for message in state.messages:
+        data = message["data"]
+        if message["type"] != "tool" or data["status"] != "error":
+            continue
+        target = data["artifact"]["target"]
+        if target in rejected:
+            raise WorkflowAbortedError(data["content"])
+        rejected.add(target)
+
+
 @register_node("Coordinate reasoning map")
 async def orchestrate(
     state: ReasoningMapState, runtime: Runtime[ContextSchema]
 ) -> dict[str, Any]:
     if state.errors:
         raise abort_map(state.errors, "A mapping task did not finish.")
+    check_retries(state)
     context = runtime.context
     model = build_llm(context.agent_model(gpt_6_1_sol_model), context.openai_api_key)
     targets = assignments(state)
@@ -104,28 +118,27 @@ async def orchestrate(
         [SystemMessage(PROMPT), *messages_from_dict(state.messages)]
     )
     if not isinstance(reply, AIMessage):
+        if state.result:
+            return {}
         raise WorkflowAbortedError("The map coordinator returned an invalid reply.")
-    # The run stores a replayable conversation. Account for each call once,
-    # alongside the helpers' usage, even when messages are excluded from reads.
-    usage = reply.model_dump(include={"usage_metadata", "response_metadata"})
+    # The run callback records usage for helpers and coordinator alike.
     message = reply.model_copy(update={"usage_metadata": None, "response_metadata": {}})
-    update: dict[str, Any] = {
-        "messages": [message_to_dict(message)],
-        "usage": [usage] if reply.usage_metadata else [],
-    }
+    update: dict[str, Any] = {"messages": [message_to_dict(message)]}
     if state.result and reply.text.strip():
         update["result"] = state.result.model_copy(update={"summary": reply.text})
     return update
 
 
 def dispatch(state: ReasoningMapState) -> list[Send] | str:
+    # A checked result already has the mapper's summary. A failure in the
+    # optional closing turn cannot invalidate it or require another paid run.
+    if state.result:
+        return END
     if state.errors:
         raise abort_map(state.errors, "The map coordinator did not finish.")
     reply = messages_from_dict(state.messages[-1:])[0]
     if not isinstance(reply, AIMessage):
         raise WorkflowAbortedError("The coordinator did not return an assignment.")
-    if state.result:
-        return END
     targets = assignments(state)
     if not reply.tool_calls or reply.invalid_tool_calls:
         raise WorkflowAbortedError("The coordinator stopped before completing the map.")

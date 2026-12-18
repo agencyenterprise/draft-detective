@@ -64,6 +64,20 @@ class TestBuild:
         assert kwargs["checkpointer"] == "saver"
         assert kwargs["system_prompt"] == SYSTEM_PROMPT
 
+    def test_orchestrator_can_refine_outputs_but_cannot_change_the_approved_map(
+        self,
+    ) -> None:
+        rules = _build()["permissions"]
+        for name in ("research-brief.md", "addendum.md"):
+            assert (
+                _check_fs_permission(rules, "write", "/live-report/" + name) == "allow"
+            )
+        for name in ("reasoning-map.json", "reasoning-map.md", "author-answers.json"):
+            assert (
+                _check_fs_permission(rules, "write", "/live-report/" + name) == "deny"
+            )
+        assert _check_fs_permission(rules, "write", "/report-map.json") == "deny"
+
     def test_only_the_researcher_searches(self) -> None:
         subagents = {s["name"]: s for s in _build()["subagents"]}
         assert set(subagents) == {

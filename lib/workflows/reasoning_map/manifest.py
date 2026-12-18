@@ -21,6 +21,7 @@ from lib.workflows.context import ContextSchema
 from lib.workflows.decorators import register_node
 from lib.workflows.manifest import WorkflowManifest
 from lib.workflows.models import DocumentIssue, WorkflowAbortedError, WorkflowRunType
+from lib.workflows.reasoning_map.identity import verify_ids
 from lib.workflows.reasoning_map.orchestrator import (
     dispatch,
     orchestrate,
@@ -83,37 +84,18 @@ def validated(
         raise WorkflowAbortedError("Map validation failed. " + " ".join(errors[:3]))
     if prior is None:
         return in_report_order(m)
-    for prefix, items in prior.layers().items():
-        ids = {item.text: item.id for item in items}
-        if any(ids.get(item.text, item.id) != item.id for item in m.layers()[prefix]):
-            raise WorkflowAbortedError("A revision renumbered existing items.")
+    verify_ids(prior, m)
     return m
 
 
 def task_record(call: ToolCall, output: TaskOutput, note: str = "") -> dict[str, Any]:
     text = f"{call['args']['target']}: {output.summary}\n{note}".strip()
-    return {"usage": output.usage, "messages": [task_reply(call, text)]}
+    return {"messages": [task_reply(call, text)]}
 
 
-def rejected(
-    state: ReasoningMapState,
-    call: ToolCall,
-    output: TaskOutput,
-    error: WorkflowAbortedError,
-) -> dict[str, Any]:
-    # Give the coordinator one chance to send the specific problem back.
+def rejected(call: ToolCall, error: WorkflowAbortedError) -> dict[str, Any]:
     target = call["args"]["target"]
-    if any(
-        m["type"] == "tool"
-        and m["data"]["status"] == "error"
-        and m["data"]["artifact"] == {"target": target}
-        for m in state.messages
-    ):
-        raise error
-    return {
-        "usage": output.usage,
-        "messages": [task_reply(call, f"{target}: {error}", failed=True)],
-    }
+    return {"messages": [task_reply(call, f"{target}: {error}", failed=True)]}
 
 
 @register_node("Draft reasoning map")
@@ -139,8 +121,10 @@ async def draft(
     )
     try:
         m = validated(output, inputs[REPORT_PATH], parent)
+        if parent and m.model_dump() == parent.model_dump():
+            raise WorkflowAbortedError("The mapper did not write a correction.")
     except WorkflowAbortedError as error:
-        return rejected(state, call, output, error)
+        return rejected(call, error)
     targets = ["map", *[i.id for i in [*m.claims, *m.recommendations]]]
     return {
         "draft": m,
@@ -170,7 +154,7 @@ async def check(
     try:
         finding_ids(target, output.require(path))
     except WorkflowAbortedError as error:
-        return rejected(state, call, output, error)
+        return rejected(call, error)
     return {"findings": {target: output.require(path)}, **task_record(call, output)}
 
 
@@ -193,7 +177,7 @@ async def publish(
         verify_decisions(state.findings, output.require(DECISIONS))
         m = validated(output, inputs[REPORT_PATH], state.draft)
     except WorkflowAbortedError as error:
-        return rejected(state, call, output, error)
+        return rejected(call, error)
     result = MapResult(
         document_map=m,
         markdown=render_map(m),

@@ -334,6 +334,8 @@ async def stream_chat_turn(
         thread_id=thread_id, user=current_user
     )
 
+    if thread.kind == ChatThreadKind.LIVE_REPORT and thread.is_archived:
+        raise HTTPException(409, "This conversation is archived. Reload the report.")
     agent = thread_agent(thread.kind)
     # A live report's first turn reads its report from the project, before anything
     # the message attaches.

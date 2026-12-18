@@ -89,6 +89,7 @@ async def _latest(session: AsyncSession, project_id: uuid.UUID) -> ChatThread | 
             col(ChatThread.project_id) == project_id,
             col(ChatThread.kind) == ChatThreadKind.LIVE_REPORT,
         )
+        .where(col(ChatThread.is_archived).is_(False))
         .order_by(col(ChatThread.last_updated_at).desc(), col(ChatThread.id))
         .limit(1)
     )
@@ -147,6 +148,7 @@ async def list_live_reports(
             ).label("running"),
         )
         .where(col(ChatThread.project_id).is_not(None))
+        .where(col(ChatThread.is_archived).is_(False))
         .group_by(col(ChatThread.project_id))
         .subquery()
     )

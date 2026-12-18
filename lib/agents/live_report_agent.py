@@ -139,52 +139,39 @@ contains.\
 """
 
 
-# What each subagent may touch, enforced by the file tools rather than asked of the
-# model: a web page a researcher reads can carry instructions. A researcher writes
-# only its notes and can't read the report, so a page can't make it leak the report
-# or change a file the user approved. First match wins; anything else is allowed.
+def _writes(*names: str) -> list[FilesystemPermission]:
+    """Allow only the named report files. The first matching rule wins."""
+    return [
+        FilesystemPermission(
+            operations=["write"],
+            paths=[f"{LIVE_REPORT_DIR}/{name}" for name in names],
+            mode="allow",
+        ),
+        FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
+    ]
+
+
+# A researcher reads untrusted web pages. Keep the source out of reach.
 RESEARCHER_PERMISSIONS = [
     FilesystemPermission(operations=["read"], paths=["/attachments/**"], mode="deny"),
-    FilesystemPermission(
-        operations=["write"], paths=[f"{LIVE_REPORT_DIR}/research/**"], mode="allow"
-    ),
-    FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
+    *_writes("research/**"),
 ]
-REPORT_PERMISSIONS = [
-    FilesystemPermission(
-        operations=["write"],
-        paths=[
-            f"{LIVE_REPORT_DIR}/intake.md",
-            f"{LIVE_REPORT_DIR}/research-plan.md",
-            f"{LIVE_REPORT_DIR}/change-plan.md",
-        ],
-        mode="allow",
-    ),
-    FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
-]
-SYNTHESIZER_PERMISSIONS = [
-    FilesystemPermission(
-        operations=["write"],
-        paths=[
-            f"{LIVE_REPORT_DIR}/research-brief.md",
-            f"{LIVE_REPORT_DIR}/addendum.md",
-        ],
-        mode="allow",
-    ),
-    FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
-]
+REPORT_PERMISSIONS = _writes(
+    "intake.md",
+    "research-plan.md",
+    "change-plan.md",
+    "research-brief.md",
+    "addendum.md",
+)
+SYNTHESIZER_PERMISSIONS = _writes("research-brief.md", "addendum.md")
 
 
 def live_report_subagents(
     model: LLMModel, tools: Sequence[BaseTool] = ()
 ) -> list[SubAgent]:
-    """The helpers the orchestrator delegates to; only the researcher can search.
-    Each records its model calls' usage, which comes back to the thread's state for
-    the report's cost (see ``llm_usage``). The general-purpose subagent is declared
-    here too, so it records its calls as well: the one ``build_deep_agent`` would
-    add doesn't. ``tools`` (the report's ``view_image``) go to every helper that
-    reads the report, beside its own; the general-purpose one, which declares none,
-    takes the orchestrator's."""
+    """Every helper records usage. Only the researcher can search the web.
+    Report readers get the image tool. The general-purpose agent inherits it
+    from the orchestrator and needs our middleware to record its own calls."""
 
     specs: list[SubAgent] = [
         {

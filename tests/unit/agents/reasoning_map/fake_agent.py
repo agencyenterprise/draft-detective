@@ -1,5 +1,6 @@
 """Scripted delegations and isolated helper results. No provider calls."""
 
+import json
 import uuid
 from collections.abc import Iterator
 from typing import Any
@@ -59,19 +60,21 @@ async def fake_task(
         written[DECISIONS] = "No findings."
     if MAP_JSON in outputs:
         written[MAP_JSON] = inputs.get(MAP_JSON, as_json(a_map()))
+    if MAP_JSON in inputs and outputs == [MAP_JSON]:
+        corrected = json.loads(inputs[MAP_JSON])
+        corrected["audience"] = "Governors"
+        written[MAP_JSON] = json.dumps(corrected)
     if DECISIONS in outputs:
         assert {p for p in inputs if p.startswith("/map-checks/")} == {
             "/map-checks/C1.md",
             "/map-checks/R1.md",
             "/map-checks/map.md",
         }
-    return TaskOutput(
-        files=written,
-        summary="Checked",
-        usage=[
-            {
-                "usage_metadata": {"input_tokens": 10, "output_tokens": 2},
-                "response_metadata": {"model_name": "gpt-4o"},
-            }
-        ],
+    # Exercise the same nested LangChain callbacks as a real helper.
+    reply = AIMessage(
+        content="Checked",
+        usage_metadata={"input_tokens": 10, "output_tokens": 2, "total_tokens": 12},
+        response_metadata={"model_name": "gpt-4o"},
     )
+    await GenericFakeChatModel(messages=iter([reply])).ainvoke(instruction)
+    return TaskOutput(files=written, summary=reply.text)

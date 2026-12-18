@@ -20,16 +20,18 @@ from lib.agents.checkpointer import get_checkpointer
 from lib.agents.live_report_agent import LIVE_REPORT_DIR, live_report_reader
 from lib.config.database import get_async_db_session
 from lib.models.chat_thread import ChatThread
+from lib.models.project import Project
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
 from lib.services.chat.events import ChatEvent
-from lib.services.chat.history import thread_config
+from lib.services.chat.history import attachment_path, thread_config
 from lib.services.chat.thread_state import load_thread_values
+from lib.services.files.service import find_main_file
 from lib.services.projects.service import get_project_by_id
 from lib.services.reasoning_maps import load_map, source_hash
 from lib.services.workflow_runs.cost.breakdown import UsageRecord
 from lib.services.workflow_runs.cost.extractor import walk_state_for_usage
 from lib.workflows.models import WorkflowRunType
-from lib.workflows.reasoning_map.state import MapContext
+from lib.workflows.reasoning_map.state import MapContext, digest
 
 BINDING = "/report-map.json"
 INTAKE = f"{LIVE_REPORT_DIR}/intake.md"
@@ -87,6 +89,17 @@ async def report_files(thread: ChatThread) -> dict[str, Any]:
     return values.get("files") or {}
 
 
+async def attached_source(project: Project, files: Mapping[str, Any]) -> str:
+    """The project document is always mounted first, before user attachments."""
+    main = await find_main_file(project.id, project.current_revision)
+    attached = files.get(attachment_path(main.file_name)) if main else None
+    if not attached:
+        raise HTTPException(
+            409, "Reload the report and start a fresh intake for this document."
+        )
+    return digest(file_data_to_string(attached))
+
+
 def selection(files: Mapping[str, Any]) -> ReportMap | None:
     if not files.get(BINDING):
         return None
@@ -134,6 +147,7 @@ async def approve_map(
         or not state.result
         or run.status != WorkflowRunStatus.COMPLETED
         or state.config.source_hash != await source_hash(project)
+        or state.config.source_hash != await attached_source(project, files)
     ):
         raise HTTPException(409, "This map is incomplete or outdated.")
     content = {

@@ -181,8 +181,9 @@ async def test_live_report_pins_checked_map_and_rejects_stale_approval(
         yield {"t": "text", "v": "planning"}
 
     intake = create_file_data("## In scope\n- Findings\n## Audience\nStates")
+    files = {INTAKE: intake, "/attachments/housing.md": create_file_data(REPORT)}
     await live_report_reader(saver).aupdate_state(
-        thread_config(str(thread.id)), {"files": {INTAKE: intake}}, as_node="__start__"
+        thread_config(str(thread.id)), {"files": files}, as_node="__start__"
     )
     request = ReportMapRequest(
         intake_time=intake["modified_at"], answers={"Audience": "Governors"}
