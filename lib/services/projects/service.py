@@ -482,16 +482,16 @@ async def create_new_revision(
 
 
 async def delete_project(project_id: str, user: User) -> None:
-    """Delete a project, its files and the live reports on it."""
+    """Delete a project, its files and the conversations in it."""
 
     await get_project_access(project_id, user=user, required_level=AccessLevel.WRITE)
 
     async with get_async_db_session() as session:
         project_stmt = select(Project).where(col(Project.id) == project_id)
         project = (await session.execute(project_stmt)).scalar_one()
-        # A live report can't outlive its project (RESTRICT): its conversation row,
-        # and the thread with it, go first, in the same transaction.
-        live_reports = (
+        # A conversation in the project can't outlive it (RESTRICT): its conversation
+        # row, and the thread with it, go first, in the same transaction.
+        conversations_in = (
             (
                 await session.execute(
                     select(col(ChatThread.id)).where(
@@ -502,13 +502,13 @@ async def delete_project(project_id: str, user: User) -> None:
             .scalars()
             .all()
         )
-        for thread_id in live_reports:
+        for thread_id in conversations_in:
             await conversations.remove(session, thread_id)
 
         await delete_project_files(project_id)
 
         await session.delete(project)
         await session.commit()
-    # What the live reports said lives in the checkpointer, outside the transaction.
-    for thread_id in live_reports:
+    # What the conversations said lives in the checkpointer, outside the transaction.
+    for thread_id in conversations_in:
         await delete_thread_state(str(thread_id))

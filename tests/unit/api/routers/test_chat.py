@@ -735,7 +735,7 @@ class TestLiveReportProjects:
         assert response.status_code == 422
         created.assert_not_awaited()
 
-    def test_deleting_the_live_report_deletes_its_project_and_it_with_it(self) -> None:
+    def test_deleting_the_live_report_releases_its_project(self) -> None:
         with (
             patch.object(
                 chat.chat_thread_service,
@@ -744,11 +744,11 @@ class TestLiveReportProjects:
             ),
             patch.object(chat.chat_thread_service, "delete_thread", AsyncMock()) as row,
             patch.object(chat, "delete_thread_state", AsyncMock()) as state,
-            patch.object(chat, "delete_project", AsyncMock()) as deleted,
+            patch.object(chat, "release_project", AsyncMock()) as released,
         ):
             response = _client().delete(f"/api/chat/threads/{THREAD_ID}")
         assert response.status_code == 204
-        deleted.assert_awaited_once_with(str(PROJECT_ID), USER)
-        # Deleting the project deletes the live report: nothing to delete twice.
-        row.assert_not_awaited()
-        state.assert_not_awaited()
+        row.assert_awaited_once()
+        state.assert_awaited_once_with(str(THREAD_ID))
+        # The project goes too once nothing else uses it (``release_project``).
+        released.assert_awaited_once_with(PROJECT_ID, USER)

@@ -63,8 +63,8 @@ from lib.services.live_report_projects import (
     DocumentNotReady,
     live_report_project,
     project_document,
+    release_project,
 )
-from lib.services.projects.service import delete_project
 from lib.services.users import get_user_decrypted_api_key
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -111,8 +111,8 @@ class CreateThreadRequest(BaseModel):
         default=None,
         description=(
             "A live report's project (kind `live_report`), which its document was "
-            "uploaded to and processed in; required for a live report, and only "
-            "for one. Its first turn reads the document from it."
+            "uploaded to and processed in; required for a live report, which reads "
+            "its document from it on its first turn."
         ),
     )
 
@@ -209,11 +209,12 @@ async def create_thread(
     request: CreateThreadRequest,
     current_user: User = Depends(get_current_user),
 ) -> ChatThread:
-    # A live report keeps its document in a project, and only a live report does.
+    # A live report keeps its document in a project. A project can hold other
+    # conversations too, but no page opens one in a project yet.
     if (request.kind == ChatThreadKind.LIVE_REPORT) != (request.project_id is not None):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="A live report needs its project, and only a live report has one.",
+            detail="A live report needs its project; other conversations don't take one yet.",
         )
     if request.project_id is not None:
         await live_report_project(request.project_id, current_user)
@@ -262,17 +263,16 @@ async def delete_thread(
     thread_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    """Remove the index row and the checkpointed conversation behind it. A live
-    report goes with its project: deleting the project deletes it."""
+    """Remove the index row and the checkpointed conversation behind it, and a live
+    report's project once nothing else uses it."""
 
     thread = await chat_thread_service.get_thread(
         thread_id=thread_id, user=current_user
     )
+    await chat_thread_service.delete_thread(thread_id=thread_id, user=current_user)
+    await delete_thread_state(str(thread_id))
     if thread.project_id is not None:
-        await delete_project(str(thread.project_id), current_user)
-    else:
-        await chat_thread_service.delete_thread(thread_id=thread_id, user=current_user)
-        await delete_thread_state(str(thread_id))
+        await release_project(thread.project_id, current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -47,9 +47,10 @@ class ChatThread(SQLModel, table=True):
     __tablename__ = "chat_threads"
     __table_args__ = (
         Index("ix_chat_threads_user_id", "user_id"),
-        # A live report always keeps its document in a project; a /chat thread never.
+        # A live report always keeps its document in a project. Other conversations
+        # may belong to one too: a project can hold several.
         CheckConstraint(
-            "(kind = 'live_report') = (project_id IS NOT NULL)",
+            "kind <> 'live_report' OR project_id IS NOT NULL",
             name="ck_chat_threads_live_report_project",
         ),
     )
@@ -75,17 +76,15 @@ class ChatThread(SQLModel, table=True):
         default=None,
         sa_column=Column(
             UUID(as_uuid=True),
-            # Deleting the project deletes its live report first
-            # (``projects.service.delete_project``), never from under it.
+            # Deleting the project deletes its conversations first
+            # (``projects.service.delete_project``), never from under them.
             ForeignKey("projects.id", ondelete="RESTRICT"),
             nullable=True,
-            # One live report per project: deleting either deletes the other.
             index=True,
-            unique=True,
         ),
         description=(
-            "The project holding a live report's document, its files and images; "
-            "None for a /chat thread"
+            "The project the conversation belongs to: a live report's holds its "
+            "document, files and images. A project can hold several conversations."
         ),
     )
     kind: ChatThreadKind = Field(

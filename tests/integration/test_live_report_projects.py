@@ -1,6 +1,7 @@
 """Live reports' projects, on the real Postgres: the project list leaves them out,
-a new project doesn't take its grouping from one, every live report has one, and
-deleting it deletes the live report.
+a new project doesn't take its grouping from one, every live report has one, a
+project holds several conversations, deleting it deletes them, and a live report's
+project goes with the last of them.
 """
 
 import uuid
@@ -18,6 +19,7 @@ from lib.models.conversation import Conversation
 from lib.models.project import Project, ProjectKind
 from lib.models.user import User
 from lib.services import chat_thread_service
+from lib.services.live_report_projects import release_project
 from lib.services.projects import service as projects
 
 
@@ -88,33 +90,49 @@ async def test_deleting_the_project_deletes_its_live_report(user):
     state.assert_awaited_once_with(str(thread.id))
 
 
-@pytest.mark.parametrize(
-    ("kind", "with_project"),
-    [(ChatThreadKind.LIVE_REPORT, False), (ChatThreadKind.CHAT, True)],
-    ids=["a live report without a project", "a chat with one"],
-)
 @pytest.mark.asyncio
-async def test_a_project_belongs_to_a_live_report_and_only_to_one(
-    user, kind, with_project
-):
-    project = await projects.create_project(
-        "Live report", user, kind=ProjectKind.LIVE_REPORT
-    )
+async def test_a_live_report_needs_a_project(user):
     with pytest.raises(IntegrityError):
-        await chat_thread_service.create_thread(
-            user, kind=kind, project_id=project.id if with_project else None
-        )
+        await chat_thread_service.create_thread(user, kind=ChatThreadKind.LIVE_REPORT)
 
 
 @pytest.mark.asyncio
-async def test_a_project_holds_one_live_report(user):
+async def test_a_project_holds_several_conversations(user):
     project = await projects.create_project(
         "Live report", user, kind=ProjectKind.LIVE_REPORT
     )
-    await chat_thread_service.create_thread(
+    first = await chat_thread_service.create_thread(
         user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
     )
-    with pytest.raises(IntegrityError):
+    second = await chat_thread_service.create_thread(
+        user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
+    )
+    chat = await chat_thread_service.create_thread(
+        user, kind=ChatThreadKind.CHAT, project_id=project.id
+    )
+
+    assert {first.project_id, second.project_id, chat.project_id} == {project.id}
+
+
+@pytest.mark.asyncio
+async def test_a_live_reports_project_goes_with_the_last_conversation_in_it(user):
+    project = await projects.create_project(
+        "Live report", user, kind=ProjectKind.LIVE_REPORT
+    )
+    first, second = [
         await chat_thread_service.create_thread(
             user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
         )
+        for _ in range(2)
+    ]
+
+    await chat_thread_service.delete_thread(first.id, user)
+    await release_project(project.id, user)
+    async with get_async_db_session() as session:
+        assert await session.get(Project, project.id) is not None
+
+    await chat_thread_service.delete_thread(second.id, user)
+    with patch.object(projects, "delete_thread_state", AsyncMock()):
+        await release_project(project.id, user)
+    async with get_async_db_session() as session:
+        assert await session.get(Project, project.id) is None

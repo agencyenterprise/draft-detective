@@ -44,7 +44,6 @@ class TestLiveReportProject:
         access = AsyncMock(return_value=(project, AccessLevel.WRITE))
         with (
             patch.object(projects, "get_project_access", access),
-            patch.object(projects, "_has_live_report", AsyncMock(return_value=False)),
         ):
             assert await projects.live_report_project(PROJECT_ID, USER) is project
         access.assert_awaited_once_with(
@@ -63,18 +62,52 @@ class TestLiveReportProject:
             await projects.live_report_project(PROJECT_ID, USER)
         assert refused.value.status_code == 422
 
+
+class TestReleaseProject:
+    """After a live report is deleted, its project goes once nothing uses it."""
+
+    def _uses(self, *thread_ids: uuid.UUID) -> MagicMock:
+        result = MagicMock()
+        result.first.return_value = (thread_ids[0],) if thread_ids else None
+        session = MagicMock()
+        session.execute = AsyncMock(return_value=result)
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=session)
+        context.__aexit__ = AsyncMock(return_value=False)
+        return MagicMock(return_value=context)
+
+    @pytest.mark.parametrize(
+        ("project", "users", "deleted"),
+        [
+            (_project(ProjectKind.LIVE_REPORT), (), True),
+            (_project(ProjectKind.LIVE_REPORT), (uuid.uuid4(),), False),
+            (_project(ProjectKind.REVIEW), (), False),
+            (None, (), False),
+        ],
+        ids=[
+            "a live report's, now unused",
+            "a live report's, another conversation still in it",
+            "a project made on the projects page",
+            "already gone",
+        ],
+    )
     @pytest.mark.asyncio
-    async def test_a_project_that_holds_a_live_report_takes_no_other(self) -> None:
-        access = AsyncMock(
-            return_value=(_project(ProjectKind.LIVE_REPORT), AccessLevel.WRITE)
-        )
+    async def test_only_an_unused_live_reports_project_goes(
+        self, project: Project | None, users: tuple[uuid.UUID, ...], deleted: bool
+    ) -> None:
+        delete = AsyncMock()
         with (
-            patch.object(projects, "get_project_access", access),
-            patch.object(projects, "_has_live_report", AsyncMock(return_value=True)),
-            pytest.raises(HTTPException) as refused,
+            patch.object(
+                projects, "get_project_by_id", AsyncMock(return_value=project)
+            ),
+            patch.object(projects, "get_async_db_session", self._uses(*users)),
+            patch.object(projects, "delete_project", delete),
         ):
-            await projects.live_report_project(PROJECT_ID, USER)
-        assert refused.value.status_code == 409
+            await projects.release_project(PROJECT_ID, USER)
+        if deleted:
+            delete.assert_awaited_once_with(str(PROJECT_ID), USER)
+        else:
+            delete.assert_not_awaited()
 
 
 class TestReadState:

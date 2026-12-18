@@ -4,8 +4,10 @@ The page uploads the report into a project of kind ``live_report`` and processes
 like any project's document, so the original is kept and its images are extracted.
 The live report's thread then points at the project (``chat_threads.project_id``),
 as every live report's does: its first turn reads the document from there, and its
-agents may view the project's images. The project list leaves these projects out;
-deleting the project deletes the live report (``projects.service.delete_project``).
+agents may view the project's images. A project can hold several conversations.
+The project list leaves these projects out. Deleting the project deletes its
+conversations (``projects.service.delete_project``); deleting its last live report
+deletes the project (``release_project``).
 """
 
 import uuid
@@ -23,6 +25,7 @@ from lib.models.workflow_run import ACTIVE_WORKFLOW_RUN_STATUSES, WorkflowRunSta
 from lib.services.chat.history import ChatAttachment
 from lib.services.files.service import find_main_file
 from lib.services.projects.service import (
+    delete_project,
     get_main_document_markdown,
     get_project_access,
     get_project_by_id,
@@ -65,8 +68,7 @@ async def read_state(project_id: uuid.UUID) -> ReadState:
 
 async def live_report_project(project_id: uuid.UUID, user: User) -> Project:
     """The project a new live report may keep its document in: one the user can
-    write to, made for a live report, holding none yet. 404 or 403 otherwise, as for
-    any project; 409 when it holds a live report already."""
+    write to, made for a live report. 404 or 403 otherwise, as for any project."""
 
     project, _ = await get_project_access(
         str(project_id), user=user, required_level=AccessLevel.WRITE
@@ -76,20 +78,25 @@ async def live_report_project(project_id: uuid.UUID, user: User) -> Project:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A live report keeps its document in a live report's project.",
         )
-    if await _has_live_report(project_id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This project already holds a live report.",
-        )
     return project
 
 
-async def _has_live_report(project_id: uuid.UUID) -> bool:
+async def release_project(project_id: uuid.UUID, user: User) -> None:
+    """After a live report is deleted: delete its project too, when it was made for a
+    live report and no conversation uses it any more, so no hidden project is left
+    behind. A project made on the projects page, or one another conversation still
+    uses, stays."""
+
+    project = await get_project_by_id(str(project_id))
+    if project is None or project.kind != ProjectKind.LIVE_REPORT:
+        return
     async with get_async_db_session() as session:
-        found = await session.execute(
+        used = await session.execute(
             select(col(ChatThread.id)).where(col(ChatThread.project_id) == project_id)
         )
-        return found.first() is not None
+        if used.first() is not None:
+            return
+    await delete_project(str(project_id), user)
 
 
 async def project_document(project_id: uuid.UUID) -> ChatAttachment:
