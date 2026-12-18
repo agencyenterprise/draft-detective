@@ -59,6 +59,7 @@ from lib.services.chat.thread_state import (
 from lib.services.chat.title import generate_title
 from lib.services.chat_thread_service import ThreadCursor
 from lib.services.converters.archive_limits import ArchiveTooLargeError
+from lib.services.live_report_maps import APPROVE, approve_map
 from lib.services.live_reports import DocumentNotReady, project_document
 from lib.services.users import get_user_decrypted_api_key
 
@@ -126,6 +127,7 @@ class ChatSkillResponse(BaseModel):
 
 
 class ChatStreamRequest(BaseModel):
+    map_run_id: uuid.UUID | None = None
     message: str = Field(default="", description="The user's new message.")
     message_id: str | None = Field(
         default=None,
@@ -351,6 +353,10 @@ async def stream_chat_turn(
         build_input=agent.build_input,
         run_config=agent.run_config,
     )
+    if thread.kind == ChatThreadKind.LIVE_REPORT and request.message.strip() == APPROVE:
+        if not request.map_run_id:
+            raise HTTPException(409, "Select a checked map before approving.")
+        events = approve_map(thread, request.map_run_id, events)
     try:
         turn = await start_turn(thread.id, events)
     except TurnAlreadyRunning as error:

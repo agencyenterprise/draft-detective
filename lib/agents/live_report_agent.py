@@ -8,9 +8,7 @@ machinery (``chat_threads``, the checkpointer, ``run_chat_turn``, the same event
 only the agent differs, chosen by the thread's kind in ``thread_agents.py``.
 
 The orchestrator talks to the user and decides what happens next. It holds no web
-search of its own. A ``mapper`` drafts the reasoning map and ``map-checker``
-subagents, one per claim and recommendation, check it against the report in
-parallel, returning findings the orchestrator accepts or rejects. The research
+search of its own. The project workflow supplies a checked map. The research
 runs in ``researcher`` subagents, one per recommendation, fact, data source and
 argument check of the plan, in parallel, and the brief and the addendum in a
 ``synthesizer``. Subagents share the
@@ -42,11 +40,6 @@ from lib.agents.deep_agent_setup import (
     general_purpose_subagent,
 )
 from lib.agents.llm_usage import LlmUsageMiddleware
-from lib.agents.reasoning_map.tool import (
-    MapFiles,
-    ReasoningMapMiddleware,
-    check_reasoning_map_tool,
-)
 from lib.agents.research_guard import ResearchGuardMiddleware
 from lib.agents.seen_image_redaction import SeenImageRedactionMiddleware
 from lib.agents.tools.view_image import view_image_for_project
@@ -83,21 +76,11 @@ start have it too, so give them the src of a figure they need.
 (`{LIVE_REPORT_DIR}/intake.md`, `{LIVE_REPORT_DIR}/research-plan.md`, and so on). \
 The user sees these files beside the conversation, so edit them in place and \
 never keep a second copy.
-- The reasoning map: hand the report's path, the intake and the user's answers \
-to the `mapper` subagent, which writes `{LIVE_REPORT_DIR}/reasoning-map.json`; \
-`{LIVE_REPORT_DIR}/reasoning-map.md`, the readable map everyone reads, is rendered \
-from it. If the mapper's reply comes back with problems in the map, hand them back \
-to the mapper to fix before anything else. Never edit either map file yourself: \
-when the user asks for a change to the map, hand it to the `mapper`, which edits \
-the JSON, so the readable map stays in step. Then \
-start one `map-checker` per claim and recommendation of the map, and one for the \
-map as a whole, all in the same response so they run in parallel, each with the \
-report's path, the id it checks and its findings file \
-(`{LIVE_REPORT_DIR}/map-checks/<id>.md`, `map-checks/map.md` for the map as a \
-whole). Once they have all replied, hand the `mapper` the list of findings files \
-in one call: it decides each finding against the report, revises the map once and \
-writes `{LIVE_REPORT_DIR}/map-checks/decisions.md`. Don't decide the findings or \
-read the files yourself; present the map from the mapper's reply.
+- The application handles step 2 outside this conversation. Stop after intake.
+  Never create, edit or delegate a map or its checks. Only write a research plan
+  when the user approves the map and the read-only {LIVE_REPORT_DIR}/reasoning-map.md
+  is present. Read that file and {LIVE_REPORT_DIR}/author-answers.json for the approved
+  context. Refer to the attached report for the source document.
 - You have no web search. Research runs in the `researcher` subagent: start one \
 per recommendation, fact, data source and argument check of the approved plan \
 (claims aren't researched), all in the same response so they run in parallel, \
@@ -156,47 +139,6 @@ contains.\
 """
 
 
-MAPPER_PROMPT = f"""\
-You draft a live report's reasoning map: how the report reasons from its data to \
-its recommendations. Read `/skills/live-reports/SKILL.md` ("How a report is \
-built") and `/skills/live-reports/steps/reasoning-map.md` first and follow them, \
-up to "Check the map": others check the map, and the orchestrator presents it. \
-Read the report at the path you are given and the intake at \
-`{LIVE_REPORT_DIR}/intake.md`, with the user's answers you are given. Write the \
-map to `{LIVE_REPORT_DIR}/reasoning-map.json` and touch no other file: \
-`reasoning-map.md` is rendered from it for you. After every write or edit of the \
-map, call `check_reasoning_map` and fix what it reports, until it says the map is \
-sound. Reply in one line: how many data sources, facts, claims and \
-recommendations the map holds.
-
-When you are given the checks' findings files on a map you drafted, follow \
-"Check the map" in `steps/reasoning-map.md`: read every file, find each quoted \
-passage in the report (many searches in one response, not one per turn), accept \
-or reject each finding, apply the accepted ones in one rewrite of \
-`{LIVE_REPORT_DIR}/reasoning-map.json`, check it with `check_reasoning_map` until \
-it is sound, and write every decision to \
-`{LIVE_REPORT_DIR}/map-checks/decisions.md`. Then reply in a few lines: the map's \
-counts, how many findings were accepted and rejected, and the most important of \
-each.
-
-When you are given a change the user asked for, make it in \
-`{LIVE_REPORT_DIR}/reasoning-map.json`, keeping the ids of the items that stay, \
-check it until it is sound, and reply in a line with what changed.\
-"""
-
-MAP_CHECKER_PROMPT = f"""\
-You check one part of a live report's draft reasoning map against the report: \
-one claim or recommendation, by id, or the map as a whole. Read \
-`/skills/live-reports/steps/reasoning-map-check.md` first and follow it exactly. \
-Read the map at `{LIVE_REPORT_DIR}/reasoning-map.md` (its JSON, \
-`{LIVE_REPORT_DIR}/reasoning-map.json`, gives each item's anchor and `lines` in \
-the report), the intake at `{LIVE_REPORT_DIR}/intake.md` and the report at the \
-path you are given. Write \
-your findings to the file you are given under `{LIVE_REPORT_DIR}/map-checks/`, \
-touch no other file, and reply in one line, as the instructions say.\
-"""
-
-
 # What each subagent may touch, enforced by the file tools rather than asked of the
 # model: a web page a researcher reads can carry instructions. A researcher writes
 # only its notes and can't read the report, so a page can't make it leak the report
@@ -208,29 +150,15 @@ RESEARCHER_PERMISSIONS = [
     ),
     FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
 ]
-MAP_CHECKS_DIR = f"{LIVE_REPORT_DIR}/map-checks"
-MAP_DECISIONS = f"{MAP_CHECKS_DIR}/decisions.md"
-MAP_FILES = MapFiles(
-    map_json=f"{LIVE_REPORT_DIR}/reasoning-map.json",
-    markdown=f"{LIVE_REPORT_DIR}/reasoning-map.md",
-    checks_dir=MAP_CHECKS_DIR,
-    intake=f"{LIVE_REPORT_DIR}/intake.md",
-)
-# The mapper drafts the map, then decides the checks' findings and records why. It
-# writes the JSON only: the readable map is rendered from it, never edited by hand.
-MAPPER_PERMISSIONS = [
+REPORT_PERMISSIONS = [
     FilesystemPermission(
         operations=["write"],
-        paths=[MAP_FILES.map_json, MAP_DECISIONS],
+        paths=[
+            f"{LIVE_REPORT_DIR}/intake.md",
+            f"{LIVE_REPORT_DIR}/research-plan.md",
+            f"{LIVE_REPORT_DIR}/change-plan.md",
+        ],
         mode="allow",
-    ),
-    FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
-]
-# A check writes its findings beside the others, never the map or the decisions.
-MAP_CHECKER_PERMISSIONS = [
-    FilesystemPermission(operations=["write"], paths=[MAP_DECISIONS], mode="deny"),
-    FilesystemPermission(
-        operations=["write"], paths=[f"{MAP_CHECKS_DIR}/**"], mode="allow"
     ),
     FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
 ]
@@ -259,37 +187,6 @@ def live_report_subagents(
     takes the orchestrator's."""
 
     specs: list[SubAgent] = [
-        {
-            "name": "mapper",
-            "description": (
-                "Drafts the reasoning map (data, facts, claims, recommendations "
-                "and the arguments linking them) from the report and the approved "
-                "intake, and writes reasoning-map.json (reasoning-map.md is rendered "
-                "from it). Give it the report's path and "
-                "the user's answers to the intake's questions. After the checks, "
-                "give it the findings files: it decides them, revises the map once "
-                "and writes map-checks/decisions.md. Any change the user asks for "
-                "in the map goes through it too."
-            ),
-            "system_prompt": MAPPER_PROMPT,
-            "tools": [check_reasoning_map_tool(MAP_FILES)],
-            "permissions": MAPPER_PERMISSIONS,
-        },
-        {
-            "name": "map-checker",
-            "description": (
-                "Checks ONE claim or recommendation of the draft reasoning map "
-                "(C…, R…), or the map as a whole, against the report, including "
-                "what the report states that the map leaves out. Writes its "
-                "findings to its file under map-checks/ and replies in a line. "
-                "Give it the report's path, "
-                "the id (or 'the map as a whole') and the findings file. Start "
-                "them in parallel."
-            ),
-            "system_prompt": MAP_CHECKER_PROMPT,
-            "tools": [],
-            "permissions": MAP_CHECKER_PERMISSIONS,
-        },
         {
             "name": "researcher",
             "description": (
@@ -359,12 +256,12 @@ def build_live_report_agent(
         model=build_llm(model, api_key, reasoning=CHAT_REASONING, output_version="v1"),
         tools=tools,
         middleware=[
-            ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research", MAP_CHECKS_DIR),
-            ReasoningMapMiddleware(MAP_FILES),
+            ResearchGuardMiddleware(f"{LIVE_REPORT_DIR}/research"),
             LlmUsageMiddleware(),
             # A viewed image would otherwise go back to the model on every call.
             SeenImageRedactionMiddleware(),
         ],
+        permissions=REPORT_PERMISSIONS,
         subagents=live_report_subagents(model, tools),
         skills=[SKILLS_DIR],
         system_prompt=SYSTEM_PROMPT,
@@ -397,8 +294,8 @@ def build_live_report_input(
     }
 
 
-# A turn's step budget. /chat's 60 is too tight here: one turn starts a mapper,
-# dozens of checkers, the mapper again, or a researcher per item and the brief.
+# A turn's step budget. /chat's 60 is too tight here: one turn starts a
+# researcher per item and writes the brief.
 # The orchestrator hands the long work to subagents, which have their own budgets;
 # this is the margin for the turns that do many small things.
 LIVE_REPORT_RECURSION_LIMIT = 150

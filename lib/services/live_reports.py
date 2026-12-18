@@ -27,7 +27,11 @@ from lib.config.database import get_async_db_session
 from lib.models.chat_thread import STALE_TURN, ChatThread, ChatThreadKind
 from lib.models.project import AccessLevel, Project, ProjectKind
 from lib.models.user import User
-from lib.models.workflow_run import ACTIVE_WORKFLOW_RUN_STATUSES, WorkflowRunStatus
+from lib.models.workflow_run import (
+    ACTIVE_WORKFLOW_RUN_STATUSES,
+    WorkflowRun,
+    WorkflowRunStatus,
+)
 from lib.services import chat_thread_service
 from lib.services.chat.history import ChatAttachment
 from lib.services.chat_thread_service import ThreadCursor, escape_like
@@ -146,14 +150,32 @@ async def list_live_reports(
         .group_by(col(ChatThread.project_id))
         .subquery()
     )
-    updated = func.coalesce(talks.c.updated, col(Project.last_updated_at))
+    maps = (
+        select(
+            col(WorkflowRun.project_id).label("project_id"),
+            func.max(col(WorkflowRun.last_updated_at)).label("updated"),
+            func.bool_or(
+                col(WorkflowRun.status).in_(ACTIVE_WORKFLOW_RUN_STATUSES)
+            ).label("running"),
+        )
+        .where(col(WorkflowRun.type) == WorkflowRunType.REASONING_MAP)
+        .group_by(col(WorkflowRun.project_id))
+        .subquery()
+    )
+    updated = func.greatest(
+        maps.c.updated, func.coalesce(talks.c.updated, col(Project.last_updated_at))
+    )
     stmt = (
         select(
             col(Project.id),
             col(Project.title),
             updated.label("updated"),
-            func.coalesce(talks.c.running, False),
+            or_(
+                func.coalesce(maps.c.running, False),
+                func.coalesce(talks.c.running, False),
+            ),
         )
+        .outerjoin(maps, maps.c.project_id == col(Project.id))
         .outerjoin(talks, talks.c.project_id == col(Project.id))
         .where(
             col(Project.user_id) == user.id,

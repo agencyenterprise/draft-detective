@@ -143,7 +143,7 @@ def test_a_missing_report_is_reported() -> None:
     reasoning_map = ReasoningMap.model_validate(a_map())
 
     assert check_map(reasoning_map, None) == [
-        "The report '/attachments/report.md' isn't among the files."
+        "The report '/main.md' isn't among the files."
     ]
 
 
@@ -263,11 +263,11 @@ def test_malformed_ids_are_reported_not_raised() -> None:
     assert any(p.startswith("D²: an id here is D") for p in problems)
 
 
-def test_the_report_must_be_an_attachment() -> None:
+def test_the_report_must_be_the_main_document() -> None:
     problems = _problems(report="/live-report/intake.md")
 
     assert problems == [
-        "report: '/live-report/intake.md' isn't an attached report. Give the path under /attachments/ you were given."
+        "report: '/live-report/intake.md' isn't the main document. Use /main.md."
     ]
 
 

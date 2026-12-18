@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { mapItemTexts, mapJson } from './reasoning-map';
+import { mapItemTexts } from '@/components/reasoning-map/items';
+import { mapJson } from './reasoning-map';
 import type { RunFile } from './live-report-state';
 
 describe('mapItemTexts', () => {

@@ -95,6 +95,9 @@ import type {
   ExtractAttachmentTextApiChatExtractPostResponses,
   FeaturesApiMicrosoftWordFeaturesGetData,
   FeaturesApiMicrosoftWordFeaturesGetResponses,
+  GenerateReasoningMapData,
+  GenerateReasoningMapErrors,
+  GenerateReasoningMapResponses,
   GenerateThreadTitleApiChatThreadsThreadIdTitlePostData,
   GenerateThreadTitleApiChatThreadsThreadIdTitlePostErrors,
   GenerateThreadTitleApiChatThreadsThreadIdTitlePostResponses,
@@ -128,6 +131,9 @@ import type {
   GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetData,
   GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors,
   GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses,
+  GetLiveReportMapData,
+  GetLiveReportMapErrors,
+  GetLiveReportMapResponses,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetData,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetErrors,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetResponses,
@@ -210,6 +216,9 @@ import type {
   ListProjectsEndpointApiProjectsGetData,
   ListProjectsEndpointApiProjectsGetErrors,
   ListProjectsEndpointApiProjectsGetResponses,
+  ListReasoningMapsData,
+  ListReasoningMapsErrors,
+  ListReasoningMapsResponses,
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetData,
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetErrors,
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetResponses,
@@ -232,6 +241,12 @@ import type {
   ReadHealthApiHealthGetResponses,
   ReadHealthApiHealthHeadData,
   ReadHealthApiHealthHeadResponses,
+  ReadReasoningMapConversationData,
+  ReadReasoningMapConversationErrors,
+  ReadReasoningMapConversationResponses,
+  ReadReasoningMapData,
+  ReadReasoningMapErrors,
+  ReadReasoningMapResponses,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetData,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetErrors,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetResponses,
@@ -240,6 +255,9 @@ import type {
   ReportAppliedApiMicrosoftWordHandoffsHandoffIdAppliedPostData,
   ReportAppliedApiMicrosoftWordHandoffsHandoffIdAppliedPostErrors,
   ReportAppliedApiMicrosoftWordHandoffsHandoffIdAppliedPostResponses,
+  RequestLiveReportMapData,
+  RequestLiveReportMapErrors,
+  RequestLiveReportMapResponses,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostData,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostErrors,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostResponses,
@@ -1064,6 +1082,97 @@ export const getLiveReportCostApiLiveReportsProjectIdCostGet = <ThrowOnError ext
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/live-reports/{project_id}/cost',
+    ...options,
+  });
+
+/**
+ * Selected Map
+ */
+export const getLiveReportMap = <ThrowOnError extends boolean = true>(
+  options: Options<GetLiveReportMapData, ThrowOnError>,
+): RequestResult<GetLiveReportMapResponses, GetLiveReportMapErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<GetLiveReportMapResponses, GetLiveReportMapErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/map',
+    ...options,
+  });
+
+/**
+ * Map Intake
+ */
+export const requestLiveReportMap = <ThrowOnError extends boolean = true>(
+  options: Options<RequestLiveReportMapData, ThrowOnError>,
+): RequestResult<RequestLiveReportMapResponses, RequestLiveReportMapErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).post<RequestLiveReportMapResponses, RequestLiveReportMapErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/map',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * List Maps
+ */
+export const listReasoningMaps = <ThrowOnError extends boolean = true>(
+  options: Options<ListReasoningMapsData, ThrowOnError>,
+): RequestResult<ListReasoningMapsResponses, ListReasoningMapsErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<ListReasoningMapsResponses, ListReasoningMapsErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/project/{project_id}/reasoning-maps',
+    ...options,
+  });
+
+/**
+ * Generate Map
+ */
+export const generateReasoningMap = <ThrowOnError extends boolean = true>(
+  options: Options<GenerateReasoningMapData, ThrowOnError>,
+): RequestResult<GenerateReasoningMapResponses, GenerateReasoningMapErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).post<GenerateReasoningMapResponses, GenerateReasoningMapErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/project/{project_id}/reasoning-maps',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Read Map
+ */
+export const readReasoningMap = <ThrowOnError extends boolean = true>(
+  options: Options<ReadReasoningMapData, ThrowOnError>,
+): RequestResult<ReadReasoningMapResponses, ReadReasoningMapErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<ReadReasoningMapResponses, ReadReasoningMapErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/project/{project_id}/reasoning-maps/{run_id}',
+    ...options,
+  });
+
+/**
+ * Read Map Conversation
+ */
+export const readReasoningMapConversation = <ThrowOnError extends boolean = true>(
+  options: Options<ReadReasoningMapConversationData, ThrowOnError>,
+): RequestResult<ReadReasoningMapConversationResponses, ReadReasoningMapConversationErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<
+    ReadReasoningMapConversationResponses,
+    ReadReasoningMapConversationErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/project/{project_id}/reasoning-maps/{run_id}/conversation',
     ...options,
   });
 

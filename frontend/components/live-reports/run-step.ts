@@ -7,7 +7,6 @@
 import {
   BRIEF_APPROVED,
   FILE_OF,
-  INTAKE_APPROVED,
   FINISH_OUTPUTS,
   MESSAGES,
   OUTPUT_FILES,
@@ -18,7 +17,6 @@ import {
   type RunFile,
   type Step,
 } from './live-report-state';
-import { mapChecked } from './reasoning-map';
 
 /** The messages that send the run into research. */
 const RESEARCH_GO: string[] = [MESSAGES.approvePlan, MESSAGES.resumeResearch, MESSAGES.approveRevisedPlan];
@@ -88,7 +86,6 @@ export function stepOf(files: RunFile[], sent: string[]): Step {
 /** The step a message the person sent moves the run to, if it is one of the buttons'. */
 function stepAfter(sent: string, step: Step): Step {
   if (sent === MESSAGES.start || sent === MESSAGES.retryIntake) return 'intake';
-  if (sent.startsWith(INTAKE_APPROVED)) return 'map';
   if (sent === MESSAGES.approveMap) return 'plan';
   // Research and the brief are one turn: its reply is the brief's.
   if (RESEARCH_GO.includes(sent)) return 'brief';
@@ -109,41 +106,6 @@ export function stepNotes(conversation: Exchange[]): Partial<Record<Step, string
     else notes[step] = entry.text;
   }
   return notes;
-}
-
-/**
- * Whether the map can be approved, or a turn stopped before its checks finished:
- * the mapper writes its decisions on the checks' findings last, so a map without
- * them, or with only an earlier pass's, hasn't been checked yet, and approving it
- * would skip the checks.
- */
-export function mapAction(files: RunFile[], working: boolean): 'approve' | 'finish' {
-  return working || mapChecked(files, intakeTime(files)) ? 'approve' : 'finish';
-}
-
-/**
- * Whether the page carries on the map's checks by itself: a turn ended (its worker
- * restarted, or it stopped short) with a map whose checks didn't finish, and nothing
- * runs now. The checks are part of mapping, so nobody should have to ask for them. It
- * happens once: when the last message already asked for them and they still didn't
- * finish, or the person stopped the turn, the button asks the person instead.
- */
-export function finishesMapAlone(
-  files: RunFile[],
-  { step, working, lastSent, stopped }: { step: Step; working: boolean; lastSent?: string; stopped: boolean },
-): boolean {
-  return (
-    step === 'map' &&
-    !working &&
-    !stopped &&
-    lastSent !== MESSAGES.finishMapChecks &&
-    mapAction(files, false) === 'finish'
-  );
-}
-
-/** When the intake was last written: the start of the current mapping pass. */
-export function intakeTime(files: RunFile[]): string {
-  return files.find((f) => f.name === FILE_OF.intake)?.modified_at ?? '';
 }
 
 /**

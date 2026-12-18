@@ -2,7 +2,7 @@
 
 A map reconstructs how a report reasons, in four layers: data, the facts drawn from
 them or cited, the claims argued from the facts, and the recommendations argued from
-the claims (``skills/live-reports/steps/reasoning-map.md``). Each claim, fact and
+the claims (``skills/reasoning-map/steps/reasoning-map.md``). Each claim, fact and
 recommendation carries an ``anchor``: the report's own words it comes from, copied
 verbatim, so code can find where it sits in the report. Where an item sits
 (``lines``) is computed by code, never taken from the model, and what an item

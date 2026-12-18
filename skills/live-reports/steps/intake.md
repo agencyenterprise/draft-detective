@@ -23,6 +23,8 @@ When the audience isn't clear from the report and the recommendations depend on 
 
 By default, every section of the body is in scope. Front matter, references and appendices are out of scope unless the user says otherwise. The user may also narrow the scope to some sections or topics.
 
+For the default scope, write “All body sections” under “In scope” and “Front matter, references and appendices” under “Out of scope”. List section headings separately in Notes. For a custom scope, list the included and excluded sections or topics explicitly.
+
 ## Write `intake.md`
 
 ```markdown

@@ -33,8 +33,7 @@ from lib.agents.reasoning_map.schema import (
 # Enough to fix in one pass; the rest come back on the next check.
 MAX_PROBLEMS = 40
 
-# Where an attached report lives: the map's anchors are checked against nothing else.
-REPORTS_DIR = "/attachments/"
+REPORT_PATH = "/main.md"
 
 # An id as the page parses it: a layer's letter and ASCII digits.
 _ID = re.compile(r"[RCFD][0-9]+")
@@ -61,10 +60,10 @@ def check_map(reasoning_map: ReasoningMap, report: str | None) -> list[str]:
 
     problems = _ids(reasoning_map)
     problems += _links(reasoning_map)
-    if not reasoning_map.report.startswith(REPORTS_DIR):
+    if reasoning_map.report != REPORT_PATH:
         problems.append(
-            f"report: {reasoning_map.report!r} isn't an attached report. Give the path "
-            f"under {REPORTS_DIR} you were given."
+            f"report: {reasoning_map.report!r} isn't the main document. "
+            f"Use {REPORT_PATH}."
         )
     elif report is None:
         problems.append(f"The report {reasoning_map.report!r} isn't among the files.")

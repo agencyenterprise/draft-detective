@@ -7,7 +7,6 @@ import { useRouter } from 'next/navigation';
 import {
   BRIEF_APPROVED,
   finishOutputsMessage,
-  INTAKE_APPROVED,
   MESSAGES,
   outputNames,
   SEARCH_DISCLOSURE,
@@ -15,7 +14,7 @@ import {
   type Step,
 } from './live-report-state';
 import { REPORT_LIST_KEY } from './report-picker';
-import { mapAction, outputsAction } from './run-step';
+import { outputsAction } from './run-step';
 import { stalledAction } from './start-report';
 import { RefineBox, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
@@ -24,12 +23,11 @@ import type { LiveReport } from './use-live-report';
 function workingLabel(step: Step, lastSent: string | undefined, researchDone: boolean): string {
   if (step === 'upload') return 'Reading the report and writing the intake…';
   if (step === 'intake') {
-    if (lastSent?.startsWith(INTAKE_APPROVED)) return "Mapping the report's reasoning and checking it…";
     return lastSent === MESSAGES.start ? 'Writing the intake…' : 'Updating the intake…';
   }
   if (step === 'map') {
     if (lastSent === MESSAGES.approveMap) return 'Writing the research plan…';
-    return lastSent === MESSAGES.finishMapChecks ? 'Checking the reasoning map…' : 'Updating the reasoning map…';
+    return 'Updating the reasoning map…';
   }
   if (step === 'research') {
     return researchDone
@@ -91,12 +89,12 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
             </Button>
           )}
           {step === 'map' &&
-            (mapAction(report.files, working) === 'finish' ? (
-              <Button onClick={() => report.send(MESSAGES.finishMapChecks)}>Finish checking the map</Button>
-            ) : (
+            (report.map.detail ? (
               <Button disabled={working} onClick={() => report.send(MESSAGES.approveMap)}>
                 Approve the map and continue
               </Button>
+            ) : (
+              !working && !report.map.item?.ready && <Button onClick={() => report.map.request()}>Retry mapping</Button>
             ))}
           {step === 'plan' &&
             (revised ? (
@@ -116,17 +114,32 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
           {step === 'outputs' && <OutputsActions report={report} />}
           {/* On Upload, a reply to the agent's question (an undated report, say); a start that
               didn't finish has no conversation to reply in yet. */}
-          {(step !== 'research' || !working) && (step !== 'upload' || report.conversation.length > 0) && (
-            <RefineBox step={step === 'research' ? 'plan' : step} disabled={working} onSend={report.send} />
-          )}
+          {(step !== 'map' || !!report.map.detail) &&
+            (step !== 'research' || !working) &&
+            (step !== 'upload' || report.conversation.length > 0) && (
+              <RefineBox
+                step={step === 'research' ? 'plan' : step}
+                disabled={working}
+                onSend={step === 'map' ? (message) => report.map.request({}, message) : report.send}
+              />
+            )}
           {working && (
             // What the agent is doing, and the way to stop it, together on the right.
             <div className="bg-muted/60 ml-auto flex items-center gap-3 rounded-full py-1 pr-1 pl-3">
-              <Working label={workingLabel(step, lastSent, researchDone)} />
+              <Working
+                label={
+                  report.map.pending
+                    ? 'Requesting map…'
+                    : report.map.running
+                      ? 'Mapping and checking…'
+                      : workingLabel(step, lastSent, researchDone)
+                }
+              />
               <Button
                 variant="outline"
                 size="sm"
                 className="hover:border-destructive/40 hover:text-destructive h-7 rounded-full"
+                disabled={report.map.pending}
                 onClick={report.stop}
               >
                 <Square className="size-2.5 fill-current" /> Stop

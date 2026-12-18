@@ -19,10 +19,6 @@ from lib.agents import chat_agent, live_report_agent
 from lib.agents.chat_agent import CHAT_REASONING, resolve_chat_model
 from lib.agents.live_report_agent import (
     LIVE_REPORT_SKILLS,
-    MAP_CHECKER_PERMISSIONS,
-    MAP_CHECKER_PROMPT,
-    MAPPER_PERMISSIONS,
-    MAPPER_PROMPT,
     RESEARCHER_PERMISSIONS,
     RESEARCHER_PROMPT,
     SYNTHESIZER_PERMISSIONS,
@@ -71,17 +67,12 @@ class TestBuild:
     def test_only_the_researcher_searches(self) -> None:
         subagents = {s["name"]: s for s in _build()["subagents"]}
         assert set(subagents) == {
-            "mapper",
-            "map-checker",
             "researcher",
             "synthesizer",
             "general-purpose",
         }
         assert subagents["researcher"]["tools"] == [{"type": "web_search"}]
-        for name in ("map-checker", "synthesizer"):
-            assert subagents[name]["tools"] == [], name
-        # The mapper's one tool checks its map; it reads nothing outside the files.
-        assert [t.name for t in subagents["mapper"]["tools"]] == ["check_reasoning_map"]
+        assert subagents["synthesizer"]["tools"] == []
 
     def test_every_subagent_records_its_model_calls_for_the_cost(self) -> None:
         # The general-purpose one included: build_deep_agent's own would not record.
@@ -104,13 +95,7 @@ class TestBuild:
         assert INTERACTIVE_ONLY_START not in skill
 
     def test_every_skill_file_the_prompts_name_exists(self) -> None:
-        prompts = (
-            SYSTEM_PROMPT
-            + MAPPER_PROMPT
-            + MAP_CHECKER_PROMPT
-            + RESEARCHER_PROMPT
-            + SYNTHESIZER_PROMPT
-        )
+        prompts = SYSTEM_PROMPT + RESEARCHER_PROMPT + SYNTHESIZER_PROMPT
         named = set(re.findall(r"/skills/([\w./-]+\.md)", prompts))
         assert named, "the prompts should send the agents to the skill's files"
         for path in named:
@@ -125,7 +110,7 @@ class TestBuild:
         config = live_report_run_config(thread_id="t-1", user_id="u-1")
         assert config["configurable"] == {"thread_id": "t-1"}
         assert config["run_name"] == "live_report_agent"
-        # More steps than /chat's turns: one turn runs a mapper and dozens of checks.
+        # More steps than /chat's turns: one turn runs many researchers.
         assert config["recursion_limit"] == 150
         assert config["metadata"]["langfuse_tags"] == ["live_report"]
 
@@ -144,11 +129,6 @@ class TestReportImages:
         kwargs = _build(self.PROJECT_ID)
         subagents = {s["name"]: s for s in kwargs["subagents"]}
         assert self._names(kwargs["tools"]) == ["view_image"]
-        assert self._names(subagents["mapper"]["tools"]) == [
-            "check_reasoning_map",
-            "view_image",
-        ]
-        assert self._names(subagents["map-checker"]["tools"]) == ["view_image"]
         assert self._names(subagents["synthesizer"]["tools"]) == ["view_image"]
         assert self._names(subagents["researcher"]["tools"]) == ["web_search"]
         # It declares no tools of its own, so it takes the orchestrator's.
@@ -159,7 +139,7 @@ class TestReportImages:
             return any(isinstance(m, SeenImageRedactionMiddleware) for m in middleware)
 
         assert redacts(kwargs["middleware"])
-        for name in ("mapper", "map-checker", "synthesizer", "general-purpose"):
+        for name in ("synthesizer", "general-purpose"):
             assert redacts(subagents[name]["middleware"]), name
         assert not redacts(subagents["researcher"]["middleware"])
 
@@ -217,32 +197,6 @@ class TestWhatSubagentsMayTouch:
             == "allow"
         )
 
-    def test_the_mapper_writes_only_the_map_json_and_its_decisions(self) -> None:
-        def check(operation: Any, path: str) -> str:
-            return _check_fs_permission(MAPPER_PERMISSIONS, operation, path)
-
-        assert check("write", "/live-report/reasoning-map.json") == "allow"
-        # The readable map is rendered from the JSON, never written by hand.
-        assert check("write", "/live-report/reasoning-map.md") == "deny"
-        assert check("write", "/live-report/map-checks/decisions.md") == "allow"
-        assert check("write", "/live-report/map-checks/C1.md") == "deny"
-        assert check("write", "/live-report/intake.md") == "deny"
-        assert check("write", "/live-report/research-plan.md") == "deny"
-        assert check("read", "/attachments/report.md") == "allow"
-
-    def test_a_map_check_writes_only_findings_and_reads_the_report_and_the_map(
-        self,
-    ) -> None:
-        def check(operation: Any, path: str) -> str:
-            return _check_fs_permission(MAP_CHECKER_PERMISSIONS, operation, path)
-
-        assert check("write", "/live-report/map-checks/C1.md") == "allow"
-        assert check("write", "/live-report/map-checks/decisions.md") == "deny"
-        assert check("write", "/live-report/reasoning-map.md") == "deny"
-        assert check("write", "/live-report/research/C1.md") == "deny"
-        assert check("read", "/live-report/reasoning-map.md") == "allow"
-        assert check("read", "/attachments/report.md") == "allow"
-
     def test_each_subagent_carries_its_rules(self) -> None:
         specs = {
             s["name"]: s
@@ -250,7 +204,5 @@ class TestWhatSubagentsMayTouch:
                 resolve_chat_model("gpt-6.1-sol")
             )
         }
-        assert specs["mapper"]["permissions"] is MAPPER_PERMISSIONS
-        assert specs["map-checker"]["permissions"] is MAP_CHECKER_PERMISSIONS
         assert specs["researcher"]["permissions"] is RESEARCHER_PERMISSIONS
         assert specs["synthesizer"]["permissions"] is SYNTHESIZER_PERMISSIONS
