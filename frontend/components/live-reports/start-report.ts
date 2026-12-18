@@ -79,20 +79,29 @@ export async function startReport(file: File, onStage: (stage: StartStage) => vo
   }
 }
 
-/** Waits for the run that reads the report; throws if it fails, stops or takes too long. */
+/**
+ * Waits for the run that reads the report; throws if it fails, stops or takes too
+ * long. A poll that fails (a dropped connection, a deploy) asks again: only the run
+ * itself says the report couldn't be read.
+ */
 export async function waitUntilRead(runId: string | undefined, name: string): Promise<void> {
   if (!runId) throw new Error(`"${name}" couldn't be read: its processing didn't start.`);
   const deadline = Date.now() + READ_TIMEOUT_MS;
   for (;;) {
-    const { run } = await getWorkflowStateApiWorkflowsWorkflowRunIdGet({
-      path: { workflow_run_id: runId },
-      query: { include_state: false, include_messages: false },
-    });
-    if (run.status === WorkflowRunStatus.Completed) return;
-    if (run.status === WorkflowRunStatus.Failed || run.status === WorkflowRunStatus.Cancelled) {
+    const status = await runStatus(runId).catch(() => null);
+    if (status === WorkflowRunStatus.Completed) return;
+    if (status === WorkflowRunStatus.Failed || status === WorkflowRunStatus.Cancelled) {
       throw new Error(`"${name}" couldn't be read. Check that it's a PDF or DOCX that opens, then try again.`);
     }
     if (Date.now() > deadline) throw new ReadTimeout(`Reading "${name}" is taking a while.`);
     await new Promise((resolve) => setTimeout(resolve, READ_POLL_MS));
   }
+}
+
+async function runStatus(runId: string): Promise<WorkflowRunStatus> {
+  const { run } = await getWorkflowStateApiWorkflowsWorkflowRunIdGet({
+    path: { workflow_run_id: runId },
+    query: { include_state: false, include_messages: false },
+  });
+  return run.status;
 }

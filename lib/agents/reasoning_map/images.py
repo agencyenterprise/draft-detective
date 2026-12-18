@@ -10,7 +10,7 @@ refers to it by that number, outside its own caption.
 import re
 
 from lib.agents.reasoning_map.printed import CAPTION
-from lib.agents.reasoning_map.schema import Fact, title_label
+from lib.agents.reasoning_map.schema import LABEL_NUMBER, Fact, title_label
 
 # How far from its title a figure's image is looked for, in lines, either way: a
 # converter puts it just before or just after the caption, with a blank line or two.
@@ -70,9 +70,11 @@ def _referred_to(lines: list[str], label: str, first: int, last: int) -> bool:
     return any(_names(line, label) for i, line in enumerate(lines) if body(i, line))
 
 
-_NUMBER = r"[A-Z]?[\d.]*\d[a-z]?"
-_SEPARATOR = r"\s*(,|and|&|to|–|—|-)\s*"
-_RANGE = {"to", "–", "—", "-"}
+# A hyphen is part of a number ("Figure 2-1"), so it isn't a separator: a list's
+# "1-3" is one item, read as a range below only when the label doesn't number that way.
+_SEPARATOR = r"\s*(,|and|&|to|–|—)\s*"
+_RANGE = {"to", "–", "—"}
+_HYPHEN_RANGE = re.compile(r"(\d+)-(\d+)")
 
 
 def _names(line: str, label: str) -> bool:
@@ -83,7 +85,8 @@ def _names(line: str, label: str) -> bool:
         r"fig(?:ure)?s?\.?" if word.lower() == "figure" else rf"{re.escape(word)}s?"
     )
     mention = re.compile(
-        rf"\b{prefix}\s+({_NUMBER}(?:{_SEPARATOR}{_NUMBER})*)(?![\d.]*\d)", re.I
+        rf"\b{prefix}\s+({LABEL_NUMBER}(?:{_SEPARATOR}{LABEL_NUMBER})*)(?![\d.-]*\d)",
+        re.I,
     )
     return any(_lists(m.group(1), number) for m in mention.finditer(line))
 
@@ -93,15 +96,21 @@ def _lists(listed: str, number: str) -> bool:
     name 2. A range is read by its ends, never spelled out, so any range costs the same."""
 
     parts = re.split(_SEPARATOR, listed)
-    if number.lower() in {part.lower() for part in parts[::2]}:
+    items, separators = parts[::2], parts[1::2]
+    if number.lower() in {item.lower() for item in items}:
         return True
     if not number.isdigit():
         return False
-    for low, sep, high in zip(parts[:-2:2], parts[1::2], parts[2::2], strict=False):
-        if sep in _RANGE and _small(low) and _small(high):
-            if int(low) <= int(number) <= int(high):
-                return True
-    return False
+    spans = [
+        (low, high)
+        for low, sep, high in zip(items, separators, items[1:], strict=False)
+        if sep in _RANGE
+    ]
+    spans += [(m[1], m[2]) for item in items if (m := _HYPHEN_RANGE.fullmatch(item))]
+    return any(
+        _small(low) and _small(high) and int(low) <= int(number) <= int(high)
+        for low, high in spans
+    )
 
 
 def _small(text: str) -> bool:

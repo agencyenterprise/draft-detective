@@ -20,7 +20,9 @@ Basis = Literal["stated", "inferred", "not explicit"]
 Kind = Literal["quote", "table", "figure", "image"]
 
 # A table's or figure's number as its title opens: "Table 2", "Figure A.1", "Exhibit 3".
-_LABEL = re.compile(r"\W*((?:Table|Figure|Exhibit|Chart)\s+[A-Z]?[\d.]*\d[a-z]?)", re.I)
+# A table's or figure's number as reports print it: "2", "2.1", "2-1", "3a", "S1", "A-1".
+LABEL_NUMBER = r"(?:[A-Z][.-]?)?\d+(?:[.-]\d+)*[a-z]?"
+_LABEL = re.compile(rf"\W*((?:Table|Figure|Exhibit|Chart)\s+{LABEL_NUMBER})", re.I)
 
 
 def title_label(title: str) -> str | None:

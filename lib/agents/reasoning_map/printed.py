@@ -11,7 +11,7 @@ import re
 from decimal import Decimal, InvalidOperation, Overflow, localcontext
 
 from lib.agents.reasoning_map.folding import without_marks
-from lib.agents.reasoning_map.schema import Fact
+from lib.agents.reasoning_map.schema import LABEL_NUMBER, Fact
 
 # How far past its title a table or figure is read, at most, when nothing ends it.
 MAX_LINES = 120
@@ -61,7 +61,7 @@ _HEADING = re.compile(r"^#{1,6}\s")
 # ("TABLE 1.2 Other Results"); prose that cites a table ("Table 2 shows…") goes on in
 # lowercase and doesn't end anything.
 CAPTION = re.compile(
-    r"^\W*(?i:table|figure|exhibit|chart)\s+[A-Z]?[\d.]*\d[a-z]?\W*(?:[.:—–-]\s|$|\s+[A-Z])"
+    rf"^\W*(?i:table|figure|exhibit|chart)\s+{LABEL_NUMBER}\W*(?:[.:—–-]\s|$|\s+[A-Z])"
 )
 _NOTE = re.compile(r"^\W*(?:notes?|sources?)\b\W*:", re.I)
 # Where a converter left an image: "<!-- image -->", "![Figure 1](…)". Read as a blank

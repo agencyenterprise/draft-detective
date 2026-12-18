@@ -104,6 +104,29 @@ describe('waitUntilRead', () => {
     });
   });
 
+  it('asks again when a poll fails, instead of giving up on the report', async () => {
+    vi.useFakeTimers();
+    api.getWorkflowStateApiWorkflowsWorkflowRunIdGet
+      .mockRejectedValueOnce(new Error('502 Bad Gateway'))
+      .mockResolvedValueOnce(status('completed'));
+
+    const read = waitUntilRead('run1', 'report.pdf');
+    await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+    await read;
+
+    expect(api.getWorkflowStateApiWorkflowsWorkflowRunIdGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps waiting through failed polls until the timeout, which keeps the live report', async () => {
+    vi.useFakeTimers();
+    api.getWorkflowStateApiWorkflowsWorkflowRunIdGet.mockRejectedValue(new Error('network down'));
+
+    const read = waitUntilRead('run1', 'report.pdf');
+    const failed = expect(read).rejects.toBeInstanceOf(ReadTimeout);
+    await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + READ_POLL_MS * 2);
+    await failed;
+  });
+
   it('gives up on a report whose reading was stopped', async () => {
     api.getWorkflowStateApiWorkflowsWorkflowRunIdGet.mockResolvedValue(status('cancelled'));
     await expect(waitUntilRead('run1', 'report.pdf')).rejects.toThrow(`"report.pdf" couldn't be read`);

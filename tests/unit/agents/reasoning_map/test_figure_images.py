@@ -136,6 +136,7 @@ def test_only_the_body_refers_to_a_figure() -> None:
         "The regions differ (see Fig. 1).",
         "Figures 1 and 2 compare the regions.",
         "Figs. 1–3 compare the regions.",
+        "Figures 1-3 compare the regions.",
         "Figures 3, 1 and 4 compare the regions.",
     ],
 )
@@ -165,3 +166,28 @@ def test_a_huge_range_costs_no_more_than_a_small_one() -> None:
     huge = report.replace("Figures 1 to", "Figures 2 to")
     (problem,) = _check(_fact(), huge)
     assert "never refers to Figure 1" in problem
+
+
+@pytest.mark.parametrize("number", ["2-1", "A-1", "2.1", "S1"])
+def test_a_figure_numbered_by_chapter_or_appendix_is_referred_to_by_that_number(
+    number: str,
+) -> None:
+    title = TITLE.replace("Figure 1", f"Figure {number}")
+    report = REPORT + _figure().replace(TITLE, title).replace(
+        "Figure 1 compares", f"As Figure {number} shows, it compares"
+    )
+    fact = _fact(label=f"Figure {number}", section=title, anchor=title)
+
+    assert _check(fact, report) == []
+
+
+def test_another_chapters_figure_is_no_reference() -> None:
+    title = TITLE.replace("Figure 1", "Figure 2-1")
+    report = REPORT + _figure().replace(TITLE, title).replace(
+        "Figure 1 compares", "Figure 2-2 compares"
+    )
+    fact = _fact(label="Figure 2-1", section=title, anchor=title)
+
+    (problem,) = _check(fact, report)
+
+    assert "never refers to Figure 2-1" in problem
