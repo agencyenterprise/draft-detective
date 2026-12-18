@@ -1,8 +1,10 @@
-"""Integration tests for how AWAITING_APPROVAL ranks in run lookups and revision changes.
+"""Integration tests for the "most relevant run per type" lookups, and for how
+AWAITING_APPROVAL ranks in them and in revision changes.
 
-The "most relevant run per type" queries decide what the UI shows and whether
-the runner reuses a run or creates another. A run waiting on the user must be
-found ahead of terminal runs, and behind anything that is actually working.
+These queries decide what the UI shows, whether the runner reuses a run or
+creates another, and which dependent run a cancel cascades to. A run waiting on
+the user must be found ahead of terminal runs, and behind anything that is
+actually working. A lookup never reaches past its revision.
 """
 
 import uuid
@@ -20,6 +22,7 @@ from lib.models.user import User, UserRole
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus, WorkflowRunType
 from lib.services.projects.service import create_new_revision
 from lib.services.workflow_runs.service import (
+    get_project_run_summaries,
     get_project_workflow_run_by_type,
     get_project_workflow_runs,
 )
@@ -61,6 +64,9 @@ class Seeder:
         self,
         project: Project,
         rows: Sequence[tuple[WorkflowRunType, WorkflowRunStatus]],
+        *,
+        revision: int = 1,
+        state_json: dict | None = None,
     ) -> list[uuid.UUID]:
         """Insert runs oldest-first so created_at ordering is deterministic."""
         ids: list[uuid.UUID] = []
@@ -74,8 +80,9 @@ class Seeder:
                         type=wf_type,
                         langgraph_thread_id=str(uuid.uuid4()),
                         status=status,
-                        revision=1,
+                        revision=revision,
                         created_at=BASE_TIME + timedelta(minutes=index),
+                        state_json=state_json,
                     )
                 )
                 ids.append(run_id)
@@ -157,6 +164,91 @@ async def test_running_ranks_ahead_of_a_newer_waiting_run(seeder, waiting):
     run = await get_project_workflow_run_by_type(str(project.id), CLAIM, revision=1)
 
     assert run is not None and run.id == running_id
+
+
+@pytest.mark.asyncio
+async def test_with_no_active_run_the_newest_terminal_run_is_found(
+    seeder: Seeder,
+) -> None:
+    user = await seeder.user()
+    project = await seeder.project(user)
+    _older, newest = await seeder.runs(
+        project,
+        [(CLAIM, WorkflowRunStatus.COMPLETED), (CLAIM, WorkflowRunStatus.FAILED)],
+    )
+
+    run = await get_project_workflow_run_by_type(str(project.id), CLAIM, revision=1)
+
+    assert run is not None and run.id == newest
+
+
+@pytest.mark.asyncio
+async def test_lookup_stays_on_its_revision(seeder: Seeder) -> None:
+    """A cancel cascades through this lookup: it must not reach a run on another
+    revision, even an active one."""
+    user = await seeder.user()
+    project = await seeder.project(user)
+    [completed_id] = await seeder.runs(project, [(CLAIM, WorkflowRunStatus.COMPLETED)])
+    [running_id] = await seeder.runs(
+        project, [(CLAIM, WorkflowRunStatus.RUNNING)], revision=2
+    )
+
+    on_first = await get_project_workflow_run_by_type(str(project.id), CLAIM, 1)
+    on_second = await get_project_workflow_run_by_type(str(project.id), CLAIM, 2)
+
+    assert on_first is not None and on_first.id == completed_id
+    assert on_second is not None and on_second.id == running_id
+    assert await get_project_workflow_run_by_type(str(project.id), CLAIM, 3) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status", [WorkflowRunStatus.RUNNING, WorkflowRunStatus.COMPLETED]
+)
+async def test_include_state_loads_the_state_of_an_active_or_ended_run(
+    seeder: Seeder, status: WorkflowRunStatus
+) -> None:
+    """Dependents read their parent's state after the lookup's session closes;
+    a deferred state_json would fail there instead of loading."""
+    user = await seeder.user()
+    project = await seeder.project(user)
+    await seeder.runs(project, [(CLAIM, status)], state_json={"marker": "kept"})
+
+    run = await get_project_workflow_run_by_type(
+        str(project.id), CLAIM, revision=1, include_state=True
+    )
+
+    assert run is not None and run.state_json == {"marker": "kept"}
+
+
+# ---------------------------------------------------------------------------
+# get_project_run_summaries (status polling, one row per type)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_summaries_give_each_type_its_most_relevant_run(
+    seeder: Seeder,
+) -> None:
+    """A newer terminal run must not hide the one still working (retired
+    workflows are covered in test_retired_workflow_filtering.py)."""
+    user = await seeder.user()
+    project = await seeder.project(user)
+    running_id, _newer_completed, processing_id = await seeder.runs(
+        project,
+        [
+            (CLAIM, WorkflowRunStatus.RUNNING),
+            (CLAIM, WorkflowRunStatus.COMPLETED),
+            (WorkflowRunType.DOCUMENT_PROCESSING, WorkflowRunStatus.COMPLETED),
+        ],
+    )
+
+    summaries = await get_project_run_summaries(str(project.id), revision=1)
+
+    assert {run.type: run.id for run in summaries} == {
+        CLAIM: running_id,
+        WorkflowRunType.DOCUMENT_PROCESSING: processing_id,
+    }
 
 
 # ---------------------------------------------------------------------------
