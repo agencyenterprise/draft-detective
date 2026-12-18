@@ -1,9 +1,10 @@
-"""The same-type queue: runs of one type on one project revision go one at a time,
-first come, first served.
+"""The same-type queue: runs of one type on one project revision go one at a time.
 
-A RUNNING run holds back every other run of its type, and a PENDING run holds
-back the PENDING runs created after it (ties broken by id). Runs awaiting
-approval hold nothing back until they are released to PENDING.
+Only workflows without `independent_runs` use it. For them, a RUNNING run holds
+back every other run of its type, and nothing else can: the unique index
+`uq_workflow_runs_one_waiting` allows one waiting (PENDING or AWAITING_APPROVAL)
+non-independent run per type, so a PENDING run never has another PENDING run of
+its type to wait for.
 
 A run leaves the queue by claiming it: the check that nothing is ahead and the
 move to RUNNING happen in one transaction, serialized per project, type and
@@ -24,11 +25,8 @@ from sqlalchemy import (
     ColumnElement,
     Row,
     Select,
-    and_,
     func,
-    or_,
     select,
-    tuple_,
     update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,10 +52,9 @@ SETUP_HEARTBEAT_INTERVAL = 5.0
 
 
 async def get_run_ahead_in_same_type_queue(workflow_run_id: str) -> WorkflowRun | None:
-    """The run that must end before this one: a RUNNING run first, then the
-    oldest PENDING run created earlier. None when nothing is ahead, or the run
-    no longer exists. Reads only; `claim_same_type_queue_head` is what lets a
-    run go."""
+    """The run that must end before this one: the RUNNING run of its type.
+    None when nothing is ahead, or the run no longer exists. Reads only;
+    `claim_same_type_queue_head` is what lets a run go."""
     async with get_async_db_session() as session:
         own = await _queue_position(session, workflow_run_id)
         if own is None:
@@ -170,7 +167,6 @@ async def _queue_position(
     session: AsyncSession, workflow_run_id: str
 ) -> Row[Any] | None:
     stmt = select(
-        col(WorkflowRun.created_at),
         col(WorkflowRun.id),
         col(WorkflowRun.project_id),
         col(WorkflowRun.type),
@@ -180,7 +176,6 @@ async def _queue_position(
 
 
 def _run_ahead(own: Row[Any]) -> Select[tuple[WorkflowRun]]:
-    is_running = col(WorkflowRun.status) == WorkflowRunStatus.RUNNING
     return (
         select(WorkflowRun)
         .where(
@@ -188,15 +183,7 @@ def _run_ahead(own: Row[Any]) -> Select[tuple[WorkflowRun]]:
             col(WorkflowRun.type) == own.type,
             col(WorkflowRun.revision) == own.revision,
             col(WorkflowRun.id) != own.id,
-            or_(
-                is_running,
-                and_(
-                    col(WorkflowRun.status) == WorkflowRunStatus.PENDING,
-                    tuple_(col(WorkflowRun.created_at), col(WorkflowRun.id))
-                    < tuple_(own.created_at, own.id),
-                ),
-            ),
+            col(WorkflowRun.status) == WorkflowRunStatus.RUNNING,
         )
-        .order_by(is_running.desc(), col(WorkflowRun.created_at))
         .limit(1)
     )
