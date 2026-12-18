@@ -20,6 +20,7 @@ from typing import Literal
 from fastapi import HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
@@ -77,34 +78,45 @@ async def live_report(
     return project
 
 
+async def _latest(session: AsyncSession, project_id: uuid.UUID) -> ChatThread | None:
+    found = await session.execute(
+        select(ChatThread)
+        .where(
+            col(ChatThread.project_id) == project_id,
+            col(ChatThread.kind) == ChatThreadKind.LIVE_REPORT,
+        )
+        .order_by(col(ChatThread.last_updated_at).desc(), col(ChatThread.id))
+        .limit(1)
+    )
+    return found.scalar_one_or_none()
+
+
 async def latest_conversation(project_id: uuid.UUID) -> ChatThread | None:
     """The live report's conversation: the latest of its project's."""
 
     async with get_async_db_session() as session:
-        found = await session.execute(
-            select(ChatThread)
-            .where(
-                col(ChatThread.project_id) == project_id,
-                col(ChatThread.kind) == ChatThreadKind.LIVE_REPORT,
-            )
-            .order_by(col(ChatThread.last_updated_at).desc(), col(ChatThread.id))
-            .limit(1)
-        )
-        return found.scalar_one_or_none()
+        return await _latest(session, project_id)
 
 
 async def open_conversation(project: Project, user: User) -> ChatThread:
-    """The live report's conversation, created the first time it's opened."""
+    """The live report's conversation, created the first time it's opened. The
+    project's row stays locked between the check and the insert, so two first opens
+    at once get the same conversation."""
 
-    existing = await latest_conversation(project.id)
-    if existing is not None:
-        return existing
-    return await chat_thread_service.create_thread(
-        user,
-        title=project.title,
-        kind=ChatThreadKind.LIVE_REPORT,
-        project_id=project.id,
-    )
+    async with get_async_db_session() as session:
+        await session.execute(
+            select(col(Project.id))
+            .where(col(Project.id) == project.id)
+            .with_for_update()
+        )
+        thread = await _latest(session, project.id)
+        if thread is None:
+            thread = await chat_thread_service.add_thread(
+                session, user, project.title, ChatThreadKind.LIVE_REPORT, project.id
+            )
+            await session.commit()
+            await session.refresh(thread)
+        return thread
 
 
 async def list_live_reports(

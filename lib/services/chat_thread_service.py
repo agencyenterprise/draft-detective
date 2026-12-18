@@ -90,14 +90,27 @@ async def create_thread(
     """A new thread. ``project_id`` is a live report's project, checked by the caller."""
 
     async with get_async_db_session() as session:
-        thread_id = await conversations.start(session, ConversationKind.WEB, user.id)
-        thread = ChatThread(
-            id=thread_id, user_id=user.id, title=title, kind=kind, project_id=project_id
-        )
-        session.add(thread)
+        thread = await add_thread(session, user, title, kind, project_id)
         await session.commit()
         await session.refresh(thread)
         return thread
+
+
+async def add_thread(
+    session: AsyncSession,
+    user: User,
+    title: str | None,
+    kind: ChatThreadKind,
+    project_id: uuid.UUID | None,
+) -> ChatThread:
+    """Adds a new thread to ``session``, for the caller to commit."""
+
+    thread_id = await conversations.start(session, ConversationKind.WEB, user.id)
+    thread = ChatThread(
+        id=thread_id, user_id=user.id, title=title, kind=kind, project_id=project_id
+    )
+    session.add(thread)
+    return thread
 
 
 async def _get_owned_thread(

@@ -4,6 +4,7 @@ conversations and deleting it deletes them, opening a live report reuses its
 conversation, and the live report list orders by latest activity.
 """
 
+import asyncio
 import uuid
 from unittest.mock import AsyncMock, patch
 
@@ -104,6 +105,27 @@ async def test_opening_a_live_report_reuses_its_latest_conversation(user):
     assert first.project_id == project.id
     assert first.kind == ChatThreadKind.LIVE_REPORT
     assert first.title == "Live report"
+
+
+@pytest.mark.asyncio
+async def test_two_first_opens_at_once_get_the_same_conversation(user):
+    project = await projects.create_project(
+        "Live report", user, kind=ProjectKind.LIVE_REPORT
+    )
+    check = live_reports._latest
+
+    async def slow_check(session, project_id):
+        # Every open looks before any of them creates: the race the lock prevents.
+        found = await check(session, project_id)
+        await asyncio.sleep(0.2)
+        return found
+
+    with patch.object(live_reports, "_latest", slow_check):
+        opened = await asyncio.gather(
+            *(live_reports.open_conversation(project, user) for _ in range(4))
+        )
+
+    assert {thread.id for thread in opened} == {opened[0].id}
 
 
 @pytest.mark.asyncio

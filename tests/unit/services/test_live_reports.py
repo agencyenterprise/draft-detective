@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
-from lib.models.chat_thread import ChatThreadKind
 from lib.models.project import AccessLevel, Project, ProjectKind
 from lib.models.user import User, UserRole
 from lib.models.workflow_run import WorkflowRunStatus
@@ -61,43 +60,6 @@ class TestLiveReport:
         ):
             await projects.live_report(PROJECT_ID, USER)
         assert refused.value.status_code == 404
-
-
-class TestOpenConversation:
-    @pytest.mark.asyncio
-    async def test_the_latest_conversation_is_reused(self) -> None:
-        existing = MagicMock()
-        create = AsyncMock()
-        with (
-            patch.object(
-                projects, "latest_conversation", AsyncMock(return_value=existing)
-            ),
-            patch.object(projects.chat_thread_service, "create_thread", create),
-        ):
-            opened = await projects.open_conversation(
-                _project(ProjectKind.LIVE_REPORT), USER
-            )
-        assert opened is existing
-        create.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_the_first_open_creates_it_in_the_project(self) -> None:
-        created = MagicMock()
-        create = AsyncMock(return_value=created)
-        with (
-            patch.object(projects, "latest_conversation", AsyncMock(return_value=None)),
-            patch.object(projects.chat_thread_service, "create_thread", create),
-        ):
-            opened = await projects.open_conversation(
-                _project(ProjectKind.LIVE_REPORT), USER
-            )
-        assert opened is created
-        create.assert_awaited_once_with(
-            USER,
-            title="report.docx",
-            kind=ChatThreadKind.LIVE_REPORT,
-            project_id=PROJECT_ID,
-        )
 
 
 class TestReadState:
