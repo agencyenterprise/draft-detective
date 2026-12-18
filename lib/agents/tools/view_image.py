@@ -101,6 +101,21 @@ async def view_image(
     )
 
 
+def view_image_for_project(project_id: uuid.UUID) -> BaseTool:
+    """``view_image`` for one project, bound when an agent's turn is built.
+
+    For agents that run outside a workflow, where no run context names the project:
+    a live report's orchestrator and helpers. The project is fixed here, by the
+    server, never taken from the model: the images it may read are that project's.
+    """
+
+    @tool("view_image", description=DESCRIPTION)
+    async def view_project_image(image_reference: str) -> list[dict[str, Any]] | str:
+        return await _view(image_reference, lambda file: file.project_id == project_id)
+
+    return view_project_image
+
+
 def view_image_for_conversation(conversation_id: uuid.UUID) -> BaseTool:
     """``view_image`` for one conversation, bound when its turn is built.
 

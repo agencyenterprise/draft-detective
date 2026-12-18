@@ -38,11 +38,6 @@ export function RequestComposer({ overview, onStarted }: RequestComposerProps) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [phase, setPhase] = useState<Phase>('idle');
   const filesBeforeUpload = useRef<Set<string>>(new Set());
-  const failedUploads = useRef(0);
-  const cancelledUploads = useRef(0);
-  const sentCount = useRef(0);
-  // The staged files whose upload finished, in the order they finished.
-  const finished = useRef<File[]>([]);
 
   const start = useStartReviewAssistantRequest(projectId);
 
@@ -56,8 +51,9 @@ export function RequestComposer({ overview, onStarted }: RequestComposerProps) {
     setStaged((prev) => prev.filter((file) => !matched.has(file)));
   };
 
-  /** What the upload created for each finished file, read back from the project. */
-  const readUploads = async () => matchUploads(finished.current, filesBeforeUpload.current, await listFiles(projectId));
+  /** What the upload created for each file that uploaded, read back from the project. */
+  const readUploads = async (completed: File[]) =>
+    matchUploads(completed, filesBeforeUpload.current, await listFiles(projectId));
 
   const submit = (matched: Map<File, UploadRow>) => {
     const uploaded = inSentOrder(staged, matched);
@@ -81,35 +77,23 @@ export function RequestComposer({ overview, onStarted }: RequestComposerProps) {
    * would not say so. So nothing starts: the files that made it are kept, and
    * the rest stay staged to retry or remove.
    */
-  const holdAfterPartialUpload = (matched: Map<File, UploadRow>) => {
+  const holdAfterPartialUpload = (matched: Map<File, UploadRow>, sent: number) => {
     keepUploaded(matched);
     setPhase('idle');
-    const missing = sentCount.current - matched.size;
     toast.error(
-      `${missing} of ${sentCount.current} files did not upload, so nothing was started. Retry them or remove them, then generate again.`,
+      `${sent - matched.size} of ${sent} files did not upload, so nothing was started. Retry them or remove them, then generate again.`,
     );
-  };
-
-  /** Every file sent has failed or been cancelled, and none is left to finish. */
-  const settleIfNothingLeft = () => {
-    if (failedUploads.current + cancelledUploads.current >= sentCount.current) setPhase('idle');
   };
 
   const upload = useUpload({
     projectId,
     fileRole: FileRole.ReviewInput,
-    onFileComplete: (file) => {
-      finished.current.push(file);
-    },
-    onError: () => {
-      failedUploads.current += 1;
-      // The upload reports no completion when nothing succeeded.
-      settleIfNothingLeft();
-    },
-    onAllComplete: async () => {
+    onSettled: async ({ completed, total }) => {
+      // Every file failed or was cancelled: each failure has had its own message, and nothing is left to keep.
+      if (completed.length === 0) return setPhase('idle');
       try {
-        const matched = await readUploads();
-        if (matched.size < sentCount.current) return holdAfterPartialUpload(matched);
+        const matched = await readUploads(completed);
+        if (matched.size < total) return holdAfterPartialUpload(matched, total);
         submit(matched);
       } catch {
         toast.error(
@@ -122,19 +106,13 @@ export function RequestComposer({ overview, onStarted }: RequestComposerProps) {
 
   /** Stops the rest; any file that already finished is kept, as on a partial failure. */
   const cancelAll = async () => {
-    upload.cancelAll();
+    const completed = upload.cancelAll();
     setPhase('idle');
     try {
-      keepUploaded(await readUploads());
+      keepUploaded(await readUploads(completed));
     } catch {
       // Nothing lost: a finished file is still in the project to pick by hand.
     }
-  };
-
-  const cancelFile = (fileId: string) => {
-    upload.removeFile(fileId);
-    cancelledUploads.current += 1;
-    settleIfNothingLeft();
   };
 
   const documentCount = staged.length + picked.size;
@@ -151,10 +129,6 @@ export function RequestComposer({ overview, onStarted }: RequestComposerProps) {
       toast.error('Could not read the project files. Try again.');
       return setPhase('idle');
     }
-    failedUploads.current = 0;
-    finished.current = [];
-    cancelledUploads.current = 0;
-    sentCount.current = staged.length;
     upload.reset();
     upload.startUpload(staged);
   };
@@ -241,7 +215,7 @@ export function RequestComposer({ overview, onStarted }: RequestComposerProps) {
                 overallProgress={upload.overallProgress}
                 completedCount={upload.completedCount}
                 totalCount={upload.totalCount}
-                onCancelFile={cancelFile}
+                onCancelFile={upload.removeFile}
                 onPauseFile={upload.pauseFile}
                 onResumeFile={upload.resumeFile}
                 onCancelAll={cancelAll}

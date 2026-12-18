@@ -1,8 +1,4 @@
-import type { Meta, UppyFile } from '@uppy/core';
 import type { FileRole } from '../../generated-api';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyBody = any;
 
 export type UploadStatus = 'pending' | 'uploading' | 'paused' | 'completing' | 'completed' | 'error';
 
@@ -27,12 +23,20 @@ export interface UseUploadOptions {
   fileRole?: FileRole;
   /** When set, the backend will force-match the uploaded file to this reference. */
   referenceId?: string;
-  /** Callback when a file is completed. */
-  onFileComplete?: (file: File, uppyFile: UppyFile<Meta, AnyBody>) => void;
-  /** Callback when all files are completed. */
-  onAllComplete?: () => void;
-  /** Callback when an error occurs. */
-  onError?: (error: Error, fileName: string) => void;
+  /**
+   * Called once every file handed over since the last reset has completed, failed or been cancelled one by one,
+   * however many of them uploaded. Not called after `cancelAll`, which returns the same news to its caller. The batch
+   * starts empty only on `reset()`, so call it before handing over each new batch.
+   */
+  onSettled?: (outcome: UploadOutcome) => void;
+}
+
+/** How a batch of uploads ended. */
+export interface UploadOutcome {
+  /** The files that uploaded, in the order they finished. */
+  completed: File[];
+  /** How many files were handed over, counting the ones that failed or were cancelled. */
+  total: number;
 }
 
 export interface UseUploadReturn {
@@ -48,7 +52,8 @@ export interface UseUploadReturn {
   resumeFile: (fileId: string) => void;
   pauseAll: () => void;
   resumeAll: () => void;
-  cancelAll: () => void;
+  /** Stops every unfinished upload, and returns the files that had already uploaded. */
+  cancelAll: () => File[];
   reset: () => void;
 }
 

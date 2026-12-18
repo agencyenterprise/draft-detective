@@ -6,7 +6,9 @@ skills mounted, and every step file the prompts send the agents to on disk.
 """
 
 import re
+import uuid
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 from unittest.mock import patch
 
@@ -32,12 +34,13 @@ from lib.agents.live_report_agent import (
     researcher_prompt,
 )
 from lib.agents.llm_usage import LlmUsageMiddleware
+from lib.agents.seen_image_redaction import SeenImageRedactionMiddleware
 from lib.agents.thread_agents import thread_agent
 from lib.models.chat_thread import ChatThreadKind
 from lib.skills import _SKILLS_DIR, INTERACTIVE_ONLY_START
 
 
-def _build() -> dict[str, Any]:
+def _build(project_id: uuid.UUID | None = None) -> dict[str, Any]:
     with (
         patch.object(live_report_agent, "build_llm", return_value="llm") as build_llm,
         patch.object(
@@ -48,6 +51,7 @@ def _build() -> dict[str, Any]:
             resolve_chat_model("gpt-6.1-sol"),
             "sk-user",
             "saver",  # type: ignore[arg-type]
+            project_id=project_id,
         )
     assert graph == "graph"
     assert build_llm.call_args.kwargs == {
@@ -124,6 +128,50 @@ class TestBuild:
         # More steps than /chat's turns: one turn runs a mapper and dozens of checks.
         assert config["recursion_limit"] == 150
         assert config["metadata"]["langfuse_tags"] == ["live_report"]
+
+
+class TestReportImages:
+    """A live report kept in a project can see the report's images, as can every
+    helper that reads the report; the researcher, which never does, can't."""
+
+    PROJECT_ID = uuid.uuid4()
+
+    @staticmethod
+    def _names(tools: list[Any]) -> list[str]:
+        return [t.name if hasattr(t, "name") else t["type"] for t in tools]
+
+    def test_the_orchestrator_and_the_report_readers_view_its_images(self) -> None:
+        kwargs = _build(self.PROJECT_ID)
+        subagents = {s["name"]: s for s in kwargs["subagents"]}
+        assert self._names(kwargs["tools"]) == ["view_image"]
+        assert self._names(subagents["mapper"]["tools"]) == [
+            "check_reasoning_map",
+            "view_image",
+        ]
+        assert self._names(subagents["map-checker"]["tools"]) == ["view_image"]
+        assert self._names(subagents["synthesizer"]["tools"]) == ["view_image"]
+        assert self._names(subagents["researcher"]["tools"]) == ["web_search"]
+        # It declares no tools of its own, so it takes the orchestrator's.
+        assert "tools" not in subagents["general-purpose"]
+
+        # Each that can view an image drops it from its history once seen.
+        def redacts(middleware: list[Any]) -> bool:
+            return any(isinstance(m, SeenImageRedactionMiddleware) for m in middleware)
+
+        assert redacts(kwargs["middleware"])
+        for name in ("mapper", "map-checker", "synthesizer", "general-purpose"):
+            assert redacts(subagents[name]["middleware"]), name
+        assert not redacts(subagents["researcher"]["middleware"])
+
+    def test_a_turn_builds_the_agent_for_its_threads_project(self) -> None:
+        live = thread_agent(ChatThreadKind.LIVE_REPORT)
+        chat = thread_agent(ChatThreadKind.CHAT)
+        bound = live.builder(self.PROJECT_ID)
+        assert isinstance(bound, partial)
+        assert bound.func is build_live_report_agent
+        assert bound.keywords == {"project_id": self.PROJECT_ID}
+        # /chat threads have no project to bind.
+        assert chat.builder(self.PROJECT_ID) is chat_agent.build_chat_agent
 
 
 class TestThreadAgents:

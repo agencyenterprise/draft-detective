@@ -132,6 +132,13 @@ async def test_user_is_refused_a_run_without_a_project(
 
 
 @pytest.mark.asyncio
+async def test_a_run_that_does_not_exist_is_404(owner: User) -> None:
+    with pytest.raises(HTTPException) as exc:
+        await get_accessible_workflow_run(str(uuid.uuid4()), owner)
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_internal_caller_still_gets_a_run_without_a_project(
     projectless_run: WorkflowRun,
 ) -> None:

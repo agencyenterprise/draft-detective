@@ -9,11 +9,27 @@ verbatim, so code can find where it sits in the report. Where an item sits
 supports is the reverse of what rests on it, so the map doesn't state it twice.
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 Basis = Literal["stated", "inferred", "not explicit"]
+# Where a fact's numbers come from: the sentence it quotes, a table's cells, what a
+# figure's caption and the text around it print, or the labels in a figure's image.
+Kind = Literal["quote", "table", "figure", "image"]
+
+# A table's or figure's number as its title opens: "Table 2", "Figure A.1", "Exhibit 3".
+# A table's or figure's number as reports print it: "2", "2.1", "2-1", "3a", "S1", "A-1".
+LABEL_NUMBER = r"(?:[A-Z][.-]?)?\d+(?:[.-]\d+)*[a-z]?"
+_LABEL = re.compile(rf"\W*((?:Table|Figure|Exhibit|Chart)\s+{LABEL_NUMBER})", re.I)
+
+
+def title_label(title: str) -> str | None:
+    """The number a table's or figure's title opens with ("Table 2"), if it has one."""
+
+    found = _LABEL.match(title)
+    return found.group(1) if found else None
 
 
 class _Strict(BaseModel):
@@ -81,15 +97,22 @@ class DataSource(MapItem):
 
 
 class Fact(AnchoredItem):
-    derived: Derived | None = None
-    cited: str | None = None
-    from_table: bool = Field(
-        default=False,
+    """Evidence a claim rests on: a sentence the report states (``quote``), or a
+    sentence of the mapper's own reporting a table's or figure's figures (``table``,
+    ``figure``) or the values a figure's image labels (``image``), anchored to its
+    title and named by its ``label``."""
+
+    kind: Kind = "quote"
+    label: str | None = Field(
+        default=None,
         description=(
-            "True for a fact that reports a table's or figure's figures: its text is "
-            "a sentence of its own, and its anchor the table's or figure's title."
+            'The table or figure the fact reports, as the report numbers it ("Table 2", '
+            '"Figure 1"): set for a table or figure fact whose title is numbered, and '
+            "always for an image fact."
         ),
     )
+    derived: Derived | None = None
+    cited: str | None = None
 
 
 class Claim(AnchoredItem):

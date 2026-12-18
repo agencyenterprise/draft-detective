@@ -98,7 +98,18 @@ uv run dev.py
 
 # Run an e2e eval
 uv run inspect eval evals_inspectai/e2e/abbreviation_checker/abbreviation_checker_e2e.py
+
+# Three epochs, as the recorded runs in docs/eval-scores.md use
+uv run inspect eval evals_inspectai/e2e/abbreviation_checker/abbreviation_checker_e2e.py --epochs 3
+
+# One sample (1-indexed)
+uv run inspect eval evals_inspectai/e2e/abbreviation_checker/abbreviation_checker_e2e.py --sample-id=2
+
+# A suite's own options, e.g. three grader calls per judged item, scored by their median
+uv run inspect eval evals_inspectai/e2e/active_voice/active_voice_e2e.py -T judge_calls=3
 ```
+
+Every eval module is run this way: its docstring describes what it checks, not how to run it.
 
 ### Choosing the workflow model
 
@@ -107,7 +118,7 @@ the run's agents to another one, and the log records it as the eval's model:
 
 ```bash
 uv run inspect eval evals_inspectai/e2e/figures_tables_check/figures_tables_check_e2e.py \
-  --model openai/gpt-6.1-sol --model-role grader=openai/gpt-5.4
+  --model openai/gpt-6.1-sol --model-role grader=openai/gpt-6-luna
 ```
 
 The API server must be started with `ALLOW_WORKFLOW_MODEL_OVERRIDE=true`; any
@@ -116,7 +127,10 @@ model LangChain can build is then accepted (Inspect's `google/...` is sent as
 own terms: OpenAI's `reasoning`, and adaptive thinking plus `effort` on Claude,
 which needs a Claude 4.6 or later model. A sample fails if its run was not
 served by the requested model.
-Graders are unaffected: they use the `grader` role, or their own default.
+Graders are unaffected: every judged scorer grades with the `grader` model role,
+set with `--model-role grader=openai/gpt-6.1-terra` (or `INSPECT_EVAL_MODEL_ROLE`
+in the environment), and falls back to `DEFAULT_GRADER_MODEL` in
+`common/scorers.py` (`openai/gpt-6-luna`) when none is given.
 
 ## Viewing Results
 

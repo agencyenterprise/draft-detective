@@ -25,10 +25,6 @@ one to one with the expected entries, identical texts first and then tolerant
 matches, and reports recall, precision, F1, the clean document left alone,
 whether each paired text is exactly the entry, whether each extracted text is
 in the document at all, and whether the lines it names hold it.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/reference_text_extractor/reference_text_extractor_e2e.py --epochs 3
 """
 
 from pathlib import Path

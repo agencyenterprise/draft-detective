@@ -1,7 +1,9 @@
 'use client';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { Focus } from 'lucide-react';
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { IN_GRAPH, useGraphLink } from './graph-link';
 import { linkParts, type PlanItem, type References } from './references';
 
 /** What the run's ids and citations stand for: the plan's items, and each document's sources. */
@@ -32,15 +34,21 @@ export function useDocumentReferences(cites: 'brief' | 'addendum'): References |
 
 /**
  * An id or a citation in the text, as a pill. Clicking it opens what it stands
- * for: the item's text and reason, or the source's full reference. Verdicts stay
- * in the brief and the notes; the card is only for reference.
+ * for: the item's text, where in the report it comes from and its reason, or the
+ * source's full reference. Verdicts stay in the brief and the notes; the card is
+ * only for reference.
  */
 export function ReferencePill({ label, kind, refs }: { label: string; kind: 'item' | 'source'; refs: References }) {
+  const [open, setOpen] = useState(false);
+  // Leaving for the graph: focus stays put, or returning it to the pill would scroll the page back.
+  const toGraph = useRef(false);
+  const graph = useGraphLink().open;
   const item = kind === 'item' ? refs.items[label] : undefined;
   const source = kind === 'source' ? refs.sources[label] : undefined;
   if (!item && !source) return <>{label}</>;
+  const inGraph = item && graph && IN_GRAPH.test(item.id) ? graph : null;
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -49,20 +57,43 @@ export function ReferencePill({ label, kind, refs }: { label: string; kind: 'ite
           {label}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-1.5 text-sm" align="start">
+      <PopoverContent
+        className="flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-1.5 text-sm"
+        align="start"
+        onCloseAutoFocus={(e) => {
+          if (toGraph.current) e.preventDefault();
+          toGraph.current = false;
+        }}
+      >
         {item ? <ItemCard item={item} /> : <SourceCard label={label} citation={source!} />}
+        {item && inGraph && (
+          <button
+            type="button"
+            onClick={() => {
+              toGraph.current = true;
+              setOpen(false);
+              inGraph(item.id);
+            }}
+            className="text-primary mt-1 flex items-center gap-1.5 self-start text-xs font-medium hover:underline"
+          >
+            <Focus className="size-3.5" />
+            Show this chain in the graph
+          </button>
+        )}
       </PopoverContent>
     </Popover>
   );
 }
 
-function ItemCard({ item }: { item: PlanItem }) {
+/** An item's reference card: its text, where in the report it comes from, and why it follows. */
+export function ItemCard({ item }: { item: PlanItem }) {
   return (
     <>
       <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
         {item.id} · {item.kind}
       </p>
       <p>{item.text}</p>
+      {item.section && <p className="text-muted-foreground text-xs">In the report: {item.section}</p>}
       {item.premise && (
         <p className="text-muted-foreground">
           Tests {item.target}&apos;s premise that {item.premise}

@@ -52,12 +52,11 @@ async def wait_for_dependencies(
 
     This function handles two types of waiting:
     1. Same-type locking: If current_workflow_run_id is provided, waits while
-       another run of the same type is ahead of it: any RUNNING run, or a
-       PENDING run created earlier. Once nothing else holds it back, the run
-       claims the queue and is RUNNING from then on (see
-       lib.services.workflow_runs.queue). Runs of a type go first come, first
-       served and never start together. Workflows with independent_runs skip
-       the lock.
+       a RUNNING run of the same type is ahead of it (a type has at most one
+       waiting run, so nothing else can be). Once nothing else holds it back,
+       the run claims the queue and is RUNNING from then on (see
+       lib.services.workflow_runs.queue), so runs of a type never start
+       together. Workflows with independent_runs skip the lock.
     2. Dependency waiting: Waits until no required or optional dependency is
        pending, running or awaiting approval. An optional dependency that never
        started, or that was cancelled or failed, does not hold the run back.

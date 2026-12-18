@@ -56,7 +56,7 @@ def test_the_tool_renders_a_sound_map() -> None:
 
     assert isinstance(result, Command)
     markdown = file_data_to_string(_update(result)["files"][WHERE.markdown])
-    assert "- **R1 (Recommendations; line 19).**" in markdown
+    assert "- **R1 (Recommendations).**" in markdown
     assert _update(result)["messages"][0].content.startswith(
         "The map is sound: 1 data sources, 2 facts"
     )
@@ -110,7 +110,7 @@ def test_a_first_draft_is_renumbered_in_report_order_and_rendered() -> None:
     assert [f["text"][:6] for f in written["facts"]] == ["In the", "Rents "]
     assert written["facts"][0]["lines"] == {"start": 9, "end": 10}
     assert isinstance(result, Command)
-    assert "- **F1 (Findings; lines 9–10).** In the 2024 survey" in file_data_to_string(
+    assert "- **F1 (Findings).** In the 2024 survey" in file_data_to_string(
         _update(result)["files"][WHERE.markdown]
     )
 

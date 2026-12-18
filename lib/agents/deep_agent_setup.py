@@ -31,10 +31,11 @@ from langchain.agents.middleware import (
     InputAgentState,
     TodoListMiddleware,
 )
-from langchain.chat_models import BaseChatModel, init_chat_model
+from langchain.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 
+from lib.agents.chat_model import init_agent_chat_model
 from lib.agents.read_file_line_numbers import ReadFileLineNumbersMiddleware
 from lib.agents.subagent_files import SubagentFileChangesMiddleware
 from lib.agents.web_search_history import WebSearchHistoryMiddleware
@@ -229,4 +230,4 @@ def build_llm(
         kwargs["api_key"] = resolved
     if output_version:
         kwargs["output_version"] = output_version
-    return init_chat_model(**kwargs)
+    return init_agent_chat_model(**kwargs)

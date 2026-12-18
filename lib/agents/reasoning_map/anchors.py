@@ -3,14 +3,18 @@
 Matching is on a normalized form of both texts, so typography a model can't be
 expected to copy exactly doesn't count: case, curly against straight quotes, dash
 kinds, hyphens (a PDF breaks "development" and "long-term" alike at a line end),
-runs of whitespace and line breaks, Markdown emphasis and escapes, and the forms
+runs of whitespace and line breaks, Markdown emphasis and escapes, the forms
 Unicode has for a few characters (ligatures, "…", space, hyphen and minus
-characters, soft hyphens). Everything else must match: an anchor is a quote.
+characters, soft hyphens), and the marks a converter adds around the words
+(footnote markers, table cell borders, HTML tags). Everything else must match: an
+anchor is a quote.
 """
 
 import re
 
 from pydantic import BaseModel, ConfigDict
+
+from lib.agents.reasoning_map.folding import fold, without_marks
 
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
 _DROPPED = set("*_`\\")
@@ -19,25 +23,6 @@ _DROPPED = set("*_`\\")
 # behind. Next to a digit they carry meaning (a minus sign, "10–20") and are kept,
 # as "-".
 _HYPHENS = set("-–—")
-# Characters printed alike that extraction keeps as the file had them and a model
-# copying them may not, read as one form before anything else (``_fold``). Only these:
-# a wider fold (Unicode's NFKC) would also read "10²" as "102" and "1½" as "11⁄2".
-_FORMS = {
-    **dict.fromkeys("\u2010\u2011\u2212", "-"),  # hyphens and the minus sign
-    "\u2012": "–",  # figure dash
-    **{chr(c): " " for c in (0xA0, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000)},
-    "…": "...",
-    "ﬀ": "ff",
-    "ﬁ": "fi",
-    "ﬂ": "fl",
-    "ﬃ": "ffi",
-    "ﬄ": "ffl",
-    "ﬅ": "st",
-    "ﬆ": "st",
-}
-# A soft hyphen only marks where a word may break: it and the line break after it go,
-# whatever the case of the letter that follows.
-_SOFT_HYPHEN = "\u00ad"
 
 
 class Normalized(BaseModel):
@@ -49,26 +34,8 @@ class Normalized(BaseModel):
     origin: list[int]
 
 
-def _fold(text: str) -> tuple[str, list[int]]:
-    """The text with each of ``_FORMS`` in its plain form and soft hyphens gone, and
-    each character's offset in ``text``."""
-
-    out: list[str] = []
-    origin: list[int] = []
-    broken = False  # just after a soft hyphen: the line break that follows goes too
-    for i, ch in enumerate(text):
-        if ch == _SOFT_HYPHEN or (broken and ch.isspace()):
-            broken = True
-            continue
-        broken = False
-        folded = _FORMS.get(ch, ch)
-        out.extend(folded)
-        origin.extend([i] * len(folded))
-    return "".join(out), origin
-
-
 def normalize(text: str) -> Normalized:
-    text, at = _fold(text)
+    text, at = fold(text)
     out: list[str] = []
     origin: list[int] = []
     joined = False  # just after a dash whose following whitespace is dropped
@@ -238,6 +205,14 @@ def _under_heading(hits: dict[int, int], report: str, section: str | None) -> in
     return min(hits, key=rank)
 
 
+def opens_with(text: str, prefix: str) -> bool:
+    """Whether ``text`` starts with ``prefix``'s words: a title with its label
+    ("Table 2. Rent Burden" with "Table 2")."""
+
+    words, start = _words(text), _words(prefix)
+    return bool(start) and (words == start or words.startswith(start + " "))
+
+
 def _words(text: str) -> str:
     """A line or a section name as its words alone, for telling headings apart:
     "Table 3, Rent burden" and "## Table 3. Rent Burden" are the same heading."""
@@ -254,6 +229,8 @@ def unquoted_fragments(text: str, anchor: str) -> list[str]:
     or quoted pieces rearranged around a cut."""
 
     held = comparable(anchor)
+    # A footnote marker copied into the text ("[[1]](#footnote-2)") is no edit.
+    text = without_marks(text)
     missing, pos = [], 0
     for part in _EDIT.split(text):
         fragment = comparable(part).strip(" .,;:\"'()")

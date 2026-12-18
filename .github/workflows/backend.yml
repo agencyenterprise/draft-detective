@@ -74,30 +74,47 @@ jobs:
     # The suites take about two minutes; a stuck lock wait gives up after 5.
     timeout-minutes: 20
 
-    services:
-      # The image docker-compose.yml runs locally, so pgvector is available to the migrations.
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_DB: ai_reviewer
-          POSTGRES_USER: ai_reviewer_user
-          POSTGRES_PASSWORD: ai_reviewer_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ai_reviewer_user -d ai_reviewer"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
     env:
       PYTHONPATH: ${{ github.workspace }}
       AUTH_SECRET: test-secret-key-for-ci
       # File uploads (temporary directory for tests)
       FILE_UPLOADS_MOUNT_PATH: /tmp/test-uploads
+      # Steps can't read secrets in `if:`, so the login step checks this.
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
 
     steps:
       - uses: actions/checkout@v4
+
+      # Anonymous Docker Hub pulls share the runners' rate limit and fail with 429.
+      # Fork PRs get no secrets and a bad token must not fail the run: both pull
+      # anonymously, which a service container's `credentials` can't do.
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_USERNAME != ''
+        continue-on-error: true
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The image docker-compose.yml runs locally, so pgvector is available to the
+      # migrations. It starts now and becomes ready while the dependencies install.
+      # The pull retries as the runner did for service containers. The logout
+      # takes the token off disk before dependency and test code runs.
+      - name: Start Postgres
+        run: |
+          for i in 1 2 3; do
+            docker pull pgvector/pgvector:pg16 && break
+            [ "$i" = 3 ] && exit 1
+            sleep $((i * 10))
+          done
+          docker logout
+          docker run --detach --name postgres --publish 5432:5432 \
+            --env POSTGRES_DB=ai_reviewer \
+            --env POSTGRES_USER=ai_reviewer_user \
+            --env POSTGRES_PASSWORD=ai_reviewer_password \
+            --health-cmd "pg_isready -U ai_reviewer_user -d ai_reviewer" \
+            --health-interval 2s --health-timeout 5s --health-retries 30 \
+            pgvector/pgvector:pg16
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -114,6 +131,15 @@ jobs:
           # time. Otherwise each xdist worker compiles the same imports on its
           # first run, which costs about a minute before any test starts.
           UV_COMPILE_BYTECODE: "1"
+
+      - name: Wait for Postgres
+        run: |
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && exit 0
+            sleep 1
+          done
+          docker logs postgres
+          exit 1
 
       - name: Run tests
         # Both suites in one session, so the xdist workers start once and

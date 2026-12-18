@@ -44,7 +44,7 @@ from pathlib import Path
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import MemoryDataset, Sample
-from inspect_ai.model import Model, get_model
+from inspect_ai.model import Model
 from inspect_ai.scorer import (
     Score,
     Scorer,
@@ -68,15 +68,15 @@ from evals_inspectai.common.review_assistant_scorers import (
     input_identification,
     report_structure,
 )
-from evals_inspectai.common.scorers import criteria_for, failed_score, grade_criteria
+from evals_inspectai.common.scorers import (
+    criteria_for,
+    failed_score,
+    grade_criteria,
+    grader_model,
+)
 from evals_inspectai.common.viewer import checks_viewer_config
 
 _TARGET_OUTPUT = "revision_planning_summary"
-
-# Grader for the judged criteria. Set here rather than taking the shared
-# `DEFAULT_GRADER_MODEL`, so changing this suite's judge does not silently
-# re-grade the other eighteen e2e suites.
-GRADER_MODEL = "openai/gpt-5.6-terra"
 
 # The agent reads a whole draft plus every memo at high reasoning effort and
 # writes a long HTML document, so it runs well past the default budget.
@@ -182,7 +182,7 @@ def rubric_criteria(model: str | Model | None = None) -> Scorer:
             return failed_score(RUBRIC_CRITERIA, reason)
 
         return await grade_criteria(
-            grader=get_model(model) if model else get_model(GRADER_MODEL),
+            grader=grader_model(model),
             keys=RUBRIC_CRITERIA,
             criteria=criteria_for(state, SHARED_CRITERIA),
             answer=report.raw_text,

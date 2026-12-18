@@ -21,10 +21,6 @@ before the publication date, listed in the report), and two judged criteria
 is reported per source, so several may cover one claim: with
 ``several_per_expected`` each of them counts toward precision and each is
 judged, not only the one paired with the claim.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/literature_review_v2/literature_review_v2_e2e.py --epochs 3
 """
 
 from pathlib import Path

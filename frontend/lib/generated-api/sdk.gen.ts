@@ -122,9 +122,12 @@ import type {
   GetFeedbackApiFeedbackGetData,
   GetFeedbackApiFeedbackGetErrors,
   GetFeedbackApiFeedbackGetResponses,
-  GetLiveReportCostApiLiveReportsThreadIdCostGetData,
-  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
-  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetData,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetErrors,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetResponses,
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetData,
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors,
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetData,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetErrors,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetResponses,
@@ -187,9 +190,12 @@ import type {
   ListChatSkillsApiChatSkillsGetResponses,
   ListChecksApiMicrosoftWordChatChecksGetData,
   ListChecksApiMicrosoftWordChatChecksGetResponses,
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetData,
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors,
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses,
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetData,
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors,
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses,
+  ListLiveReportsEndpointApiLiveReportsGetData,
+  ListLiveReportsEndpointApiLiveReportsGetErrors,
+  ListLiveReportsEndpointApiLiveReportsGetResponses,
   ListLogsApiAdminLogsGetData,
   ListLogsApiAdminLogsGetResponses,
   ListMessagesApiChatThreadsThreadIdMessagesGetData,
@@ -219,6 +225,9 @@ import type {
   ListUsersApiUsersGetData,
   ListUsersApiUsersGetErrors,
   ListUsersApiUsersGetResponses,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostData,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses,
   ReadHealthApiHealthGetData,
   ReadHealthApiHealthGetResponses,
   ReadHealthApiHealthHeadData,
@@ -649,7 +658,8 @@ export const createThreadApiChatThreadsPost = <ThrowOnError extends boolean = tr
 /**
  * Delete Thread
  *
- * Remove the index row and the checkpointed conversation behind it.
+ * Remove the index row and the checkpointed conversation behind it. A live
+ * report is deleted as its project is, which deletes its conversations.
  */
 export const deleteThreadApiChatThreadsThreadIdDelete = <ThrowOnError extends boolean = true>(
   options: Options<DeleteThreadApiChatThreadsThreadIdDeleteData, ThrowOnError>,
@@ -928,29 +938,106 @@ export const extractAttachmentTextApiChatExtractPost = <ThrowOnError extends boo
   });
 
 /**
- * List Live Report Files
+ * List Live Reports Endpoint
  *
- * The files written so far: the step files (``intake.md``,
- * ``research-plan.md``…) and the research notes under ``research/``, which the
- * page uses to show the research's progress.
+ * The user's live reports, most recent activity first, a page at a time.
  */
-export const listLiveReportFilesApiLiveReportsThreadIdFilesGet = <ThrowOnError extends boolean = true>(
-  options: Options<ListLiveReportFilesApiLiveReportsThreadIdFilesGetData, ThrowOnError>,
+export const listLiveReportsEndpointApiLiveReportsGet = <ThrowOnError extends boolean = true>(
+  options?: Options<ListLiveReportsEndpointApiLiveReportsGetData, ThrowOnError>,
 ): RequestResult<
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses,
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors,
+  ListLiveReportsEndpointApiLiveReportsGetResponses,
+  ListLiveReportsEndpointApiLiveReportsGetErrors,
   ThrowOnError,
   'data'
 > =>
-  (options.client ?? client).get<
-    ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses,
-    ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors,
+  (options?.client ?? client).get<
+    ListLiveReportsEndpointApiLiveReportsGetResponses,
+    ListLiveReportsEndpointApiLiveReportsGetErrors,
     ThrowOnError,
     'data'
   >({
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/live-reports/{thread_id}/files',
+    url: '/api/live-reports',
+    ...options,
+  });
+
+/**
+ * Open Live Report Conversation
+ *
+ * The conversation the live report's agent talks in, created the first time the
+ * live report is opened; the page streams its turns through ``/api/chat``.
+ */
+export const openLiveReportConversationApiLiveReportsProjectIdConversationPost = <ThrowOnError extends boolean = true>(
+  options: Options<OpenLiveReportConversationApiLiveReportsProjectIdConversationPostData, ThrowOnError>,
+): RequestResult<
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).post<
+    OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses,
+    OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/conversation',
+    ...options,
+  });
+
+/**
+ * List Live Report Files
+ *
+ * The files written so far: the step files (``intake.md``,
+ * ``research-plan.md``…) and the research notes under ``research/``, which the
+ * page uses to show the research's progress. None before the first turn.
+ */
+export const listLiveReportFilesApiLiveReportsProjectIdFilesGet = <ThrowOnError extends boolean = true>(
+  options: Options<ListLiveReportFilesApiLiveReportsProjectIdFilesGetData, ThrowOnError>,
+): RequestResult<
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses,
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses,
+    ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/files',
+    ...options,
+  });
+
+/**
+ * Get Live Report Document
+ *
+ * Where the live report's report stands, for a page whose start didn't finish:
+ * whether it can start now, should wait, or has nothing to start from.
+ */
+export const getLiveReportDocumentApiLiveReportsProjectIdDocumentGet = <ThrowOnError extends boolean = true>(
+  options: Options<GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetData, ThrowOnError>,
+): RequestResult<
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses,
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses,
+    GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/document',
     ...options,
   });
 
@@ -958,25 +1045,25 @@ export const listLiveReportFilesApiLiveReportsThreadIdFilesGet = <ThrowOnError e
  * Get Live Report Cost
  *
  * What the report's model calls have cost so far, the orchestrator's and every
- * subagent's; none for a report from before calls were recorded.
+ * subagent's; none before its first call.
  */
-export const getLiveReportCostApiLiveReportsThreadIdCostGet = <ThrowOnError extends boolean = true>(
-  options: Options<GetLiveReportCostApiLiveReportsThreadIdCostGetData, ThrowOnError>,
+export const getLiveReportCostApiLiveReportsProjectIdCostGet = <ThrowOnError extends boolean = true>(
+  options: Options<GetLiveReportCostApiLiveReportsProjectIdCostGetData, ThrowOnError>,
 ): RequestResult<
-  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
-  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetResponses,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetErrors,
   ThrowOnError,
   'data'
 > =>
   (options.client ?? client).get<
-    GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
-    GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
+    GetLiveReportCostApiLiveReportsProjectIdCostGetResponses,
+    GetLiveReportCostApiLiveReportsProjectIdCostGetErrors,
     ThrowOnError,
     'data'
   >({
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/live-reports/{thread_id}/cost',
+    url: '/api/live-reports/{project_id}/cost',
     ...options,
   });
 

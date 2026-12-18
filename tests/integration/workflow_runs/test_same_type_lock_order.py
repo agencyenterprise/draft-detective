@@ -9,34 +9,26 @@ the order comes from the query.
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime, timedelta
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
-import pytest_asyncio
-from sqlalchemy import func, select, update
-from sqlmodel import col
+from sqlalchemy import func, select
 
 from lib.config.database import get_async_db_session
-from lib.models.project import Project
-from lib.models.user import User, UserRole
-from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
-from lib.services.workflow_runs import queue as queue_module
+from lib.models.workflow_run import WorkflowRunStatus
 from lib.services.workflow_runs.orchestration import (
     DEPENDENCY_CHECK_INTERVAL,
     wait_for_dependencies,
 )
 from lib.services.workflow_runs.queue import (
     claim_same_type_queue_head,
-    heartbeat_while_preparing,
+    get_run_ahead_in_same_type_queue,
     queue_lock_key,
 )
-from lib.services.workflow_runs.reaper import _find_stuck_runs
 from lib.workflows.models import WorkflowCancelledError, WorkflowRunType
-
-RUN_TYPE = WorkflowRunType.REFERENCE_DOWNLOADER
-BASE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
+from tests.integration.workflow_runs.queue_support import RUN_TYPE, Seeder
 
 
 class WouldWait(Exception):
@@ -51,91 +43,6 @@ async def _poll_sleep_would_wait(delay: float) -> None:
     if delay == DEPENDENCY_CHECK_INTERVAL:
         raise WouldWait
     await _real_sleep(delay)
-
-
-class Seeder:
-    """Creates a user, a project and its runs, and deletes them afterwards."""
-
-    def __init__(self) -> None:
-        self.user_id = uuid.uuid4()
-        self.project_id = uuid.uuid4()
-
-    async def setup(self) -> None:
-        async with get_async_db_session() as session:
-            session.add(
-                User(
-                    id=self.user_id,
-                    email=f"lock-order-{self.user_id}@example.com",
-                    name="Lock Order Tester",
-                    role=UserRole.USER,
-                    show_experimental_features=False,
-                )
-            )
-            await session.commit()
-        async with get_async_db_session() as session:
-            session.add(
-                Project(id=self.project_id, title="Lock order", user_id=self.user_id)
-            )
-            await session.commit()
-
-    async def run(
-        self,
-        status: WorkflowRunStatus,
-        minutes_ago: int,
-        *,
-        run_type: WorkflowRunType = RUN_TYPE,
-        revision: int = 1,
-    ) -> str:
-        run_id = uuid.uuid4()
-        async with get_async_db_session() as session:
-            session.add(
-                WorkflowRun(
-                    id=run_id,
-                    project_id=self.project_id,
-                    type=run_type,
-                    langgraph_thread_id=str(uuid.uuid4()),
-                    status=status,
-                    revision=revision,
-                    created_at=BASE_TIME - timedelta(minutes=minutes_ago),
-                )
-            )
-            await session.commit()
-        return str(run_id)
-
-    async def set(self, run_id: str, **values: object) -> None:
-        async with get_async_db_session() as session:
-            await session.execute(
-                update(WorkflowRun)
-                .where(col(WorkflowRun.id) == run_id)
-                .values(**values)
-            )
-            await session.commit()
-
-    async def status(self, run_id: str) -> WorkflowRunStatus:
-        async with get_async_db_session() as session:
-            run = await session.get(WorkflowRun, uuid.UUID(run_id))
-            assert run is not None
-            return run.status
-
-    async def cleanup(self) -> None:
-        # workflow_runs go with the project via the FK's ON DELETE CASCADE.
-        async with get_async_db_session() as session:
-            project = await session.get(Project, self.project_id)
-            if project:
-                await session.delete(project)
-                await session.commit()
-            user = await session.get(User, self.user_id)
-            if user:
-                await session.delete(user)
-                await session.commit()
-
-
-@pytest_asyncio.fixture
-async def seeder() -> AsyncIterator[Seeder]:
-    s = Seeder()
-    await s.setup()
-    yield s
-    await s.cleanup()
 
 
 @pytest.fixture(autouse=True)
@@ -154,7 +61,6 @@ def lock_only_manifest() -> Iterator[None]:
             "lib.services.workflow_runs.orchestration.asyncio.sleep",
             side_effect=_poll_sleep_would_wait,
         ),
-        patch.object(queue_module, "SETUP_HEARTBEAT_INTERVAL", 0.05),
     ):
         yield
 
@@ -252,26 +158,31 @@ async def test_a_run_that_ends_while_blocked_on_the_queue_lock_is_not_admitted(
 
 
 @pytest.mark.asyncio
-async def test_a_claimed_run_preparing_slowly_is_not_reaped(seeder: Seeder) -> None:
+async def test_a_claim_starts_the_clock_the_reaper_reads(seeder: Seeder) -> None:
+    """The reaper times a RUNNING run that never beat from its started_at. A
+    claim that left it NULL would keep a run whose process died before the
+    first beat RUNNING for good, holding its type's queue."""
     run = await seeder.run(WorkflowRunStatus.PENDING, minutes_ago=1)
+    before = datetime.now(UTC)
+
     assert await _proceeds(seeder, run)
-    # A setup that has run for over a minute since the claim.
-    await seeder.set(run, started_at=datetime.utcnow() - timedelta(seconds=61))
 
-    async with heartbeat_while_preparing(run):
-        await asyncio.sleep(0.2)
-        stuck = await _find_stuck_runs(60, 7200)
-
-    assert uuid.UUID(run) not in {r.id for r in stuck}
+    started_at = (await seeder.get(run)).started_at
+    assert started_at is not None
+    assert before <= started_at <= datetime.now(UTC)
 
 
 @pytest.mark.asyncio
-async def test_a_run_cancelled_during_setup_stops_before_its_graph(
-    seeder: Seeder,
-) -> None:
+async def test_reading_the_queue_does_not_claim_it(seeder: Seeder) -> None:
+    """A run a dependency still holds back only reads the queue: claimed, it
+    would sit RUNNING with no heartbeat until the reaper failed it."""
     run = await seeder.run(WorkflowRunStatus.PENDING, minutes_ago=1)
-    assert await _proceeds(seeder, run)
 
-    with pytest.raises(WorkflowCancelledError):
-        async with heartbeat_while_preparing(run):
-            await seeder.set(run, status=WorkflowRunStatus.CANCELLED)
+    assert await get_run_ahead_in_same_type_queue(run) is None
+    assert await seeder.status(run) == WorkflowRunStatus.PENDING
+
+    running = await seeder.run(WorkflowRunStatus.RUNNING, minutes_ago=2)
+    ahead = await get_run_ahead_in_same_type_queue(run)
+
+    assert ahead is not None and str(ahead.id) == running
+    assert await seeder.status(run) == WorkflowRunStatus.PENDING

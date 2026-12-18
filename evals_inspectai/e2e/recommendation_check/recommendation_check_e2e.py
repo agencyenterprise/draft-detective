@@ -36,11 +36,6 @@ Scorers:
   chart, whether the agent looked at it.
 - ``judged_criteria``: whether the suggested action of each new-kind issue is
   usable (``criteria.py``).
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/recommendation_check/recommendation_check_e2e.py --epochs 3
-    uv run inspect eval evals_inspectai/e2e/recommendation_check/recommendation_check_e2e.py -T judge_calls=3
 """
 
 from pathlib import Path

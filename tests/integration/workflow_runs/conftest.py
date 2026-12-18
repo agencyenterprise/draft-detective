@@ -12,6 +12,16 @@ from lib.config.database import get_async_db_session
 from lib.models.project import Project
 from lib.models.user import User, UserRole
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus, WorkflowRunType
+from tests.integration.workflow_runs.queue_support import Seeder
+
+
+@pytest_asyncio.fixture
+async def seeder() -> AsyncIterator[Seeder]:
+    """A user and project to seed same-type runs on, deleted afterwards."""
+    s = Seeder()
+    await s.setup()
+    yield s
+    await s.cleanup()
 
 
 @pytest_asyncio.fixture

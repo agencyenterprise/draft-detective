@@ -15,10 +15,6 @@ expects one issue the workflow does not raise yet ("Ambiguous abbreviation" on
 the report's "Item response time (IRT)", which its fuzzy definition match
 accepts as "Item Response Theory"), so issue recall stays below 1 until that
 comparison is tightened.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/abbreviation_checker/abbreviation_checker_report_e2e.py --max-samples 10
 """
 
 from pathlib import Path

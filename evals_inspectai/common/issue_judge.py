@@ -28,7 +28,6 @@ from inspect_ai.model import (
     ContentImage,
     ContentText,
     Model,
-    get_model,
 )
 from inspect_ai.scorer import Score, Scorer, Target, scorer
 from inspect_ai.scorer._model import (  # type: ignore[attr-defined]
@@ -48,7 +47,7 @@ from evals_inspectai.common.issue_checks import (
 )
 from evals_inspectai.common.issue_inventory import ResolvedInventory, ResolvedIssue
 from evals_inspectai.common.loaders import local_images
-from evals_inspectai.common.scorers import DEFAULT_GRADER_MODEL, GRADE_VALUES
+from evals_inspectai.common.scorers import GRADE_VALUES, grader_model
 from evals_inspectai.common.simple_deep_agent_types import IssueItem
 
 # The same shape as Inspect's model-graded templates, with the two texts an
@@ -378,7 +377,7 @@ def judged_criteria(
         issues, error = issues_from_state(state, results)
         if error:
             return Score(value={c.key: 0.0 for c in criteria}, explanation=error)
-        grader = get_model(role="grader", default=DEFAULT_GRADER_MODEL)
+        grader = grader_model()
         values, explanation = await judge_sample(
             grader, issues, inventory_from_state(state), criteria, calls=calls
         )

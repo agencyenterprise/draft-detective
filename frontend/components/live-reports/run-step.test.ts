@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { finishOutputsMessage, intakeMessage, MESSAGES, outputsMessage, type RunFile } from './live-report-state';
-import { mapAction, missingOutputs, outputsAction, shownSteps, stepNotes, stepOf } from './run-step';
+import { finishesMapAlone, mapAction, missingOutputs, outputsAction, stepNotes, stepOf } from './run-step';
 
 const file = (name: string, content = ''): RunFile => ({ name, content });
 
@@ -123,25 +123,6 @@ describe('stepNotes', () => {
   it('gives a step no note when its turn ended without a reply', () => {
     expect(stepNotes([you(MESSAGES.start)])).toEqual({});
   });
-
-  it("gives a run from before the map the plan's note after the intake", () => {
-    const notes = stepNotes([you(intakeMessage([], [])), agent('Plan drafted: 9 items.')], false);
-    expect(notes).toEqual({ plan: 'Plan drafted: 9 items.' });
-  });
-});
-
-describe('shownSteps', () => {
-  const plan = { name: 'research-plan.md', content: '# Plan' };
-  const map = { name: 'reasoning-map.md', content: '# Map' };
-
-  it('lists no map step for a run from before the map, once past it', () => {
-    expect(shownSteps([plan], 'plan')).not.toContain('map');
-  });
-
-  it('lists the map step for a run that has one, or has yet to reach it', () => {
-    expect(shownSteps([map, plan], 'plan')).toContain('map');
-    expect(shownSteps([], 'intake')).toContain('map');
-  });
 });
 
 describe('mapAction', () => {
@@ -211,5 +192,25 @@ describe('outputsAction', () => {
   it('offers approval otherwise, and while the agent works', () => {
     expect(outputsAction('Make the addendum shorter.', [], false)).toBe('approve');
     expect(outputsAction(MESSAGES.approveOutputs, ['changePlan'], true)).toBe('approve');
+  });
+});
+
+describe('finishesMapAlone', () => {
+  const unchecked = [file('intake.md'), file('reasoning-map.md'), file('reasoning-map.json'), file('map-checks/C1.md')];
+  const idle = { step: 'map' as const, working: false, lastSent: MESSAGES.approveIntake, stopped: false };
+
+  it('carries on the checks of a map a turn left unchecked', () => {
+    expect(finishesMapAlone(unchecked, idle)).toBe(true);
+  });
+
+  it('waits for a running turn, and leaves a checked map to the person', () => {
+    expect(finishesMapAlone(unchecked, { ...idle, working: true })).toBe(false);
+    expect(finishesMapAlone([...unchecked, file('map-checks/decisions.md')], idle)).toBe(false);
+    expect(finishesMapAlone(unchecked, { ...idle, step: 'intake' })).toBe(false);
+  });
+
+  it('tries once, and never after the person stopped the turn', () => {
+    expect(finishesMapAlone(unchecked, { ...idle, lastSent: MESSAGES.finishMapChecks })).toBe(false);
+    expect(finishesMapAlone(unchecked, { ...idle, stopped: true })).toBe(false);
   });
 });

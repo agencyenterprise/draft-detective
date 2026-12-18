@@ -21,7 +21,7 @@ Two people mapping the same report should arrive at the same items in nearly the
 - **In the report's words.** Each claim, recommendation and fact is the sentence the report states it in, quoted without quotation marks. Edit it only to make it stand alone, and mark every edit as a quotation would: square brackets for words you add or replace ("[The IRT model] fits the data better"), an ellipsis for words you cut. Always resolve a sentence that opens on "this", "these", "it", "they" or "such" ("[The IRT model] fits…"), and add in brackets scope the sentence leaves out but the report states nearby ("[In the 2024 survey,] 38 percent of renters…"). Brackets hold a few words, about ten at most: when a sentence needs more to stand alone, quote a different sentence that states the same thing, such as the one in the body that gives its scope. An ellipsis cuts words within one sentence; never use it to join sentences into one item. Keep hedges and modal verbs exactly as written ("may", "is likely to", "should consider").
 - **Where to quote from.** When the report says the same thing in several places, quote it from the place its layer calls for, so every mapping picks the same sentence: a recommendation from where the report lists its recommendations (the first such list, when it lists them more than once, as below); a claim from the conclusions section (from the summary's key findings only when the conclusions don't state it); a fact from the body section that presents the evidence and states its scope, never from the summary or the conclusions' recap of it.
 - **Its anchor, verbatim.** Each claim, recommendation and fact also records its anchor: the report's words it comes from, copied exactly, character for character, with nothing added or left out. That is the sentence quoted, or the consecutive sentences when an item merges sentences that repeat one assertion. The item's text is the anchor with your edits: every word outside square brackets and ellipses must be in the anchor, in the same order. The anchor is how the item is found in the report, so copy it from the report, never from memory or from the summary's restatement.
-- **Figures from a table or a figure.** When a fact exists only as numbers in a table or a figure, write one plain sentence that reports them, with the table's or figure's number and title in the location. Its anchor is the table's or figure's title, as printed.
+- **Figures from a table or a figure.** When a fact exists only as numbers in a table or a figure, write one plain sentence that reports them, each number as the report prints it, with the table's or figure's number and title in the location. Its anchor is the table's or figure's title, as printed. Report only numbers the report prints: a table's cells and notes, or a figure's caption, notes and the sentences around it. A figure's values that appear only in its image count too, when you can view the image, the figure prints each value as a label (a data label on a bar or a point, a value written in a cell), and the report's text refers to the figure by its number. Report each value exactly as labelled, as an image fact. A value you'd have to estimate from a bar's height, a line's position or an axis is not one: quote the sentence in the body that reports it instead, or leave the fact out.
 - **One location.** The location in parentheses is the heading of the section the sentence comes from, as the report writes it: one section, not a list.
 - **The report's actors.** Name whoever should act as the report names them ("evaluators", "state attorneys general"); don't generalize or rename them.
 - **Report order.** Within each layer, list items in the order the report first states them, so ids follow the report. Where the map is checked by code, ids may be renumbered into that order after the first draft.
@@ -119,7 +119,7 @@ Write the map as JSON to `reasoning-map.json`, so it can be read and checked as 
   ],
   "facts": [
     {"id": "F1", "section": "<section heading>", "text": "<the report's sentence, edits in brackets>", "anchor": "<the report's sentence, verbatim>", "derived": {"method": "<method>", "data": ["D1"]}},
-    {"id": "F2", "section": "<Table 3, its title>", "text": "<one sentence reporting the table's figures>", "anchor": "<Table 3's title, verbatim>", "from_table": true, "cited": "<the source as the report cites it>"}
+    {"id": "F2", "section": "<Table 3, its title>", "text": "<one sentence reporting the table's figures>", "anchor": "<Table 3's title, verbatim>", "kind": "table", "label": "Table 3", "cited": "<the source as the report cites it>"}
   ],
   "claims": [
     {"id": "C1", "section": "<section heading>", "text": "<the report's sentence, edits in brackets>", "anchor": "<the report's sentence, verbatim>", "rests_on": ["F1", "F2"], "because": {"reason": "<the argument>", "basis": "stated", "where": "<where the report states it>"}}
@@ -132,7 +132,7 @@ Write the map as JSON to `reasoning-map.json`, so it can be read and checked as 
 
 - `basis` is `stated` (with `where`), `inferred` or `not explicit`, as under "The argument".
 - A fact is either `derived` (a method and the data it runs over) or `cited` (the source), never both.
-- A fact that reports a table's or figure's figures sets `"from_table": true`: its text is your sentence and its anchor the title, so the text needn't quote the anchor. Every other item's text quotes its anchor.
+- A fact that reports a table's or a figure's figures has `"kind": "table"` or `"kind": "figure"`, and, when the report numbers it, a `label`: the table or figure as the report numbers it ("Table 3", "Figure 2"). Its text is your sentence and its anchor the title, starting with the label, so the text needn't quote the anchor, but every number in it is one the report prints with that table or figure. A number the report prints elsewhere, such as the survey's size in its methods, goes in [brackets], as scope. A fact whose values are read from a figure's image labels is `"kind": "image"`, with the figure's `label` (an image fact needs a figure the report numbers) and its title as the anchor: code can't read the image, so its map check looks at the figure instead. Every other fact is `"kind": "quote"`, the default, which you can leave out: its text quotes its anchor, as a claim's and a recommendation's text does.
 - Links run one way, down: a recommendation rests on claims, a claim on facts, a derived fact on data. What an item supports is worked out from them, so don't write it. A conclusion the report states without evidence rests on nothing (`"rests_on": []`), and its "because" says so (`not explicit`).
 - Every fact and data source is something an item rests on; leave out any that nothing does.
 - A data source may carry an `anchor` too, when the report names it in a sentence worth pointing to.
@@ -157,7 +157,7 @@ How the report reasons, from its data up to its recommendations.
 ## Facts
 
 - **F1 (<section heading>).** <The report's sentence, edits in brackets.> Derived: <method> over D1. Supports C1.
-- **F2 (<Table 3, its title>).** <One sentence reporting the table's figures.> Cited: <the source as the report cites it>. Supports C1, C3.
+- **F2 (<Table 3, its title>).** <One sentence reporting the table's figures.> (Summary of Table 3.) Cited: <the source as the report cites it>. Supports C1, C3.
 - …
 
 ## Claims
@@ -171,7 +171,7 @@ How the report reasons, from its data up to its recommendations.
 - …
 ```
 
-Leave out a section that has nothing in it, such as Data for a report built on literature alone, or Recommendations and Audience for a report that makes no recommendations. When the map is rendered for you, the location also gives the lines of the report the anchor covers (`**F1 (Methods; lines 212–213).**`).
+Leave out a section that has nothing in it, such as Data for a report built on literature alone, or Recommendations and Audience for a report that makes no recommendations. The location is the section alone. A fact that reports a table or a figure is marked as the map's summary of it, as F2 is above; an image fact, as read from the figure's labels.
 
 Write ids as plain text, as the template does (`**F1 (Methods).**`, `Rests on F1, F2`): no HTML anchors and no Markdown links around them. Wherever the map is shown, the ids are linked for the reader.
 

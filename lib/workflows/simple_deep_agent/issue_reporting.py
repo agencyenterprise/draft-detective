@@ -196,6 +196,14 @@ class IssueReporter:
             raise ValueError("Proposed edits need the document text to check against.")
         self._document_text = document_text
         self._lines: list[str] = document_lines(document_text or "")
+        # The agent is told the `str.splitlines` count (the system prompt and
+        # the `read_file` header), which runs ahead of these lines when the
+        # text holds U+2028 or a form feed: a line it was told exists is kept.
+        self._line_count: int | None = (
+            None
+            if document_text is None
+            else max(len(self._lines), len(document_text.splitlines()))
+        )
         self._issues: list[IssueItem] = []
         self._issue_ids: dict[str, str] = {}
         self._lock = Lock()
@@ -231,6 +239,13 @@ class IssueReporter:
             return (
                 "Issue was not recorded: end_line must be greater than or "
                 "equal to start_line."
+            )
+        # A range past the last line has nothing to highlight in the app and
+        # no paragraph to carry its comment in the Word export.
+        if self._line_count is not None and end_line > self._line_count:
+            return (
+                f"Issue was not recorded: the document has {self._line_count} "
+                f"lines; start_line and end_line must be at most {self._line_count}."
             )
 
         located = self._resolve_passage(passage, start_line, end_line)

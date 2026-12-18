@@ -12,7 +12,6 @@ import {
   MESSAGES,
   OUTPUT_FILES,
   OUTPUT_NAMES,
-  STEPS,
   WANTS,
   type Exchange,
   type Outputs,
@@ -45,8 +44,7 @@ function briefStillApproved(sent: string[]): boolean {
  * When each stage of the run was last written, and which are current: a stage is
  * current only if written after everything it was built on (intake, then the
  * reasoning map, then plan, then the research notes, then brief, then each output).
- * Runs from before the map have none, and their plan counts from the intake. Times are ISO 8601 in
- * UTC, so they compare as text; a file without one never reads as stale.
+ * Times are ISO 8601 in UTC, so they compare as text; a file without one never reads as stale.
  */
 function stages(files: RunFile[]) {
   const at = (name: string) => files.find((f) => f.name === name)?.modified_at ?? '';
@@ -88,10 +86,9 @@ export function stepOf(files: RunFile[], sent: string[]): Step {
 }
 
 /** The step a message the person sent moves the run to, if it is one of the buttons'. */
-function stepAfter(sent: string, step: Step, hasMap: boolean): Step {
+function stepAfter(sent: string, step: Step): Step {
   if (sent === MESSAGES.start || sent === MESSAGES.retryIntake) return 'intake';
-  // A run from before the map went from the intake straight to the plan.
-  if (sent.startsWith(INTAKE_APPROVED)) return hasMap ? 'map' : 'plan';
+  if (sent.startsWith(INTAKE_APPROVED)) return 'map';
   if (sent === MESSAGES.approveMap) return 'plan';
   // Research and the brief are one turn: its reply is the brief's.
   if (RESEARCH_GO.includes(sent)) return 'brief';
@@ -104,23 +101,14 @@ function stepAfter(sent: string, step: Step, hasMap: boolean): Step {
  * that step. The buttons send fixed messages, so the conversation says where
  * each step ends.
  */
-export function stepNotes(conversation: Exchange[], hasMap = true): Partial<Record<Step, string>> {
+export function stepNotes(conversation: Exchange[]): Partial<Record<Step, string>> {
   const notes: Partial<Record<Step, string>> = {};
   let step: Step = 'intake';
   for (const entry of conversation) {
-    if (entry.from === 'you') step = stepAfter(entry.text, step, hasMap);
+    if (entry.from === 'you') step = stepAfter(entry.text, step);
     else notes[step] = entry.text;
   }
   return notes;
-}
-
-/**
- * The steps the page lists for a run. A run from before the reasoning map, past
- * the point where the map would be, never had one: it isn't listed as done.
- */
-export function shownSteps(files: RunFile[], step: Step): Step[] {
-  const pastMap = STEPS.indexOf(step) > STEPS.indexOf('map');
-  return pastMap && !files.some((f) => f.name === FILE_OF.map) ? STEPS.filter((s) => s !== 'map') : STEPS;
 }
 
 /**
@@ -131,6 +119,26 @@ export function shownSteps(files: RunFile[], step: Step): Step[] {
  */
 export function mapAction(files: RunFile[], working: boolean): 'approve' | 'finish' {
   return working || mapChecked(files, intakeTime(files)) ? 'approve' : 'finish';
+}
+
+/**
+ * Whether the page carries on the map's checks by itself: a turn ended (its worker
+ * restarted, or it stopped short) with a map whose checks didn't finish, and nothing
+ * runs now. The checks are part of mapping, so nobody should have to ask for them. It
+ * happens once: when the last message already asked for them and they still didn't
+ * finish, or the person stopped the turn, the button asks the person instead.
+ */
+export function finishesMapAlone(
+  files: RunFile[],
+  { step, working, lastSent, stopped }: { step: Step; working: boolean; lastSent?: string; stopped: boolean },
+): boolean {
+  return (
+    step === 'map' &&
+    !working &&
+    !stopped &&
+    lastSent !== MESSAGES.finishMapChecks &&
+    mapAction(files, false) === 'finish'
+  );
 }
 
 /** When the intake was last written: the start of the current mapping pass. */

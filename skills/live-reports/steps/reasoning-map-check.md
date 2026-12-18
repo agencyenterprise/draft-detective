@@ -8,7 +8,7 @@ You are given the report, the map, and what to check: one claim or recommendatio
 
 ## One claim or recommendation
 
-Read the item, then everything under it in the map: the claims it rests on (for a recommendation), the facts under those claims, and the data under those facts. Find where the report argues it, and read those passages in full: when an item's location gives the report's lines (`lines 212–213`), start there. Check:
+Read the item, then everything under it in the map: the claims it rests on (for a recommendation), the facts under those claims, and the data under those facts. Find where the report argues it, and read those passages in full: when the map's JSON gives an item's `lines` in the report, start there. Check:
 
 - **Missing.** Facts, data or claims the report states and this item rests on, which the map leaves out: a finding the argument uses, a second data source a derived fact draws on, a claim a recommendation needs. Count only what this item's argument depends on.
 - **Links.** Whether the item rests on the right claims or facts, and each fact on the right data or source. A derived fact names every data source its method uses; a cited fact names the source as the report cites it.
@@ -17,7 +17,7 @@ Read the item, then everything under it in the map: the claims it rests on (for 
 - **The argument.** Whether the "Because" says why the item follows, in the report's own terms. A "Because" marked stated must be in the section it names. An inferred one must not be presented as the authors' words. One that leaves out a premise the report does rely on, such as an assumption about its method, is incomplete.
 - **Not in the report.** Anything under the item that the report doesn't say.
 - **Wording.** Whether the item and each fact under it is the report's sentence, as "How an item is written" in `steps/reasoning-map.md` says: words added or replaced are in square brackets, about ten words at most, cuts are marked with an ellipsis, an opening "this", "these", "it", "they" or "such" is resolved, hedges are kept, the actors are the report's, and the location is the one section the sentence comes from. Give the report's sentence as the fix.
-- **Where it is quoted from.** A recommendation quoted from the first list of recommendations in the report, when the report presents them more than once (a summary list and a table of the same entries, say). A claim quoted from the conclusions section (the key findings when the conclusions don't state it), a fact from the body section that presents the evidence, not from the summary or the conclusions' recap. Give the sentence in the right place as the fix. A fact from a table or a figure is a plain sentence instead, with the table or figure in the location.
+- **Where it is quoted from.** A recommendation quoted from the first list of recommendations in the report, when the report presents them more than once (a summary list and a table of the same entries, say). A claim quoted from the conclusions section (the key findings when the conclusions don't state it), a fact from the body section that presents the evidence, not from the summary or the conclusions' recap. Give the sentence in the right place as the fix. A fact from a table or a figure is a plain sentence instead, with the table or figure in the location, that reports what the table or figure shows, each number as printed.
 - **Size.** Whether each item is one assertion at the size the report states it: a sentence split though its parts rest on the same support, two assertions with different support in one item, or sentences joined with an ellipsis.
 
 ## The map as a whole
@@ -34,7 +34,7 @@ Read the report's summary, conclusions and recommendations, and the sections the
 - **Links both ways.** Every "Rests on" has the matching "Supports", and every id the map names exists.
 - **One idea, one item.** Two items that say the same thing.
 
-Don't check each claim's argument in detail: other checks do that. When the map's locations give the report's lines, code has already checked its ids, its links and that every anchor is in the report: spend your attention on what only reading can judge.
+Don't check each claim's argument in detail: other checks do that. When the map's JSON gives each item's `lines`, code has already checked its ids, its links, that every anchor is in the report, and that a table's or figure's fact gives only numbers printed with it, except an image fact (`"kind": "image"`), whose numbers code can't see: spend your attention on what only reading can judge. For an image fact, look at the figure when you have a way to view images: every number in the fact must be printed on it as a label, exactly as given, and a value estimated from a bar's height, a line's position or an axis is a finding. When you can't view it, say the fact's values couldn't be checked.
 
 ## What counts as a finding
 

@@ -28,7 +28,9 @@ from lib.api.auth import get_current_user
 from lib.api.routers import chat
 from lib.models.chat_thread import ChatThread, ChatThreadKind
 from lib.models.user import User, UserRole
+from lib.services.chat.history import ChatAttachment
 from lib.services.converters import archive_limits
+from lib.services.live_reports import DocumentNotReady
 
 USER = User(
     id=uuid.uuid4(),
@@ -38,6 +40,7 @@ USER = User(
     show_experimental_features=False,
 )
 THREAD_ID = uuid.uuid4()
+PROJECT_ID = uuid.uuid4()
 
 
 def _thread(title: str | None = None) -> ChatThread:
@@ -366,6 +369,11 @@ class TestHistory:
     def test_deleting_a_thread_deletes_its_checkpoints(self) -> None:
         with (
             patch.object(
+                chat.chat_thread_service,
+                "get_thread",
+                AsyncMock(return_value=_thread()),
+            ),
+            patch.object(
                 chat.chat_thread_service, "delete_thread", AsyncMock()
             ) as delete_row,
             patch.object(chat, "delete_thread_state", AsyncMock()) as delete_state,
@@ -512,6 +520,7 @@ class TestThreadKinds:
     def _live_thread(self) -> ChatThread:
         thread = _thread()
         thread.kind = ChatThreadKind.LIVE_REPORT
+        thread.project_id = PROJECT_ID
         return thread
 
     def test_a_live_report_turn_runs_its_own_agent(self) -> None:
@@ -523,12 +532,17 @@ class TestThreadKinds:
                 AsyncMock(return_value=self._live_thread()),
             ),
             patch.object(chat, "run_chat_turn", _turn([], calls)),
+            patch.object(
+                chat,
+                "load_thread_messages",
+                AsyncMock(return_value=[HumanMessage("go")]),
+            ),
         ):
             _client().post(
                 f"/api/chat/threads/{THREAD_ID}/stream", json={"message": "go"}
             )
         (call,) = calls
-        assert call["build_agent"] is live_report_agent.build_live_report_agent
+        assert call["build_agent"].func is live_report_agent.build_live_report_agent
         assert call["build_input"] is live_report_agent.build_live_report_input
         assert call["model"] == live_report_agent.LIVE_REPORT_DEFAULT_MODEL
 
@@ -548,15 +562,15 @@ class TestThreadKinds:
             str(THREAD_ID), reader=live_report_agent.live_report_reader
         )
 
-    def test_lists_and_creates_ask_for_a_kind(self) -> None:
+    def test_lists_ask_for_a_kind_and_a_live_report_opens_from_its_project(
+        self,
+    ) -> None:
         with (
             patch.object(
                 chat.chat_thread_service, "list_threads", AsyncMock(return_value=[])
             ) as listed,
             patch.object(
-                chat.chat_thread_service,
-                "create_thread",
-                AsyncMock(return_value=self._live_thread()),
+                chat.chat_thread_service, "create_thread", AsyncMock()
             ) as created,
         ):
             _client().get("/api/chat/threads")
@@ -566,9 +580,9 @@ class TestThreadKinds:
             ChatThreadKind.CHAT,
             ChatThreadKind.LIVE_REPORT,
         ]
-        assert created.await_args is not None
-        assert created.await_args.kwargs["kind"] == ChatThreadKind.LIVE_REPORT
-        assert response.json()["kind"] == "live_report"
+        # POST /api/live-reports/{project_id}/conversation opens a live report's.
+        assert response.status_code == 422
+        created.assert_not_awaited()
 
     def test_the_list_passes_its_search_and_page_on(self) -> None:
         with patch.object(
@@ -595,3 +609,97 @@ class TestThreadKinds:
         assert kwargs["after"].id == THREAD_ID
         assert too_many.status_code == 422
         assert half_cursor.status_code == 422
+
+
+DOCUMENT = ChatAttachment(
+    name="report.docx", text="# Report\n\n![Fig](draftdetective://x)"
+)
+
+
+@pytest.mark.usefixtures("claims")
+class TestLiveReportProjects:
+    """A live report kept in a project: the page uploads the report there, and the
+    thread reads it from the project on its first turn."""
+
+    def _thread(self) -> ChatThread:
+        thread = _thread()
+        thread.kind = ChatThreadKind.LIVE_REPORT
+        thread.project_id = PROJECT_ID
+        return thread
+
+    def _stream(
+        self, messages: list[Any], document: Any = DOCUMENT, **body: Any
+    ) -> tuple[Any, list[dict[str, Any]], AsyncMock]:
+        calls: list[dict[str, Any]] = []
+        read = AsyncMock(
+            side_effect=document if isinstance(document, Exception) else None,
+            return_value=document,
+        )
+        with (
+            patch.object(
+                chat.chat_thread_service,
+                "touch_thread",
+                AsyncMock(return_value=self._thread()),
+            ),
+            patch.object(
+                chat, "load_thread_messages", AsyncMock(return_value=messages)
+            ),
+            patch.object(chat, "project_document", read),
+            patch.object(chat, "run_chat_turn", _turn([], calls)),
+        ):
+            response = _client().post(
+                f"/api/chat/threads/{THREAD_ID}/stream",
+                json={"message": "Start", **body},
+            )
+        return response, calls, read
+
+    def test_the_first_turn_reads_the_report_from_the_project(self) -> None:
+        response, calls, read = self._stream(messages=[])
+        assert response.status_code == 200
+        read.assert_awaited_once_with(PROJECT_ID)
+        (call,) = calls
+        assert call["attachments"] == [DOCUMENT]
+        # The turn's agents may view the project's images.
+        assert call["build_agent"].keywords == {"project_id": PROJECT_ID}
+
+    def test_later_turns_attach_nothing_more(self) -> None:
+        response, calls, read = self._stream(messages=[HumanMessage(content="Start")])
+        assert response.status_code == 200
+        read.assert_not_awaited()
+        (call,) = calls
+        assert call["attachments"] == []
+        assert call["build_agent"].keywords == {"project_id": PROJECT_ID}
+
+    def test_an_attachment_on_the_first_turn_comes_after_the_report(self) -> None:
+        extra = {"name": "notes.md", "text": "My notes."}
+        response, calls, read = self._stream(messages=[], attachments=[extra])
+        assert response.status_code == 200
+        read.assert_awaited_once_with(PROJECT_ID)
+        (call,) = calls
+        assert call["attachments"] == [DOCUMENT, ChatAttachment(**extra)]
+
+    @pytest.mark.parametrize(
+        ("state", "code", "says"),
+        [
+            ("reading", 409, "still being read"),
+            ("missing", 422, "never finished uploading"),
+            ("failed", 422, "couldn't be read"),
+        ],
+    )
+    def test_a_report_not_ready_holds_the_first_turn_and_says_why(
+        self, state: str, code: int, says: str
+    ) -> None:
+        response, calls, _ = self._stream(messages=[], document=DocumentNotReady(state))  # type: ignore[arg-type]
+        assert response.status_code == code
+        assert says in response.json()["detail"]
+        assert calls == []
+
+    def test_deleting_a_live_reports_conversation_deletes_only_it(self) -> None:
+        with (
+            patch.object(chat.chat_thread_service, "delete_thread", AsyncMock()) as row,
+            patch.object(chat, "delete_thread_state", AsyncMock()) as state,
+        ):
+            response = _client().delete(f"/api/chat/threads/{THREAD_ID}")
+        assert response.status_code == 204
+        row.assert_awaited_once()
+        state.assert_awaited_once_with(str(THREAD_ID))

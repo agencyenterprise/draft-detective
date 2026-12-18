@@ -17,10 +17,6 @@ are reported once per paragraph) and ``decoy_checks``, this workflow's own
 deterministic edit check (no passive introduced), and two judged criteria on
 Inspect's model-grading protocol (``criteria.py``). A deletion is an edit with
 an empty replacement.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/concision_precision/concision_precision_e2e.py --epochs 3
 """
 
 from pathlib import Path

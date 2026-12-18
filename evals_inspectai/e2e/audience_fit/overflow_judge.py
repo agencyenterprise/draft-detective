@@ -14,7 +14,7 @@ import asyncio
 import math
 from collections.abc import Sequence
 
-from inspect_ai.model import Model, get_model
+from inspect_ai.model import Model
 from inspect_ai.scorer import Score, Scorer, Target, scorer
 from inspect_ai.scorer._model import default_instructions  # type: ignore[attr-defined]
 from inspect_ai.solver import TaskState
@@ -26,7 +26,7 @@ from evals_inspectai.common.issue_checks import (
 )
 from evals_inspectai.common.issue_inventory import AnchoredIssue, ResolvedInventory
 from evals_inspectai.common.issue_judge import grade
-from evals_inspectai.common.scorers import DEFAULT_GRADER_MODEL
+from evals_inspectai.common.scorers import grader_model
 from evals_inspectai.common.simple_deep_agent_types import IssueItem
 from evals_inspectai.e2e.audience_fit.overflow import (
     SUMMARY_TITLE,
@@ -127,7 +127,7 @@ def overflow_judge(calls: int = 1) -> Scorer:
         issues, error = issues_from_state(state)
         if error:
             return Score(value={SUMMARY_KEY: 0.0}, explanation=error)
-        grader = get_model(role="grader", default=DEFAULT_GRADER_MODEL)
+        grader = grader_model()
         values, explanation = await summary_alternative_scores(
             grader, issues, inventory_from_state(state), calls
         )

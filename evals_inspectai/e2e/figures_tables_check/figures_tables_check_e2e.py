@@ -39,10 +39,6 @@ Scorers:
   the whole report (concrete about this element; grounded in the report).
 - ``tool_called("view_image")``: on the samples whose document embeds an
   image, whether the agent looked at it.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/figures_tables_check/figures_tables_check_e2e.py --epochs 3
 """
 
 from pathlib import Path
