@@ -1,7 +1,7 @@
-"""Live reports' projects, on the real Postgres: the project list leaves them out,
-a new project doesn't take its grouping from one, every live report has one, a
-project holds several conversations, deleting it deletes them, and a live report's
-project goes with the last of them.
+"""Live reports, which are projects, on the real Postgres: the project list leaves
+them out, a new project doesn't take its grouping from one, a project holds several
+conversations and deleting it deletes them, opening a live report reuses its
+conversation, and the live report list orders by latest activity.
 """
 
 import uuid
@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import pytest_asyncio
 from sqlalchemy import delete
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
@@ -18,8 +17,8 @@ from lib.models.chat_thread import ChatThread, ChatThreadKind
 from lib.models.conversation import Conversation
 from lib.models.project import Project, ProjectKind
 from lib.models.user import User
-from lib.services import chat_thread_service
-from lib.services.live_report_projects import release_project
+from lib.services import chat_thread_service, live_reports
+from lib.services.chat_thread_service import ThreadCursor
 from lib.services.projects import service as projects
 
 
@@ -72,67 +71,63 @@ async def test_a_new_project_takes_its_grouping_from_the_last_review_project(use
 
 
 @pytest.mark.asyncio
-async def test_deleting_the_project_deletes_its_live_report(user):
+async def test_deleting_the_project_deletes_every_conversation_in_it(user):
     project = await projects.create_project(
         "Live report", user, kind=ProjectKind.LIVE_REPORT
     )
-    thread = await chat_thread_service.create_thread(
-        user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
+    report = await live_reports.open_conversation(project, user)
+    other = await chat_thread_service.create_thread(
+        user, kind=ChatThreadKind.CHAT, project_id=project.id
     )
 
     with patch.object(projects, "delete_thread_state", AsyncMock()) as state:
         await projects.delete_project(str(project.id), user)
 
     async with get_async_db_session() as session:
-        assert await session.get(ChatThread, thread.id) is None
-        assert await session.get(Conversation, thread.id) is None
+        for thread in (report, other):
+            assert await session.get(ChatThread, thread.id) is None
+            assert await session.get(Conversation, thread.id) is None
         assert await session.get(Project, project.id) is None
-    state.assert_awaited_once_with(str(thread.id))
+    assert {c.args[0] for c in state.await_args_list} == {str(report.id), str(other.id)}
 
 
 @pytest.mark.asyncio
-async def test_a_live_report_needs_a_project(user):
-    with pytest.raises(IntegrityError):
-        await chat_thread_service.create_thread(user, kind=ChatThreadKind.LIVE_REPORT)
-
-
-@pytest.mark.asyncio
-async def test_a_project_holds_several_conversations(user):
+async def test_opening_a_live_report_reuses_its_latest_conversation(user):
     project = await projects.create_project(
         "Live report", user, kind=ProjectKind.LIVE_REPORT
     )
-    first = await chat_thread_service.create_thread(
-        user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
-    )
-    second = await chat_thread_service.create_thread(
-        user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
-    )
-    chat = await chat_thread_service.create_thread(
-        user, kind=ChatThreadKind.CHAT, project_id=project.id
-    )
 
-    assert {first.project_id, second.project_id, chat.project_id} == {project.id}
+    first = await live_reports.open_conversation(project, user)
+    again = await live_reports.open_conversation(project, user)
+
+    assert again.id == first.id
+    assert first.project_id == project.id
+    assert first.kind == ChatThreadKind.LIVE_REPORT
+    assert first.title == "Live report"
 
 
 @pytest.mark.asyncio
-async def test_a_live_reports_project_goes_with_the_last_conversation_in_it(user):
-    project = await projects.create_project(
-        "Live report", user, kind=ProjectKind.LIVE_REPORT
+async def test_the_list_shows_live_reports_by_their_latest_activity(user):
+    never_opened = await projects.create_project(
+        "Never opened", user, kind=ProjectKind.LIVE_REPORT
     )
-    first, second = [
-        await chat_thread_service.create_thread(
-            user, kind=ChatThreadKind.LIVE_REPORT, project_id=project.id
-        )
-        for _ in range(2)
-    ]
+    talked = await projects.create_project(
+        "Talked about", user, kind=ProjectKind.LIVE_REPORT
+    )
+    await projects.create_project("A review", user)
+    conversation = await live_reports.open_conversation(talked, user)
+    await chat_thread_service.touch_thread(thread_id=conversation.id, user=user)
 
-    await chat_thread_service.delete_thread(first.id, user)
-    await release_project(project.id, user)
-    async with get_async_db_session() as session:
-        assert await session.get(Project, project.id) is not None
+    listed = await live_reports.list_live_reports(user)
 
-    await chat_thread_service.delete_thread(second.id, user)
-    with patch.object(projects, "delete_thread_state", AsyncMock()):
-        await release_project(project.id, user)
-    async with get_async_db_session() as session:
-        assert await session.get(Project, project.id) is None
+    assert [r.id for r in listed] == [talked.id, never_opened.id]
+    assert listed[1].last_updated_at == never_opened.last_updated_at
+    assert not any(r.is_running for r in listed)
+    found = await live_reports.list_live_reports(user, search="never")
+    assert [r.id for r in found] == [never_opened.id]
+    page = await live_reports.list_live_reports(
+        user,
+        limit=1,
+        after=ThreadCursor(last_updated_at=listed[0].last_updated_at, id=listed[0].id),
+    )
+    assert [r.id for r in page] == [never_opened.id]

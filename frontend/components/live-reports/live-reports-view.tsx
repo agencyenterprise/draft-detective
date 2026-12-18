@@ -14,12 +14,13 @@ import { useLiveReport } from './use-live-report';
 /**
  * The /live-reports page: a published report brought up to date in guided
  * steps. The conversation with the agent runs behind the buttons; the sheet
- * shows it. The open report is in the path, `/live-reports/<id>`.
+ * shows it. The open report is in the path, `/live-reports/<id>`: a live report is a
+ * project, and the id is its.
  */
-export function LiveReportsView({ threadId }: { threadId: string | null }) {
+export function LiveReportsView({ reportId }: { reportId: string | null }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const report = useLiveReport(threadId);
+  const report = useLiveReport(reportId);
 
   const open = (id: string | null) => router.push(id ? `/live-reports/${id}` : '/live-reports');
 
@@ -27,11 +28,11 @@ export function LiveReportsView({ threadId }: { threadId: string | null }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b px-6 py-3">
         <h1 className="mr-auto text-lg font-semibold">Live reports</h1>
-        <ReportPicker currentId={threadId} currentTitle={report.title} onOpen={open} />
+        <ReportPicker currentId={reportId} currentTitle={report.title} onOpen={open} />
         <Button variant="outline" size="sm" onClick={() => open(null)}>
           <Plus className="size-4" /> New live report
         </Button>
-        {threadId && <WorkflowRunCost cost={report.cost} className="text-muted-foreground text-sm" />}
+        {reportId && <WorkflowRunCost cost={report.cost} className="text-muted-foreground text-sm" />}
         {/* The report's project: its files, sharing and the other assessments. */}
         {report.projectId && (
           <Button variant="outline" size="sm" asChild>
@@ -40,7 +41,7 @@ export function LiveReportsView({ threadId }: { threadId: string | null }) {
             </Link>
           </Button>
         )}
-        {threadId && <ConversationSheet messages={report.messages} running={report.working} />}
+        {reportId && <ConversationSheet messages={report.messages} running={report.working} />}
       </header>
 
       {report.failed ? (
@@ -49,7 +50,7 @@ export function LiveReportsView({ threadId }: { threadId: string | null }) {
         <p className="text-muted-foreground p-6 text-sm">Loading…</p>
       ) : (
         <GuidedSteps
-          key={threadId ?? 'new'}
+          key={reportId ?? 'new'}
           report={report}
           onStart={(file) =>
             report.start(file, (id) => {

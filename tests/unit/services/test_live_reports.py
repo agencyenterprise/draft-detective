@@ -1,5 +1,5 @@
-"""A live report's project: which project a live report may use, and when its
-document is ready for the first turn."""
+"""Live reports, which are projects: which project is one, the conversation it
+opens, and when its report is ready for the first turn."""
 
 import uuid
 from datetime import UTC, datetime
@@ -8,10 +8,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
+from lib.models.chat_thread import ChatThreadKind
 from lib.models.project import AccessLevel, Project, ProjectKind
 from lib.models.user import User, UserRole
 from lib.models.workflow_run import WorkflowRunStatus
-from lib.services import live_report_projects as projects
+from lib.services import live_reports as projects
 from lib.services.chat.history import ChatAttachment
 
 USER = User(
@@ -37,21 +38,20 @@ def _project(kind: ProjectKind, revision: int = 1) -> Project:
     )
 
 
-class TestLiveReportProject:
+class TestLiveReport:
     @pytest.mark.asyncio
-    async def test_a_live_reports_project_the_user_can_write_to_is_taken(self) -> None:
+    async def test_a_live_report_is_checked_as_its_project(self) -> None:
         project = _project(ProjectKind.LIVE_REPORT)
         access = AsyncMock(return_value=(project, AccessLevel.WRITE))
-        with (
-            patch.object(projects, "get_project_access", access),
-        ):
-            assert await projects.live_report_project(PROJECT_ID, USER) is project
+        with patch.object(projects, "get_project_access", access):
+            found = await projects.live_report(PROJECT_ID, USER, AccessLevel.WRITE)
+        assert found is project
         access.assert_awaited_once_with(
             str(PROJECT_ID), user=USER, required_level=AccessLevel.WRITE
         )
 
     @pytest.mark.asyncio
-    async def test_a_review_project_is_refused(self) -> None:
+    async def test_a_review_project_is_no_live_report(self) -> None:
         access = AsyncMock(
             return_value=(_project(ProjectKind.REVIEW), AccessLevel.WRITE)
         )
@@ -59,55 +59,45 @@ class TestLiveReportProject:
             patch.object(projects, "get_project_access", access),
             pytest.raises(HTTPException) as refused,
         ):
-            await projects.live_report_project(PROJECT_ID, USER)
-        assert refused.value.status_code == 422
+            await projects.live_report(PROJECT_ID, USER)
+        assert refused.value.status_code == 404
 
 
-class TestReleaseProject:
-    """After a live report is deleted, its project goes once nothing uses it."""
-
-    def _uses(self, *thread_ids: uuid.UUID) -> MagicMock:
-        result = MagicMock()
-        result.first.return_value = (thread_ids[0],) if thread_ids else None
-        session = MagicMock()
-        session.execute = AsyncMock(return_value=result)
-        context = MagicMock()
-        context.__aenter__ = AsyncMock(return_value=session)
-        context.__aexit__ = AsyncMock(return_value=False)
-        return MagicMock(return_value=context)
-
-    @pytest.mark.parametrize(
-        ("project", "users", "deleted"),
-        [
-            (_project(ProjectKind.LIVE_REPORT), (), True),
-            (_project(ProjectKind.LIVE_REPORT), (uuid.uuid4(),), False),
-            (_project(ProjectKind.REVIEW), (), False),
-            (None, (), False),
-        ],
-        ids=[
-            "a live report's, now unused",
-            "a live report's, another conversation still in it",
-            "a project made on the projects page",
-            "already gone",
-        ],
-    )
+class TestOpenConversation:
     @pytest.mark.asyncio
-    async def test_only_an_unused_live_reports_project_goes(
-        self, project: Project | None, users: tuple[uuid.UUID, ...], deleted: bool
-    ) -> None:
-        delete = AsyncMock()
+    async def test_the_latest_conversation_is_reused(self) -> None:
+        existing = MagicMock()
+        create = AsyncMock()
         with (
             patch.object(
-                projects, "get_project_by_id", AsyncMock(return_value=project)
+                projects, "latest_conversation", AsyncMock(return_value=existing)
             ),
-            patch.object(projects, "get_async_db_session", self._uses(*users)),
-            patch.object(projects, "delete_project", delete),
+            patch.object(projects.chat_thread_service, "create_thread", create),
         ):
-            await projects.release_project(PROJECT_ID, USER)
-        if deleted:
-            delete.assert_awaited_once_with(str(PROJECT_ID), USER)
-        else:
-            delete.assert_not_awaited()
+            opened = await projects.open_conversation(
+                _project(ProjectKind.LIVE_REPORT), USER
+            )
+        assert opened is existing
+        create.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_the_first_open_creates_it_in_the_project(self) -> None:
+        created = MagicMock()
+        create = AsyncMock(return_value=created)
+        with (
+            patch.object(projects, "latest_conversation", AsyncMock(return_value=None)),
+            patch.object(projects.chat_thread_service, "create_thread", create),
+        ):
+            opened = await projects.open_conversation(
+                _project(ProjectKind.LIVE_REPORT), USER
+            )
+        assert opened is created
+        create.assert_awaited_once_with(
+            USER,
+            title="report.docx",
+            kind=ChatThreadKind.LIVE_REPORT,
+            project_id=PROJECT_ID,
+        )
 
 
 class TestReadState:

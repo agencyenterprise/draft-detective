@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   createProjectEndpointApiProjectsPost: vi.fn(),
-  createThreadApiChatThreadsPost: vi.fn(),
   deleteProjectEndpointApiProjectProjectIdDelete: vi.fn(),
-  deleteThreadApiChatThreadsThreadIdDelete: vi.fn(),
   getWorkflowStateApiWorkflowsWorkflowRunIdGet: vi.fn(),
   startMultipleWorkflowsApiWorkflowsStartMultiplePost: vi.fn(),
 }));
@@ -29,9 +27,7 @@ beforeEach(() => {
   api.createProjectEndpointApiProjectsPost.mockResolvedValue({ project: { id: 'p1' } });
   api.startMultipleWorkflowsApiWorkflowsStartMultiplePost.mockResolvedValue({ workflow_run_ids: ['run1'] });
   api.getWorkflowStateApiWorkflowsWorkflowRunIdGet.mockResolvedValue(status('completed'));
-  api.createThreadApiChatThreadsPost.mockResolvedValue({ id: 't1' });
   api.deleteProjectEndpointApiProjectProjectIdDelete.mockResolvedValue(undefined);
-  api.deleteThreadApiChatThreadsThreadIdDelete.mockResolvedValue(undefined);
   upload.uploadSingleFile.mockResolvedValue(undefined);
 });
 
@@ -44,7 +40,7 @@ describe('startReport', () => {
     const stages: string[] = [];
     const id = await startReport(FILE, (stage) => stages.push(stage.label));
 
-    expect(id).toEqual({ id: 't1', read: true });
+    expect(id).toEqual({ id: 'p1', read: true });
     expect(api.createProjectEndpointApiProjectsPost).toHaveBeenCalledWith({
       body: { title: 'report.pdf', kind: 'live_report' },
     });
@@ -55,19 +51,8 @@ describe('startReport', () => {
     expect(api.startMultipleWorkflowsApiWorkflowsStartMultiplePost).toHaveBeenCalledWith({
       body: { project_id: 'p1', workflow_types: ['document_processing'] },
     });
-    expect(api.createThreadApiChatThreadsPost).toHaveBeenCalledWith({
-      body: { kind: 'live_report', title: 'report.pdf', project_id: 'p1' },
-    });
     expect(stages).toEqual(['Uploading the report…', 'Reading the report…']);
     expect(api.deleteProjectEndpointApiProjectProjectIdDelete).not.toHaveBeenCalled();
-  });
-
-  it('creates the live report before the upload, so a start the page never finishes stays listed', async () => {
-    const order: string[] = [];
-    api.createThreadApiChatThreadsPost.mockImplementation(async () => (order.push('thread'), { id: 't1' }));
-    upload.uploadSingleFile.mockImplementation(async () => void order.push('upload'));
-    await startReport(FILE, () => {});
-    expect(order).toEqual(['thread', 'upload']);
   });
 
   it.each([
@@ -76,16 +61,9 @@ describe('startReport', () => {
       'the report cannot be read',
       () => api.getWorkflowStateApiWorkflowsWorkflowRunIdGet.mockResolvedValue(status('failed')),
     ],
-  ])('deletes the live report, and its project with it, when %s', async (_, fail) => {
+  ])('deletes the live report, its project, when %s', async (_, fail) => {
     fail();
     await expect(startReport(FILE, () => {})).rejects.toThrow();
-    expect(api.deleteThreadApiChatThreadsThreadIdDelete).toHaveBeenCalledWith({ path: { thread_id: 't1' } });
-    expect(api.deleteProjectEndpointApiProjectProjectIdDelete).not.toHaveBeenCalled();
-  });
-
-  it('deletes the project alone when the live report cannot be created', async () => {
-    api.createThreadApiChatThreadsPost.mockRejectedValue(new Error('500'));
-    await expect(startReport(FILE, () => {})).rejects.toThrow('500');
     expect(api.deleteProjectEndpointApiProjectProjectIdDelete).toHaveBeenCalledWith({ path: { project_id: 'p1' } });
   });
 
@@ -96,14 +74,13 @@ describe('startReport', () => {
     const started = startReport(FILE, () => {});
     await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + READ_POLL_MS * 2);
 
-    expect(await started).toEqual({ id: 't1', read: false });
-    expect(api.deleteThreadApiChatThreadsThreadIdDelete).not.toHaveBeenCalled();
+    expect(await started).toEqual({ id: 'p1', read: false });
     expect(api.deleteProjectEndpointApiProjectProjectIdDelete).not.toHaveBeenCalled();
   });
 
   it("shows the start's own error when the clean-up fails too", async () => {
     upload.uploadSingleFile.mockRejectedValue(new Error('offline'));
-    api.deleteThreadApiChatThreadsThreadIdDelete.mockRejectedValue(new Error('gone'));
+    api.deleteProjectEndpointApiProjectProjectIdDelete.mockRejectedValue(new Error('gone'));
     await expect(startReport(FILE, () => {})).rejects.toThrow('offline');
   });
 });

@@ -67,7 +67,7 @@ async def list_threads(
         )
     for word in (search or "").split():
         stmt = stmt.where(
-            col(ChatThread.title).ilike(f"%{_escape_like(word)}%", escape="\\")
+            col(ChatThread.title).ilike(f"%{escape_like(word)}%", escape="\\")
         )
     if limit is not None:
         stmt = stmt.limit(limit)
@@ -75,7 +75,7 @@ async def list_threads(
         return list((await session.execute(stmt)).scalars().all())
 
 
-def _escape_like(text: str) -> str:
+def escape_like(text: str) -> str:
     """``text`` matched literally inside a LIKE pattern: its % and _ aren't wildcards."""
 
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

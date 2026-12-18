@@ -4,7 +4,6 @@ from enum import Enum
 
 from sqlalchemy import (
     Boolean,
-    CheckConstraint,
     Column,
     DateTime,
     ForeignKey,
@@ -45,15 +44,7 @@ class ChatThread(SQLModel, table=True):
     """
 
     __tablename__ = "chat_threads"
-    __table_args__ = (
-        Index("ix_chat_threads_user_id", "user_id"),
-        # A live report always keeps its document in a project. Other conversations
-        # may belong to one too: a project can hold several.
-        CheckConstraint(
-            "kind <> 'live_report' OR project_id IS NOT NULL",
-            name="ck_chat_threads_live_report_project",
-        ),
-    )
+    __table_args__ = (Index("ix_chat_threads_user_id", "user_id"),)
 
     id: uuid.UUID = Field(
         sa_column=Column(
@@ -76,15 +67,15 @@ class ChatThread(SQLModel, table=True):
         default=None,
         sa_column=Column(
             UUID(as_uuid=True),
-            # Deleting the project deletes its conversations first
-            # (``projects.service.delete_project``), never from under them.
-            ForeignKey("projects.id", ondelete="RESTRICT"),
+            # ``projects.service.delete_project`` deletes the conversations first,
+            # with their checkpoints; the cascade catches any it didn't.
+            ForeignKey("projects.id", ondelete="CASCADE"),
             nullable=True,
             index=True,
         ),
         description=(
-            "The project the conversation belongs to: a live report's holds its "
-            "document, files and images. A project can hold several conversations."
+            "The project the conversation belongs to, if any: a live report's agent "
+            "talks in a conversation of its project. A project can hold several."
         ),
     )
     kind: ChatThreadKind = Field(

@@ -6,11 +6,11 @@ import { streamChatTurn } from '@/lib/chat/stream';
 import type { ChatMessage } from '@/lib/chat/turn';
 import {
   cancelChatTurnApiChatThreadsThreadIdCancelPost,
-  deleteThreadApiChatThreadsThreadIdDelete,
-  getLiveReportCostApiLiveReportsThreadIdCostGet,
-  getLiveReportDocumentApiLiveReportsThreadIdDocumentGet,
-  getThreadApiChatThreadsThreadIdGet,
-  listLiveReportFilesApiLiveReportsThreadIdFilesGet,
+  deleteProjectEndpointApiProjectProjectIdDelete,
+  getLiveReportCostApiLiveReportsProjectIdCostGet,
+  getLiveReportDocumentApiLiveReportsProjectIdDocumentGet,
+  listLiveReportFilesApiLiveReportsProjectIdFilesGet,
+  openLiveReportConversationApiLiveReportsProjectIdConversationPost,
 } from '@/lib/generated-api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -19,9 +19,13 @@ import { finishesMapAlone, intakeTime, missingOutputs, stepOf } from './run-step
 import { READ_POLL_MS, startReport, type StartStage } from './start-report';
 import { forgetStop, rememberStop, stoppedOn } from './stopped-turns';
 
-export const liveReportKey = (threadId: string | null) => ['live-report', threadId] as const;
+export const liveReportKey = (reportId: string | null) => ['live-report', reportId] as const;
 
-/** Stands for the report being started, before its thread exists. */
+/** The conversation a live report's agent talks in, opened (or created) from its project. */
+const openConversation = (reportId: string) =>
+  openLiveReportConversationApiLiveReportsProjectIdConversationPost({ path: { project_id: reportId } });
+
+/** Stands for the report being started, before its project exists. */
 const NEW = 'new';
 
 /** The text of a stored message: a string, or its text blocks joined. */
@@ -71,7 +75,11 @@ export function readSince(thread: Read, ...reads: Read[]): boolean {
   return !thread.isFetching && reads.every((read) => !read.isFetching && read.dataUpdatedAt >= thread.dataUpdatedAt);
 }
 
-export function useLiveReport(threadId: string | null) {
+/**
+ * One live report, by its id: its project's. Its agent talks in a conversation of
+ * the project, the latest, opened the first time the report is.
+ */
+export function useLiveReport(reportId: string | null) {
   const queryClient = useQueryClient();
   // The layout keeps this hook mounted from one report to the next, so a turn's
   // state is kept by the report it belongs to: opening another report mid-turn
@@ -84,8 +92,8 @@ export function useLiveReport(threadId: string | null) {
   const [stoppedFor, setStoppedFor] = useState<ReadonlySet<string>>(new Set());
   // The mapping passes whose checks the page carried on, by report and intake: once each.
   const carriedOn = useRef(new Set<string>());
-  const key = threadId ?? NEW;
-  const enabled = threadId !== null;
+  const key = reportId ?? NEW;
+  const enabled = reportId !== null;
 
   const setSending = (id: string, on: boolean) =>
     setSendingFor((prev) => {
@@ -102,11 +110,11 @@ export function useLiveReport(threadId: string | null) {
       return next;
     });
 
-  const threadKey = [...liveReportKey(threadId), 'thread'] as const;
+  const threadKey = [...liveReportKey(reportId), 'thread'] as const;
   const thread = useQuery({
     queryKey: threadKey,
     queryFn: async () => {
-      const next = await getThreadApiChatThreadsThreadIdGet({ path: { thread_id: threadId! } });
+      const next = await openConversation(reportId!);
       // As /chat's followThread does: whenever the thread is read idle (the turn just
       // ended, this is the first look, or a reload found it idle), read the files and
       // messages once more, so they are never older than this read: what the page does
@@ -116,7 +124,7 @@ export function useLiveReport(threadId: string | null) {
       // a look. Never the thread's own key: refetching it from inside its fetch would loop.
       if (!next.is_running) {
         for (const part of ['files', 'messages', 'cost']) {
-          const key = [...liveReportKey(threadId), part];
+          const key = [...liveReportKey(reportId), part];
           void queryClient.cancelQueries({ queryKey: key }).then(() => queryClient.refetchQueries({ queryKey: key }));
         }
       }
@@ -128,33 +136,35 @@ export function useLiveReport(threadId: string | null) {
   const working = sendingFor.has(key) || Boolean(thread.data?.is_running);
   const poll = working ? FOLLOW_INTERVAL_MS : false;
 
+  // The conversation's own id: its messages are read, its turns streamed and stopped by it.
+  const threadId = thread.data?.id ?? null;
   const files = useQuery({
-    queryKey: [...liveReportKey(threadId), 'files'],
-    queryFn: () => listLiveReportFilesApiLiveReportsThreadIdFilesGet({ path: { thread_id: threadId! } }),
+    queryKey: [...liveReportKey(reportId), 'files'],
+    queryFn: () => listLiveReportFilesApiLiveReportsProjectIdFilesGet({ path: { project_id: reportId! } }),
     enabled,
     refetchInterval: poll,
   });
   // What the model calls have cost so far, the subagents' included: it grows as the agent works.
   const cost = useQuery({
-    queryKey: [...liveReportKey(threadId), 'cost'],
-    queryFn: () => getLiveReportCostApiLiveReportsThreadIdCostGet({ path: { thread_id: threadId! } }),
+    queryKey: [...liveReportKey(reportId), 'cost'],
+    queryFn: () => getLiveReportCostApiLiveReportsProjectIdCostGet({ path: { project_id: reportId! } }),
     enabled,
     refetchInterval: poll,
   });
   const messages = useQuery({
-    queryKey: [...liveReportKey(threadId), 'messages'],
+    queryKey: [...liveReportKey(reportId), 'messages'],
     queryFn: () => fetchThreadMessages(threadId!),
-    enabled,
+    enabled: threadId !== null,
     refetchInterval: poll,
   });
 
   const conversation = conversationOf(messages.data ?? []);
   // A start the page didn't finish: the report is in its project and nothing was sent.
   // Asks where its report stands, again while it's being read.
-  const stalled = Boolean(thread.data?.project_id) && messages.isSuccess && conversation.length === 0 && !working;
+  const stalled = enabled && messages.isSuccess && conversation.length === 0 && !working;
   const document = useQuery({
-    queryKey: [...liveReportKey(threadId), 'document'],
-    queryFn: () => getLiveReportDocumentApiLiveReportsThreadIdDocumentGet({ path: { thread_id: threadId! } }),
+    queryKey: [...liveReportKey(reportId), 'document'],
+    queryFn: () => getLiveReportDocumentApiLiveReportsProjectIdDocumentGet({ path: { project_id: reportId! } }),
     enabled: enabled && stalled,
     refetchInterval: (query) => (query.state.data?.state === 'reading' ? READ_POLL_MS : false),
   });
@@ -164,17 +174,18 @@ export function useLiveReport(threadId: string | null) {
   const research = researchItems(fileContent(fileList, FILE_OF.plan), fileList, fileContent(fileList, FILE_OF.map));
   const step = stepOf(fileList, sent);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: liveReportKey(threadId) });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: liveReportKey(reportId) });
 
-  /** Send one message into the conversation and wait for the turn to end. */
-  async function send(message: string, id = threadId, attachments: { name: string; text: string }[] = []) {
+  /** Send one message into a live report's conversation and wait for the turn to end. */
+  async function send(message: string, id = reportId) {
     if (!id) return;
     setSending(id, true);
     setError(id, null);
     setStoppedFor((prev) => new Set([...prev].filter((stopped) => stopped !== id)));
     forgetStop(id);
     try {
-      for await (const event of streamChatTurn({ threadId: id, message, attachments })) {
+      const conversation = id === reportId && thread.data ? thread.data : await openConversation(id);
+      for await (const event of streamChatTurn({ threadId: conversation.id, message })) {
         if (event.t === 'error') setError(id, event.v);
         // Files land in the thread's state as the agent writes them.
         if (event.t === 'tool_result') queryClient.invalidateQueries({ queryKey: [...liveReportKey(id), 'files'] });
@@ -201,9 +212,9 @@ export function useLiveReport(threadId: string | null) {
       step,
       working,
       lastSent: sent.at(-1),
-      stopped: stoppedFor.has(key) || (threadId !== null && stoppedOn(threadId, intakeTime(fileList))),
+      stopped: stoppedFor.has(key) || (reportId !== null && stoppedOn(reportId, intakeTime(fileList))),
     });
-  const pass = `${threadId}:${intakeTime(fileList)}`;
+  const pass = `${reportId}:${intakeTime(fileList)}`;
   useEffect(() => {
     if (!finishMap || carriedOn.current.has(pass)) return;
     carriedOn.current.add(pass);
@@ -219,11 +230,11 @@ export function useLiveReport(threadId: string | null) {
     title: thread.data?.title ?? null,
     working,
     /** What a new report's start is doing, for the upload box; null once it's sent. */
-    starting: threadId === null ? (startStage?.label ?? null) : null,
+    starting: reportId === null ? (startStage?.label ?? null) : null,
     /** Where a stalled start's report stands in its project; null unless the start stalled. */
     readState: stalled ? (document.data?.state ?? null) : null,
-    /** The project holding the report's document, files and images; null until the report is open. */
-    projectId: thread.data?.project_id ?? null,
+    /** The live report's project, which it is: its document, files and images. */
+    projectId: reportId,
     error: errors[key] ?? null,
     files: fileList,
     /** The stored messages, tool calls included, for the conversation panel. */
@@ -245,30 +256,31 @@ export function useLiveReport(threadId: string | null) {
     send: (message: string) => send(message),
     refresh,
     async stop() {
-      if (!threadId) return;
-      setStoppedFor((prev) => new Set(prev).add(threadId));
-      rememberStop(threadId, intakeTime(fileList));
+      if (!reportId || !threadId) return;
+      setStoppedFor((prev) => new Set(prev).add(reportId));
+      rememberStop(reportId, intakeTime(fileList));
       try {
         await cancelChatTurnApiChatThreadsThreadIdCancelPost({ path: { thread_id: threadId } });
       } catch (caught) {
-        setError(threadId, getErrorMessage(caught, 'The agent may still be working: stopping it failed. Try again.'));
+        setError(reportId, getErrorMessage(caught, 'The agent may still be working: stopping it failed. Try again.'));
       }
       await refresh();
     },
-    /** Delete this live report, which deletes its project, files and all; whether it did. */
+    /** Delete this live report: its project, with its files and conversations. Whether it did. */
     async remove(): Promise<boolean> {
-      if (!threadId) return false;
+      if (!reportId) return false;
       try {
-        await deleteThreadApiChatThreadsThreadIdDelete({ path: { thread_id: threadId } });
+        await deleteProjectEndpointApiProjectProjectIdDelete({ path: { project_id: reportId } });
         return true;
       } catch (caught) {
-        setError(threadId, getErrorMessage(caught, "The live report couldn't be deleted. Try again."));
+        setError(reportId, getErrorMessage(caught, "The live report couldn't be deleted. Try again."));
         return false;
       }
     },
     /**
-     * Start a new live report from a document: upload it to the live report's project,
-     * wait until it has been read, then send the first turn, which reads it from there.
+     * Start a new live report from a document: create its project, upload the report
+     * there and wait until it has been read, then send the first turn, which reads it
+     * from the project.
      */
     async start(file: File, onCreated: (id: string) => void) {
       setError(NEW, null);

@@ -59,12 +59,7 @@ from lib.services.chat.thread_state import (
 from lib.services.chat.title import generate_title
 from lib.services.chat_thread_service import ThreadCursor
 from lib.services.converters.archive_limits import ArchiveTooLargeError
-from lib.services.live_report_projects import (
-    DocumentNotReady,
-    live_report_project,
-    project_document,
-    release_project,
-)
+from lib.services.live_reports import DocumentNotReady, project_document
 from lib.services.users import get_user_decrypted_api_key
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -90,7 +85,7 @@ class ChatThreadResponse(BaseModel):
     kind: ChatThreadKind
     project_id: uuid.UUID | None = Field(
         default=None,
-        description="A live report's project: its document, files and images.",
+        description="The project the conversation belongs to: a live report's, for one.",
     )
     title: str | None
     is_archived: bool
@@ -106,14 +101,6 @@ class CreateThreadRequest(BaseModel):
     kind: ChatThreadKind = Field(
         default=ChatThreadKind.CHAT,
         description="Which agent the thread talks to; fixed for the thread's life.",
-    )
-    project_id: uuid.UUID | None = Field(
-        default=None,
-        description=(
-            "A live report's project (kind `live_report`), which its document was "
-            "uploaded to and processed in; required for a live report, which reads "
-            "its document from it on its first turn."
-        ),
     )
 
 
@@ -209,20 +196,15 @@ async def create_thread(
     request: CreateThreadRequest,
     current_user: User = Depends(get_current_user),
 ) -> ChatThread:
-    # A live report keeps its document in a project. A project can hold other
-    # conversations too, but no page opens one in a project yet.
-    if (request.kind == ChatThreadKind.LIVE_REPORT) != (request.project_id is not None):
+    # A live report is its project: its conversation opens from it
+    # (POST /api/live-reports/{project_id}/conversation).
+    if request.kind == ChatThreadKind.LIVE_REPORT:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="A live report needs its project; other conversations don't take one yet.",
+            detail="A live report's conversation opens from its project.",
         )
-    if request.project_id is not None:
-        await live_report_project(request.project_id, current_user)
     return await chat_thread_service.create_thread(
-        user=current_user,
-        title=request.title,
-        kind=request.kind,
-        project_id=request.project_id,
+        user=current_user, title=request.title, kind=request.kind
     )
 
 
@@ -263,16 +245,11 @@ async def delete_thread(
     thread_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    """Remove the index row and the checkpointed conversation behind it, and a live
-    report's project once nothing else uses it."""
+    """Remove the index row and the checkpointed conversation behind it. A live
+    report is deleted as its project is, which deletes its conversations."""
 
-    thread = await chat_thread_service.get_thread(
-        thread_id=thread_id, user=current_user
-    )
     await chat_thread_service.delete_thread(thread_id=thread_id, user=current_user)
     await delete_thread_state(str(thread_id))
-    if thread.project_id is not None:
-        await release_project(thread.project_id, current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

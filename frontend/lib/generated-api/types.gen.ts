@@ -1354,7 +1354,7 @@ export type ChatThreadResponse = {
   /**
    * Project Id
    *
-   * A live report's project: its document, files and images.
+   * The project the conversation belongs to: a live report's, for one.
    */
   project_id?: string | null;
   /**
@@ -1693,12 +1693,6 @@ export type CreateThreadRequest = {
    * Which agent the thread talks to; fixed for the thread's life.
    */
   kind?: ChatThreadKind;
-  /**
-   * Project Id
-   *
-   * A live report's project (kind `live_report`), which its document was uploaded to and processed in; required for a live report, and only for one. Its first turn reads the document from it.
-   */
-  project_id?: string | null;
 };
 
 /**
@@ -3280,6 +3274,30 @@ export type LiveReportFileResponse = {
    * When the agent last wrote it (ISO 8601): the page orders revisions by it.
    */
   modified_at?: string | null;
+};
+
+/**
+ * LiveReportSummary
+ *
+ * A live report as the list shows it: its project, and its latest activity.
+ */
+export type LiveReportSummary = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Title
+   */
+  title: string;
+  /**
+   * Last Updated At
+   */
+  last_updated_at: Date;
+  /**
+   * Is Running
+   */
+  is_running: boolean;
 };
 
 /**
@@ -6845,105 +6863,189 @@ export type ExtractAttachmentTextApiChatExtractPostResponses = {
 export type ExtractAttachmentTextApiChatExtractPostResponse =
   ExtractAttachmentTextApiChatExtractPostResponses[keyof ExtractAttachmentTextApiChatExtractPostResponses];
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetData = {
+export type ListLiveReportsEndpointApiLiveReportsGetData = {
   body?: never;
-  path: {
+  path?: never;
+  query?: {
     /**
-     * Thread Id
+     * Search
+     *
+     * Only live reports whose title contains every word, ignoring case.
      */
-    thread_id: string;
+    search?: string | null;
+    /**
+     * Limit
+     *
+     * A page of at most this many.
+     */
+    limit?: number | null;
+    /**
+     * After Updated At
+     *
+     * With after_id: start after this live report.
+     */
+    after_updated_at?: Date | null;
+    /**
+     * After Id
+     */
+    after_id?: string | null;
   };
-  query?: never;
-  url: '/api/live-reports/{thread_id}/files';
+  url: '/api/live-reports';
 };
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors = {
+export type ListLiveReportsEndpointApiLiveReportsGetErrors = {
   /**
    * Validation Error
    */
   422: HttpValidationError;
 };
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetError =
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors[keyof ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors];
+export type ListLiveReportsEndpointApiLiveReportsGetError =
+  ListLiveReportsEndpointApiLiveReportsGetErrors[keyof ListLiveReportsEndpointApiLiveReportsGetErrors];
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses = {
+export type ListLiveReportsEndpointApiLiveReportsGetResponses = {
   /**
-   * Response List Live Report Files Api Live Reports  Thread Id  Files Get
+   * Response List Live Reports Endpoint Api Live Reports Get
+   *
+   * Successful Response
+   */
+  200: Array<LiveReportSummary>;
+};
+
+export type ListLiveReportsEndpointApiLiveReportsGetResponse =
+  ListLiveReportsEndpointApiLiveReportsGetResponses[keyof ListLiveReportsEndpointApiLiveReportsGetResponses];
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/conversation';
+};
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostError =
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors[keyof OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors];
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: ChatThreadResponse;
+};
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponse =
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses[keyof OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses];
+
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/files';
+};
+
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetError =
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors[keyof ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors];
+
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses = {
+  /**
+   * Response List Live Report Files Api Live Reports  Project Id  Files Get
    *
    * Successful Response
    */
   200: Array<LiveReportFileResponse>;
 };
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponse =
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses[keyof ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses];
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponse =
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses[keyof ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses];
 
-export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetData = {
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetData = {
   body?: never;
   path: {
     /**
-     * Thread Id
+     * Project Id
      */
-    thread_id: string;
+    project_id: string;
   };
   query?: never;
-  url: '/api/live-reports/{thread_id}/document';
+  url: '/api/live-reports/{project_id}/document';
 };
 
-export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors = {
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors = {
   /**
    * Validation Error
    */
   422: HttpValidationError;
 };
 
-export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetError =
-  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors[keyof GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetErrors];
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetError =
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors[keyof GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors];
 
-export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses = {
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses = {
   /**
    * Successful Response
    */
   200: LiveReportDocumentResponse;
 };
 
-export type GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponse =
-  GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses[keyof GetLiveReportDocumentApiLiveReportsThreadIdDocumentGetResponses];
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponse =
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses[keyof GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses];
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetData = {
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetData = {
   body?: never;
   path: {
     /**
-     * Thread Id
+     * Project Id
      */
-    thread_id: string;
+    project_id: string;
   };
   query?: never;
-  url: '/api/live-reports/{thread_id}/cost';
+  url: '/api/live-reports/{project_id}/cost';
 };
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetErrors = {
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetErrors = {
   /**
    * Validation Error
    */
   422: HttpValidationError;
 };
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetError =
-  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors[keyof GetLiveReportCostApiLiveReportsThreadIdCostGetErrors];
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetError =
+  GetLiveReportCostApiLiveReportsProjectIdCostGetErrors[keyof GetLiveReportCostApiLiveReportsProjectIdCostGetErrors];
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetResponses = {
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetResponses = {
   /**
-   * Response Get Live Report Cost Api Live Reports  Thread Id  Cost Get
+   * Response Get Live Report Cost Api Live Reports  Project Id  Cost Get
    *
    * Successful Response
    */
   200: CostBreakdown | null;
 };
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetResponse =
-  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses[keyof GetLiveReportCostApiLiveReportsThreadIdCostGetResponses];
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetResponse =
+  GetLiveReportCostApiLiveReportsProjectIdCostGetResponses[keyof GetLiveReportCostApiLiveReportsProjectIdCostGetResponses];
 
 export type StartWorkflowApiWorkflowsStartPostData = {
   /**

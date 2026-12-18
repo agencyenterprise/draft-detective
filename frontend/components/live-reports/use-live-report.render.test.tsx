@@ -12,15 +12,18 @@ vi.mock('@/lib/chat/stream', () => ({
   },
 }));
 vi.mock('@/lib/chat/follow', () => ({ FOLLOW_INTERVAL_MS: 60_000, fetchThreadMessages: async () => [] }));
+// A live report opens its conversation from its project.
 const api = vi.hoisted(() => ({
-  getThread: vi.fn(async () => ({ is_running: false, title: null, kind: 'live_report' })),
+  getThread: vi.fn(async () => ({ id: 't', is_running: false, title: null, kind: 'live_report' })),
   listFiles: vi.fn(async () => [] as { name: string; content: string }[]),
 }));
 vi.mock('@/lib/generated-api', () => ({
-  getThreadApiChatThreadsThreadIdGet: api.getThread,
-  listLiveReportFilesApiLiveReportsThreadIdFilesGet: api.listFiles,
+  openLiveReportConversationApiLiveReportsProjectIdConversationPost: api.getThread,
+  listLiveReportFilesApiLiveReportsProjectIdFilesGet: api.listFiles,
+  getLiveReportCostApiLiveReportsProjectIdCostGet: vi.fn(async () => null),
+  getLiveReportDocumentApiLiveReportsProjectIdDocumentGet: vi.fn(async () => ({ state: 'ready' })),
   cancelChatTurnApiChatThreadsThreadIdCancelPost: vi.fn(),
-  createThreadApiChatThreadsPost: vi.fn(),
+  deleteProjectEndpointApiProjectProjectIdDelete: vi.fn(),
 }));
 
 let report: LiveReport;
@@ -60,7 +63,7 @@ describe('useLiveReport across reports (the layout keeps it mounted)', () => {
 describe('useLiveReport following a turn it is not streaming', () => {
   it('reads the files once more when the turn is seen to end', async () => {
     // Opened mid-turn (after a reload): the turn ends between two polls.
-    api.getThread.mockResolvedValueOnce({ is_running: true, title: null, kind: 'live_report' });
+    api.getThread.mockResolvedValueOnce({ id: 't', is_running: true, title: null, kind: 'live_report' });
     api.listFiles.mockClear();
     const client = testQueryClient();
     const view = await renderInto(withQueryClient(client, <Probe id="R" />));
