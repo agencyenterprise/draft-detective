@@ -403,8 +403,8 @@ def _seeding_patches(get_latest, create_state):
 
 
 @pytest.mark.asyncio
-async def test_run_workflow_from_config_seeds_prior_state_when_enabled():
-    """Fresh runs read the prior same-type run's state (excluding themselves)
+async def test_run_workflow_from_config_seeds_prior_state():
+    """A run reads the prior same-type run's state (excluding themselves)
     and pass it to create_state."""
     config = MagicMock()
     config.type = WorkflowRunType.REFERENCE_DOWNLOADER
@@ -423,39 +423,12 @@ async def test_run_workflow_from_config_seeds_prior_state_when_enabled():
             workflow_run_id="run-1",
             user=MagicMock(),
             revision=3,
-            seed_prior_state=True,
         )
 
     get_latest.assert_awaited_once_with(
         "proj-1", config.type, 3, exclude_run_id="run-1"
     )
     assert create_state.await_args.kwargs["prior_self_state"] is prior
-
-
-@pytest.mark.asyncio
-async def test_run_workflow_from_config_skips_seeding_on_resume():
-    """Resumed runs (seed_prior_state=False) must not adopt another run's state."""
-    config = MagicMock()
-    config.type = WorkflowRunType.REFERENCE_DOWNLOADER
-    config.project_id = "proj-1"
-
-    get_latest = AsyncMock()
-    create_state = AsyncMock()
-
-    with contextlib.ExitStack() as patches:
-        for seeding_patch in _seeding_patches(get_latest, create_state):
-            patches.enter_context(seeding_patch)
-        await run_workflow_from_config(
-            config=config,
-            thread_id=str(uuid4()),
-            workflow_run_id="run-1",
-            user=MagicMock(),
-            revision=3,
-            seed_prior_state=False,
-        )
-
-    get_latest.assert_not_awaited()
-    assert create_state.await_args.kwargs["prior_self_state"] is None
 
 
 # ---------------------------------------------------------------------------

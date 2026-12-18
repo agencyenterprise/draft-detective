@@ -61,7 +61,6 @@ async def run_workflow_with_dependency_check(
     workflow_run_id: str,
     user: User,
     revision: int,
-    seed_prior_state: bool = True,
 ) -> None:
     """
     Run a workflow after checking and waiting for its dependencies to complete.
@@ -77,10 +76,6 @@ async def run_workflow_with_dependency_check(
         workflow_run_id: The unique ID of this workflow run (for same-type locking)
         user: The user running the workflow
         revision: The project revision this workflow run belongs to
-        seed_prior_state: When True (fresh runs), accumulating workflows seed
-            their initial state from the prior same-type run. Set False when
-            resuming — a resumed run continues its own state and must not adopt
-            another run's. The prior state is read downstream, after the wait.
     """
 
     try:
@@ -96,7 +91,6 @@ async def run_workflow_with_dependency_check(
             workflow_run_id=workflow_run_id,
             user=user,
             revision=revision,
-            seed_prior_state=seed_prior_state,
         )
 
     except WorkflowCancelledError:
@@ -144,7 +138,6 @@ async def run_workflow_from_config(
     workflow_run_id: str,
     user: User,
     revision: int,
-    seed_prior_state: bool = True,
 ) -> WorkflowState:
     graph = create_graph(config.type)
     context = create_context(
@@ -161,17 +154,12 @@ async def run_workflow_from_config(
         # the same-type wait in run_workflow_with_dependency_check has resolved
         # — so accumulating workflows seed from the prior run's FINAL state
         # rather than a snapshot taken while it was still running. Exclude this
-        # run (its state_json is still NULL now anyway). Skipped on resume
-        # (seed_prior_state=False).
-        prior_self_state = (
-            await get_latest_workflow_run_state_by_type(
-                config.project_id,
-                config.type,
-                revision,
-                exclude_run_id=workflow_run_id,
-            )
-            if seed_prior_state
-            else None
+        # run (its state_json is still NULL now anyway).
+        prior_self_state = await get_latest_workflow_run_state_by_type(
+            config.project_id,
+            config.type,
+            revision,
+            exclude_run_id=workflow_run_id,
         )
 
         state = await create_state(
