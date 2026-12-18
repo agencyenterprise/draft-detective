@@ -183,6 +183,25 @@ def test_swapping_ids_of_two_facts_sharing_an_anchor_is_still_renumbering() -> N
         verify_ids(prior, revised)
 
 
+def test_unchanged_sibling_cannot_hide_a_renumbered_fact() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    prior.facts[1].anchor = prior.facts[0].anchor
+    revised = prior.model_copy(deep=True)
+    revised.facts[1].id = "F3"
+    revised.facts[1].text = "In every region."
+    with pytest.raises(WorkflowAbortedError, match="F2"):
+        verify_ids(prior, revised)
+
+
+def test_rewriting_and_moving_a_fact_can_share_an_unchanged_facts_source() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    revised = a_map()
+    first, second = revised["facts"]
+    first.update(text="38 percent of renters", anchor=second["anchor"])
+    output = TaskOutput(files={MAP_JSON: as_json(revised)}, summary="")
+    assert [f.id for f in validated(output, REPORT, prior).facts] == ["F1", "F2"]
+
+
 @pytest.mark.parametrize("survivor", ["F1", "F2"])
 def test_removing_either_duplicate_preserves_the_survivor(survivor: str) -> None:
     prior = ReasoningMap.model_validate(a_map())

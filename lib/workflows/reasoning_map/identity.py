@@ -22,27 +22,41 @@ def _groups(items: list[MapItem]) -> dict[Key, set[str]]:
     return groups
 
 
+def _matches(
+    previous: dict[Key, set[str]], current: dict[Key, set[str]]
+) -> tuple[set[str], set[str]]:
+    """Match IDs across the whole layer before considering any single citation."""
+    unchanged: set[str] = set()
+    matched: set[str] = set()
+    for key, before in previous.items():
+        kept = before & current.get(key, set())
+        matched.update(kept)
+        if key[0] == "pair":
+            unchanged.update(kept)
+    return unchanged, matched
+
+
 def _verify_layer(items: list[MapItem], revised: list[MapItem]) -> None:
     previous, current = _groups(items), _groups(revised)
     old_ids = {item.id for item in items}
-    # Identify moves across the whole layer before checking any one group.
-    matched: set[str] = set()
-    for key, before in previous.items():
-        matched.update(before & current.get(key, set()))
-
+    unchanged, matched = _matches(previous, current)
     for key, before in previous.items():
         after = current.get(key, set())
         if after <= before:
             continue  # unchanged or deleted, including removal of duplicates
-        # An intact assertion must keep an original ID even if two items
-        # share an anchor. Otherwise a swap of their IDs would go unnoticed.
+        # Set unchanged siblings aside. An item can move onto their source
+        # even if its wording also changes. If the original assertion itself
+        # changes, a split needs fresh IDs for its additional parts.
+        remaining = before - unchanged
+        if not remaining:
+            continue
         displaced = key[0] == "pair" and before.isdisjoint(after)
-        recycled = not (after & old_ids) <= matched
-        renumbered = not after <= old_ids and before.isdisjoint(matched)
+        recycled = bool((after & old_ids) - matched)
+        renumbered = bool(after - old_ids) and bool(remaining - matched)
         if displaced or recycled or renumbered:
             raise WorkflowAbortedError(
                 "A revision renumbered existing items. Preserve "
-                + ", ".join(sorted(before))
+                + ", ".join(sorted(remaining))
                 + " for the same source. Use fresh IDs for additional parts."
             )
 
