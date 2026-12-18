@@ -18,16 +18,19 @@ def _groups(items: list[MapItem]) -> dict[tuple[str, str], set[str]]:
 
 
 def verify_ids(prior: ReasoningMap, revised: ReasoningMap) -> None:
-    """A surviving group keeps its IDs. Deletions can remove any subset.
-    A split keeps the original ID and gives additional parts fresh IDs.
-    """
+    """A split needs fresh IDs. An existing item can move onto a shared
+    anchor if it retains its text, or share text if it retains its anchor."""
     revised_layers = revised.layers()
     for prefix, items in prior.layers().items():
-        old_ids = {item.id for item in items}
+        previous = _groups(items)
         current = _groups(revised_layers[prefix])
-        for key, before in _groups(items).items():
+        # Only IDs that lost both their text and anchor could be recycled.
+        unmatched = {item.id for item in items}
+        for key, before in previous.items():
+            unmatched.difference_update(before & current.get(key, set()))
+        for key, before in previous.items():
             after = current.get(key, set())
-            if after <= before or (before <= after and not (after - before) & old_ids):
+            if after <= before or (before <= after and after.isdisjoint(unmatched)):
                 continue
             raise WorkflowAbortedError(
                 "A revision renumbered existing items. Preserve "

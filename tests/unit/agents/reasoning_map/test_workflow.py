@@ -129,6 +129,25 @@ def test_rewording_cannot_hide_a_changed_id_at_the_same_anchor() -> None:
         )
 
 
+def test_correcting_an_anchor_can_move_a_fact_to_a_shared_sentence() -> None:
+    original = a_map()
+    first, second = original["facts"]
+    first["text"] = "Rents rose faster than wages"
+    second["text"] = "in every region"
+    second["anchor"] = "in every region we studied."
+    prior = ReasoningMap.model_validate(original)
+    second["anchor"] = first["anchor"]
+    output = TaskOutput(files={MAP_JSON: as_json(original)}, summary="")
+    assert [f.id for f in validated(output, REPORT, prior).facts] == ["F1", "F2"]
+
+
+def test_rewording_a_fact_can_match_another_without_losing_its_anchor() -> None:
+    prior = ReasoningMap.model_validate(a_map())
+    revised = prior.model_copy(deep=True)
+    revised.facts[1].text = revised.facts[0].text
+    verify_ids(prior, revised)
+
+
 @pytest.mark.parametrize("survivor", ["F1", "F2"])
 def test_removing_either_duplicate_preserves_the_survivor(survivor: str) -> None:
     prior = ReasoningMap.model_validate(a_map())
