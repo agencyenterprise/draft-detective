@@ -404,8 +404,8 @@ def _seeding_patches(get_latest, create_state):
 
 @pytest.mark.asyncio
 async def test_run_workflow_from_config_seeds_prior_state():
-    """A run reads the prior same-type run's state (excluding themselves)
-    and pass it to create_state."""
+    """A run reads the prior same-type run's state (excluding itself) and
+    passes it to create_state."""
     config = MagicMock()
     config.type = WorkflowRunType.REFERENCE_DOWNLOADER
     config.project_id = "proj-1"
