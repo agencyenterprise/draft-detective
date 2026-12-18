@@ -167,7 +167,9 @@ async def test_running_ranks_ahead_of_a_newer_waiting_run(seeder, waiting):
 
 
 @pytest.mark.asyncio
-async def test_with_no_active_run_the_newest_terminal_run_is_found(seeder):
+async def test_with_no_active_run_the_newest_terminal_run_is_found(
+    seeder: Seeder,
+) -> None:
     user = await seeder.user()
     project = await seeder.project(user)
     _older, newest = await seeder.runs(
@@ -181,7 +183,7 @@ async def test_with_no_active_run_the_newest_terminal_run_is_found(seeder):
 
 
 @pytest.mark.asyncio
-async def test_lookup_stays_on_its_revision(seeder):
+async def test_lookup_stays_on_its_revision(seeder: Seeder) -> None:
     """A cancel cascades through this lookup: it must not reach a run on another
     revision, even an active one."""
     user = await seeder.user()
@@ -203,7 +205,9 @@ async def test_lookup_stays_on_its_revision(seeder):
 @pytest.mark.parametrize(
     "status", [WorkflowRunStatus.RUNNING, WorkflowRunStatus.COMPLETED]
 )
-async def test_include_state_loads_the_state_of_an_active_or_ended_run(seeder, status):
+async def test_include_state_loads_the_state_of_an_active_or_ended_run(
+    seeder: Seeder, status: WorkflowRunStatus
+) -> None:
     """Dependents read their parent's state after the lookup's session closes;
     a deferred state_json would fail there instead of loading."""
     user = await seeder.user()
@@ -223,7 +227,9 @@ async def test_include_state_loads_the_state_of_an_active_or_ended_run(seeder, s
 
 
 @pytest.mark.asyncio
-async def test_summaries_give_each_type_its_most_relevant_run(seeder):
+async def test_summaries_give_each_type_its_most_relevant_run(
+    seeder: Seeder,
+) -> None:
     """A newer terminal run must not hide the one still working (retired
     workflows are covered in test_retired_workflow_filtering.py)."""
     user = await seeder.user()

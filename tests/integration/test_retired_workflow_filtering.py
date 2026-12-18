@@ -17,6 +17,7 @@ exclude them, and each has its own way of getting it wrong:
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -169,7 +170,9 @@ async def test_retired_runs_are_hidden_from_the_detail_path(scenario, include_in
 
 
 @pytest.mark.asyncio
-async def test_retired_runs_are_hidden_from_the_status_summaries(scenario):
+async def test_retired_runs_are_hidden_from_the_status_summaries(
+    scenario: dict[str, Any],
+) -> None:
     summaries = await get_project_run_summaries(str(scenario["mixed"].id), revision=1)
 
     assert [str(r.type) for r in summaries] == [LIVE_TYPE.value]

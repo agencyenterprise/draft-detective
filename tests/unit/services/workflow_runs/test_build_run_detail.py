@@ -55,7 +55,7 @@ def _state_with_a_priced_call() -> dict:
 
 
 @pytest.mark.asyncio
-async def test_cost_is_the_same_whatever_the_response_leaves_out():
+async def test_cost_is_the_same_whatever_the_response_leaves_out() -> None:
     run = _run(_state_with_a_priced_call())
 
     full = await build_workflow_run_detail(run)

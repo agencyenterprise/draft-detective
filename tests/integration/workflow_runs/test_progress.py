@@ -19,6 +19,7 @@ from lib.services.workflow_runs.progress import (
     increment_and_complete_if_done,
     update_progress,
 )
+from tests.integration.workflow_runs.queue_support import Seeder
 
 
 @pytest_asyncio.fixture
@@ -514,7 +515,9 @@ async def test_cancel_workflow_progress_clears_stuck_progress_from_previous_runs
 
 
 @pytest.mark.asyncio
-async def test_cancel_workflow_progress_for_one_run_leaves_its_siblings(seeder):
+async def test_cancel_workflow_progress_for_one_run_leaves_its_siblings(
+    seeder: Seeder,
+) -> None:
     """Independent runs of a type go side by side: ending one must not close
     the progress of the others, which are still working."""
     ended_run, sibling_run = [
@@ -542,7 +545,9 @@ async def test_cancel_workflow_progress_for_one_run_leaves_its_siblings(seeder):
 
 
 @pytest.mark.asyncio
-async def test_project_progress_lists_the_revisions_entries_oldest_first(seeder):
+async def test_project_progress_lists_the_revisions_entries_oldest_first(
+    seeder: Seeder,
+) -> None:
     first_run = uuid.UUID(await seeder.run(WorkflowRunStatus.COMPLETED, 3))
     second_run = uuid.UUID(
         await seeder.run(
