@@ -48,6 +48,7 @@ class Seeder:
         *,
         run_type: WorkflowRunType = RUN_TYPE,
         revision: int = 1,
+        independent_run: bool = False,
     ) -> str:
         run_id = uuid.uuid4()
         async with get_async_db_session() as session:
@@ -60,6 +61,7 @@ class Seeder:
                     status=status,
                     revision=revision,
                     created_at=BASE_TIME - timedelta(minutes=minutes_ago),
+                    independent_run=independent_run,
                 )
             )
             await session.commit()
