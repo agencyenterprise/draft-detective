@@ -2,19 +2,22 @@
 
 Rows outlive the workflows that wrote them: `workflow_runs.type` and
 `issues.workflow_type` keep whatever slug was current when they were written,
-and nothing rewrites them when a workflow is removed. Three read paths have to
+and nothing rewrites them when a workflow is removed. Four read paths have to
 exclude them, and each has its own way of getting it wrong:
 
 - `get_project_issues` — issues have no run to open and no manifest to name
   them, so they would render under a raw slug.
 - `get_project_workflow_runs` — `include_internal=True` is passed by the public
   share response and the MCP serializer, so it cannot be a back door.
+- `get_project_run_summaries` — the light status read the MCP batch tool polls,
+  which skips hydration and so would never trip over a missing manifest.
 - `get_user_projects` — filters in the join, where an over-eager predicate on
   the right-hand table would turn the outer join into an inner one.
 """
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -28,7 +31,10 @@ from lib.models.user import User, UserRole
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
 from lib.services.issue_persistence import get_project_issues
 from lib.services.projects.service import get_user_projects
-from lib.services.workflow_runs.service import get_project_workflow_runs
+from lib.services.workflow_runs.service import (
+    get_project_run_summaries,
+    get_project_workflow_runs,
+)
 from lib.workflows.models import SeverityEnum, WorkflowRunType
 
 # Removed in an earlier cleanup; rows carrying it are still in the database.
@@ -161,6 +167,15 @@ async def test_retired_runs_are_hidden_from_the_detail_path(scenario, include_in
     )
 
     assert all(str(r.run.type) != RETIRED_TYPE for r in runs)
+
+
+@pytest.mark.asyncio
+async def test_retired_runs_are_hidden_from_the_status_summaries(
+    scenario: dict[str, Any],
+) -> None:
+    summaries = await get_project_run_summaries(str(scenario["mixed"].id), revision=1)
+
+    assert [str(r.type) for r in summaries] == [LIVE_TYPE.value]
 
 
 # --------------------------------------------------------------------------

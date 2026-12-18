@@ -1,7 +1,7 @@
 """Integration tests for workflow progress service."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
@@ -15,9 +15,11 @@ from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus, WorkflowRunT
 from lib.services.workflow_runs.progress import (
     cancel_workflow_progress,
     get_or_create_progress,
+    get_project_workflow_progress,
     increment_and_complete_if_done,
     update_progress,
 )
+from tests.integration.workflow_runs.queue_support import Seeder
 
 
 @pytest_asyncio.fixture
@@ -510,3 +512,68 @@ async def test_cancel_workflow_progress_clears_stuck_progress_from_previous_runs
                 if run:
                     await session.delete(run)
             await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_cancel_workflow_progress_for_one_run_leaves_its_siblings(
+    seeder: Seeder,
+) -> None:
+    """Independent runs of a type go side by side: ending one must not close
+    the progress of the others, which are still working."""
+    ended_run, sibling_run = [
+        uuid.UUID(
+            await seeder.run(
+                WorkflowRunStatus.RUNNING,
+                minutes_ago,
+                run_type=WorkflowRunType.REVIEW_ASSISTANT,
+                independent_run=True,
+            )
+        )
+        for minutes_ago in (2, 1)
+    ]
+    await _start_progress(ended_run, "Review", ProgressLevel.NODE, total_steps=2)
+    await _start_progress(sibling_run, "Review", ProgressLevel.NODE, total_steps=2)
+
+    await cancel_workflow_progress(
+        seeder.project_id, WorkflowRunType.REVIEW_ASSISTANT, only_run_id=ended_run
+    )
+
+    [ended] = await _progress_for(ended_run)
+    [sibling] = await _progress_for(sibling_run)
+    assert ended.completed_at is not None
+    assert sibling.completed_at is None
+
+
+@pytest.mark.asyncio
+async def test_project_progress_lists_the_revisions_entries_oldest_first(
+    seeder: Seeder,
+) -> None:
+    first_run = uuid.UUID(await seeder.run(WorkflowRunStatus.COMPLETED, 3))
+    second_run = uuid.UUID(
+        await seeder.run(
+            WorkflowRunStatus.RUNNING, 2, run_type=WorkflowRunType.ADVOCACY_TONE_V2
+        )
+    )
+    other_revision_run = uuid.UUID(
+        await seeder.run(WorkflowRunStatus.RUNNING, 1, revision=2)
+    )
+    async with get_async_db_session() as session:
+        # Inserted newest first, so only the ordering puts them in order.
+        for run_id, name, minute in (
+            (other_revision_run, "Other revision", 3),
+            (second_run, "Second", 2),
+            (first_run, "First", 1),
+        ):
+            session.add(
+                WorkflowProgress(
+                    workflow_run_id=run_id,
+                    name=name,
+                    level=ProgressLevel.NODE,
+                    created_at=datetime(2026, 1, 1, 0, minute, tzinfo=UTC),
+                )
+            )
+        await session.commit()
+
+    entries = await get_project_workflow_progress(seeder.project_id, revision=1)
+
+    assert [entry.name for entry in entries] == ["First", "Second"]
