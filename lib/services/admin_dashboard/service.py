@@ -14,6 +14,7 @@ from lib.services.admin_dashboard import (
     failure_queries,
     queries,
     size_queries,
+    user_queries,
 )
 from lib.services.admin_dashboard.failure_grouping import (
     CHARACTERS_PER_PAGE,
@@ -26,9 +27,9 @@ from lib.services.admin_dashboard.failure_models import (
 from lib.services.admin_dashboard.models import AdminDashboardResponse
 from lib.services.admin_dashboard.window import DashboardWindow
 
-# Enough rows to see who is driving usage without turning the card into the
-# user-management table, which already exists at /users.
-_TOP_USERS_LIMIT = 10
+# Assessments rank first, so a short list would cut off exactly the people who
+# only use the Word add-in or MCP. This only bounds the payload.
+_TOP_USERS_LIMIT = 100
 
 # The failed-runs table is for reading, newest first: past this many, the
 # causes above it summarise the rest.
@@ -125,7 +126,7 @@ async def get_admin_dashboard(
             )
             activity = await queries.get_activity(session, window, ignored)
             workflows = await queries.get_workflow_usage(session, window, ignored)
-            top_users = await queries.get_top_users(
+            top_users = await user_queries.get_top_users(
                 session, window, _TOP_USERS_LIMIT, ignored
             )
             chat_surfaces = await chat_queries.get_chat_surfaces(

@@ -86,8 +86,12 @@ async def authed_mcp_client():
     # FastMCP falls back to the SDK's auth context when there is no HTTP request.
     token_reset = auth_context_var.set(AuthenticatedUser(fake_token))
     try:
-        with patch(
-            "lib.api.mcp.helpers.resolve_user", AsyncMock(return_value=mock_user)
+        with (
+            patch(
+                "lib.api.mcp.helpers.resolve_user", AsyncMock(return_value=mock_user)
+            ),
+            # Writes to the database.
+            patch("lib.api.mcp.usage._record_call", AsyncMock()),
         ):
             async with Client(transport=mcp) as client:
                 yield client
@@ -110,6 +114,20 @@ async def test_each_tool_has_description(mcp_client: Client):
     tools = await mcp_client.list_tools()
     for tool in tools:
         assert tool.description, f"Tool '{tool.name}' missing description"
+
+
+# --- Usage recording ---
+
+
+@pytest.mark.asyncio
+async def test_a_tool_call_is_recorded_and_listing_tools_is_not(
+    authed_mcp_client: Client,
+):
+    with patch("lib.api.mcp.usage._record_call", AsyncMock()) as record:
+        await authed_mcp_client.list_tools()
+        await authed_mcp_client.call_tool("list_workflow_types", {})
+
+    record.assert_awaited_once_with("list_workflow_types")
 
 
 # --- Tool Annotations ---

@@ -319,7 +319,7 @@ export type AccessLevel = (typeof AccessLevel)[keyof typeof AccessLevel];
 /**
  * ActiveUserItem
  *
- * A user's activity within the window.
+ * A user's activity within the window, per source they used.
  */
 export type ActiveUserItem = {
   /**
@@ -345,6 +345,18 @@ export type ActiveUserItem = {
    * Distinct projects the user ran assessments on
    */
   projects: number;
+  /**
+   * Word Conversations
+   *
+   * Word add-in conversations the user sent a message in, including ones started before the window
+   */
+  word_conversations: number;
+  /**
+   * Mcp Calls
+   *
+   * Tool calls the user's MCP clients made, failed ones included
+   */
+  mcp_calls: number;
   /**
    * Last Active At
    */

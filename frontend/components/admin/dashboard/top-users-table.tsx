@@ -6,10 +6,12 @@ import { ActiveUserItem, UserRole } from '@/lib/generated-api';
 import { format } from 'date-fns';
 import { toDate } from './format';
 
-/** The people driving usage in the selected window. */
+/** The people active in the selected window, and which source they used. */
 export function TopUsersTable({ users }: { users: ActiveUserItem[] }) {
   if (users.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nobody ran an assessment in this period.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">No assessments, Word add-in chats or MCP calls in this period.</p>
+    );
   }
 
   return (
@@ -19,6 +21,8 @@ export function TopUsersTable({ users }: { users: ActiveUserItem[] }) {
           <TableHead>User</TableHead>
           <TableHead className="text-right">Assessments</TableHead>
           <TableHead className="text-right">Projects</TableHead>
+          <TableHead className="text-right">Word add-in conversations</TableHead>
+          <TableHead className="text-right">MCP calls</TableHead>
           <TableHead className="text-right">Last active</TableHead>
         </TableRow>
       </TableHeader>
@@ -34,6 +38,8 @@ export function TopUsersTable({ users }: { users: ActiveUserItem[] }) {
             </TableCell>
             <TableCell className="text-right tabular-nums">{user.workflow_runs.toLocaleString('en-US')}</TableCell>
             <TableCell className="text-right tabular-nums">{user.projects.toLocaleString('en-US')}</TableCell>
+            <TableCell className="text-right tabular-nums">{user.word_conversations.toLocaleString('en-US')}</TableCell>
+            <TableCell className="text-right tabular-nums">{user.mcp_calls.toLocaleString('en-US')}</TableCell>
             <TableCell className="text-right text-muted-foreground">
               {format(toDate(user.last_active_at), 'MMM d, HH:mm')}
             </TableCell>
