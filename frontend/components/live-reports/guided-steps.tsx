@@ -6,7 +6,6 @@ import { useMemo, useRef, useState } from 'react';
 import {
   FILE_OF,
   fileContent,
-  intakeMessage,
   OUTPUT_FILES,
   outputsMessage,
   questionKey,
@@ -16,10 +15,15 @@ import {
   type FileLink,
   type Step,
 } from './live-report-state';
-import { GraphLinkProvider, scrollToGraph, type GraphFocus, type GraphLink } from './graph-link';
+import {
+  GraphLinkProvider,
+  scrollToGraph,
+  type GraphFocus,
+  type GraphLink,
+} from '@/components/reasoning-map/graph-link';
 import { mapJson } from './reasoning-map';
-import { ReferencesProvider, type ReportReferences } from './reference-pill';
-import { planCatalog, sourceList } from './references';
+import { ReferencesProvider, type ReportReferences } from '@/components/reasoning-map/reference-pill';
+import { planCatalog, sourceList } from '@/components/reasoning-map/references';
 import { stepNotes } from './run-step';
 import { StepActions } from './step-actions';
 import { StepBody } from './step-body';
@@ -64,7 +68,7 @@ const DESCRIPTIONS: Record<Step, string> = {
 
 /**
  * The live report as guided steps: a stepper, the current step's document and
- * one action bar. The conversation is hidden; every button sends a message.
+ * one action bar. The map step uses a project workflow. Other steps use the hidden conversation.
  */
 export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: (file: File) => void }) {
   const [viewing, setViewing] = useState<Step | null>(null);
@@ -101,7 +105,7 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
   };
 
   // What the agent said as each step ended, shown on the steps already approved.
-  const notes = stepNotes(report.conversation);
+  const notes = { ...stepNotes(report.conversation), map: report.map.detail?.result.summary };
 
   /** A link the agent wrote to one of its files: open its step, then scroll to the file. */
   const openFile = (link: FileLink) => {
@@ -110,10 +114,7 @@ export function GuidedSteps({ report, onStart }: { report: LiveReport; onStart: 
     if (target > current) return;
     goTo(target < current ? link.step : null);
     requestAnimationFrame(() => {
-      const place = document.getElementById(fileAnchor(link.file));
-      // A check's findings are folded under the map: open the one linked to.
-      if (place instanceof HTMLDetailsElement) place.open = true;
-      place?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById(fileAnchor(link.file))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   };
 
@@ -278,7 +279,9 @@ function CurrentStep({ report, draft, onStart, onFileLink }: CurrentStepProps) {
       {(step !== 'upload' || report.conversation.length > 0 || report.projectId) && (
         <StepActions
           report={report}
-          onApproveIntake={() => report.send(intakeMessage(answers, questions))}
+          onApproveIntake={() =>
+            report.map.request(Object.fromEntries(questions.map((q, i) => [questionKey(q), answers[i]])))
+          }
           onApproveBrief={noOutput ? undefined : () => report.send(outputsMessage(outputs, answers, questions))}
           outputs={outputs}
         />

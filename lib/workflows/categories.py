@@ -54,6 +54,7 @@ WORKFLOW_DISPLAY_CONFIG: list[CategoryConfig] = [
             WorkflowRunType.ADVOCACY_TONE_V2,
         ],
     ),
+    # REASONING_MAP is started from its own tab or an approved report intake.
     # REVIEW_ASSISTANT is deliberately absent. The Review Assistant tab starts it
     # with the outputs and documents the author picked, and a run without them
     # has nothing to read. Leaving it out of every category is what keeps it out

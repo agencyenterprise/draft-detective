@@ -6,7 +6,7 @@
  */
 
 import type { Element, ElementContent, Root, RootContent } from 'hast';
-import { plainIds } from './reasoning-map';
+import { plainIds } from './items';
 
 export interface PlanItem {
   id: string;

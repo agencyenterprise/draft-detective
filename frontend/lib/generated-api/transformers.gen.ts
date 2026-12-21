@@ -23,6 +23,7 @@ import type {
   ListPendingApiMicrosoftWordHandoffsGetResponse,
   ListProjectFilesEndpointApiProjectProjectIdFilesGetResponse,
   ListProjectsEndpointApiProjectsGetResponse,
+  ListReasoningMapsResponse,
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetResponse,
   ListRevisionsEndpointApiProjectProjectIdRevisionsGetResponse,
   ListThreadsApiChatThreadsGetResponse,
@@ -208,6 +209,16 @@ const workflowRunPublicSchemaResponseTransformer = (data: any) => {
   if (data.heartbeat_at) {
     data.heartbeat_at = new Date(data.heartbeat_at);
   }
+  return data;
+};
+
+const mapRunSchemaResponseTransformer = (data: any) => {
+  data.run = workflowRunPublicSchemaResponseTransformer(data.run);
+  return data;
+};
+
+export const listReasoningMapsResponseTransformer = async (data: any): Promise<ListReasoningMapsResponse> => {
+  data = data.map((item: any) => mapRunSchemaResponseTransformer(item));
   return data;
 };
 

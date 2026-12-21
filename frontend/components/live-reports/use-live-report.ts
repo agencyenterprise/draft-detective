@@ -13,11 +13,11 @@ import {
   openLiveReportConversationApiLiveReportsProjectIdConversationPost,
 } from '@/lib/generated-api';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { authorQuestions, FILE_OF, fileContent, MESSAGES, researchItems, type Exchange } from './live-report-state';
-import { finishesMapAlone, intakeTime, missingOutputs, stepOf } from './run-step';
+import { missingOutputs, stepOf } from './run-step';
 import { READ_POLL_MS, startReport, type StartStage } from './start-report';
-import { forgetStop, rememberStop, stoppedOn } from './stopped-turns';
+import { useReportMap } from './use-report-map';
 
 export const liveReportKey = (reportId: string | null) => ['live-report', reportId] as const;
 
@@ -60,21 +60,6 @@ export function conversationOf(messages: ChatMessage[]): Exchange[] {
  * buttons take on it. While the agent works the page polls, so files appear as
  * they are written, including each research note.
  */
-/** One query's read, as React Query reports it. */
-interface Read {
-  isFetching: boolean;
-  dataUpdatedAt: number;
-}
-
-/**
- * Whether ``reads`` (the files and messages) were read after the thread was last
- * looked at, and nothing is reading still. When a turn ends the page reads them again:
- * until then they may predate what the turn wrote last, such as the map's decisions.
- */
-export function readSince(thread: Read, ...reads: Read[]): boolean {
-  return !thread.isFetching && reads.every((read) => !read.isFetching && read.dataUpdatedAt >= thread.dataUpdatedAt);
-}
-
 /**
  * One live report, by its id: its project's. Its agent talks in a conversation of
  * the project, the latest, opened the first time the report is.
@@ -88,10 +73,6 @@ export function useLiveReport(reportId: string | null) {
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   // Where a new report's start has got to (uploading, reading it), while it starts.
   const [startStage, setStartStage] = useState<StartStage | null>(null);
-  // Reports whose turn the person stopped: the page doesn't carry their work on alone.
-  const [stoppedFor, setStoppedFor] = useState<ReadonlySet<string>>(new Set());
-  // The mapping passes whose checks the page carried on, by report and intake: once each.
-  const carriedOn = useRef(new Set<string>());
   const key = reportId ?? NEW;
   const enabled = reportId !== null;
 
@@ -123,7 +104,7 @@ export function useLiveReport(reportId: string | null) {
       // while there's no data yet). An idle thread isn't polled, so this runs only on
       // a look. Never the thread's own key: refetching it from inside its fetch would loop.
       if (!next.is_running) {
-        for (const part of ['files', 'messages', 'cost']) {
+        for (const part of ['files', 'messages', 'cost', 'map']) {
           const key = [...liveReportKey(reportId), part];
           void queryClient.cancelQueries({ queryKey: key }).then(() => queryClient.refetchQueries({ queryKey: key }));
         }
@@ -133,8 +114,8 @@ export function useLiveReport(reportId: string | null) {
     enabled,
     refetchInterval: (query) => (query.state.data?.is_running ? FOLLOW_INTERVAL_MS : false),
   });
-  const working = sendingFor.has(key) || Boolean(thread.data?.is_running);
-  const poll = working ? FOLLOW_INTERVAL_MS : false;
+  const chatting = sendingFor.has(key) || Boolean(thread.data?.is_running);
+  const poll = chatting ? FOLLOW_INTERVAL_MS : false;
 
   // The conversation's own id: its messages are read, its turns streamed and stopped by it.
   const threadId = thread.data?.id ?? null;
@@ -144,12 +125,14 @@ export function useLiveReport(reportId: string | null) {
     enabled,
     refetchInterval: poll,
   });
+  const map = useReportMap(reportId, files.data ?? []);
+  const working = chatting || map.running || map.pending;
   // What the model calls have cost so far, the subagents' included: it grows as the agent works.
   const cost = useQuery({
-    queryKey: [...liveReportKey(reportId), 'cost'],
+    queryKey: [...liveReportKey(reportId), 'cost', map.item?.run.id, map.item?.run.status],
     queryFn: () => getLiveReportCostApiLiveReportsProjectIdCostGet({ path: { project_id: reportId! } }),
     enabled,
-    refetchInterval: poll,
+    refetchInterval: map.running ? FOLLOW_INTERVAL_MS : poll,
   });
   const messages = useQuery({
     queryKey: [...liveReportKey(reportId), 'messages'],
@@ -170,22 +153,26 @@ export function useLiveReport(reportId: string | null) {
   });
   const sent = conversation.filter((m) => m.from === 'you').map((m) => m.text);
   const lastReply = conversation.at(-1)?.from === 'agent' ? conversation.at(-1)?.text : undefined;
-  const fileList = files.data ?? [];
+  const fileList = map.files;
   const research = researchItems(fileContent(fileList, FILE_OF.plan), fileList, fileContent(fileList, FILE_OF.map));
-  const step = stepOf(fileList, sent);
+  const step = map.chosen && !map.chosen.approved ? 'map' : stepOf(fileList, sent);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: liveReportKey(reportId) });
+  const refresh = async () => {
+    await Promise.all([map.refresh(), queryClient.invalidateQueries({ queryKey: liveReportKey(reportId) })]);
+  };
 
   /** Send one message into a live report's conversation and wait for the turn to end. */
   async function send(message: string, id = reportId) {
     if (!id) return;
     setSending(id, true);
     setError(id, null);
-    setStoppedFor((prev) => new Set([...prev].filter((stopped) => stopped !== id)));
-    forgetStop(id);
     try {
       const conversation = id === reportId && thread.data ? thread.data : await openConversation(id);
-      for await (const event of streamChatTurn({ threadId: conversation.id, message })) {
+      for await (const event of streamChatTurn({
+        threadId: conversation.id,
+        message,
+        mapRunId: message === MESSAGES.approveMap ? map.chosen?.run_id : undefined,
+      })) {
         if (event.t === 'error') setError(id, event.v);
         // Files land in the thread's state as the agent writes them.
         if (event.t === 'tool_result') queryClient.invalidateQueries({ queryKey: [...liveReportKey(id), 'files'] });
@@ -193,41 +180,19 @@ export function useLiveReport(reportId: string | null) {
     } catch (caught) {
       setError(id, getErrorMessage(caught, 'The agent could not take that message.'));
     } finally {
-      // Working until the turn's files and messages are read again: what the page does
-      // next, such as carrying the map's checks on, must see what the turn wrote last.
+      // Wait for the thread and selection to agree before offering the next action.
       await queryClient.invalidateQueries({ queryKey: liveReportKey(id) });
       setSending(id, false);
     }
   }
 
   const loading = enabled && (thread.isPending || files.isPending || messages.isPending);
-  // A turn that ended before the map's checks finished (its worker restarted, say) is
-  // carried on as soon as the page sees it: the turn lives on the server, outside React.
-  // Only on files and messages read since the turn was seen to end, or a turn that did
-  // finish the checks would look as if it hadn't.
-  const finishMap =
-    !loading &&
-    readSince(thread, files, messages) &&
-    finishesMapAlone(fileList, {
-      step,
-      working,
-      lastSent: sent.at(-1),
-      stopped: stoppedFor.has(key) || (reportId !== null && stoppedOn(reportId, intakeTime(fileList))),
-    });
-  const pass = `${reportId}:${intakeTime(fileList)}`;
-  useEffect(() => {
-    if (!finishMap || carriedOn.current.has(pass)) return;
-    carriedOn.current.add(pass);
-    void send(MESSAGES.finishMapChecks);
-    // `send` is a new function each render; the pass decides whether to send.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finishMap, pass]);
-
   return {
-    loading,
+    loading: loading || map.loading,
+    map,
     // A stalled start whose report can't be looked up offers a retry, not an endless wait.
     failed: loadFailure(
-      thread.error ?? files.error ?? messages.error ?? (stalled ? document.error : null),
+      thread.error ?? map.error ?? files.error ?? messages.error ?? (stalled ? document.error : null),
       thread.data?.kind,
     ),
     /** The report's file name, as the thread was titled when it started. */
@@ -239,14 +204,14 @@ export function useLiveReport(reportId: string | null) {
     readState: stalled ? (document.data?.state ?? null) : null,
     /** The live report's project, which it is: its document, files and images. */
     projectId: reportId,
-    error: errors[key] ?? null,
+    error: errors[key] ?? (map.requestError ? getErrorMessage(map.requestError, 'Could not start mapping.') : null),
     files: fileList,
     /** The stored messages, tool calls included, for the conversation panel. */
     messages: messages.data ?? [],
     conversation,
     /** The last message the person (a button) sent. */
     lastSent: sent.at(-1),
-    lastReply,
+    lastReply: step === 'map' ? map.detail?.result.summary : lastReply,
     /** What the report's model calls have cost so far; null before the first. */
     cost: cost.data ?? null,
     /** The plan's researched items, each with its note's verdict once written. */
@@ -261,10 +226,9 @@ export function useLiveReport(reportId: string | null) {
     refresh,
     async stop() {
       if (!reportId || !threadId) return;
-      setStoppedFor((prev) => new Set(prev).add(reportId));
-      rememberStop(reportId, intakeTime(fileList));
       try {
-        await cancelChatTurnApiChatThreadsThreadIdCancelPost({ path: { thread_id: threadId } });
+        if (map.running) await map.stop();
+        else await cancelChatTurnApiChatThreadsThreadIdCancelPost({ path: { thread_id: threadId } });
       } catch (caught) {
         setError(reportId, getErrorMessage(caught, 'The agent may still be working: stopping it failed. Try again.'));
       }

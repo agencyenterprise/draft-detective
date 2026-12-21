@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { finishOutputsMessage, intakeMessage, MESSAGES, outputsMessage, type RunFile } from './live-report-state';
-import { finishesMapAlone, mapAction, missingOutputs, outputsAction, stepNotes, stepOf } from './run-step';
+import { finishOutputsMessage, MESSAGES, outputsMessage, type RunFile } from './live-report-state';
+import { missingOutputs, outputsAction, stepNotes, stepOf } from './run-step';
 
 const file = (name: string, content = ''): RunFile => ({ name, content });
 
@@ -10,10 +10,10 @@ describe('stepOf', () => {
   it('follows the files the agent has written', () => {
     expect(stepOf([], [])).toBe('upload');
     expect(stepOf([file('intake.md')], [MESSAGES.start])).toBe('intake');
-    expect(stepOf([file('intake.md'), file('reasoning-map.md')], [MESSAGES.approveIntake])).toBe('map');
+    expect(stepOf([file('intake.md'), file('reasoning-map.md')], [MESSAGES.start])).toBe('map');
     const mapped = [file('intake.md'), file('reasoning-map.md'), file('research-plan.md')];
-    expect(stepOf(mapped, [MESSAGES.approveIntake, MESSAGES.approveMap])).toBe('plan');
-    expect(stepOf([file('intake.md'), file('research-plan.md')], [MESSAGES.approveIntake])).toBe('plan');
+    expect(stepOf(mapped, [MESSAGES.start, MESSAGES.approveMap])).toBe('plan');
+    expect(stepOf([file('intake.md'), file('research-plan.md')], [MESSAGES.start])).toBe('plan');
     expect(stepOf([file('research-plan.md'), file('research-brief.md')], [MESSAGES.approvePlan])).toBe('brief');
     expect(stepOf([file('research-brief.md'), file('addendum.md')], [approved])).toBe('outputs');
     expect(stepOf([file('research-brief.md'), file('change-plan.md')], [approved])).toBe('outputs');
@@ -102,8 +102,6 @@ describe('stepNotes', () => {
       agent('Intake written; the date is provisional.'),
       you('The date is August 6.'),
       agent('Intake updated.'),
-      you(intakeMessage(['The city council.'], [{ about: 'Audience', text: 'Who decides?' }])),
-      agent('Map drafted and checked: 3 findings accepted.'),
       you(MESSAGES.approveMap),
       agent('Plan drafted: 14 items.'),
       you(MESSAGES.approvePlan),
@@ -113,7 +111,6 @@ describe('stepNotes', () => {
     ]);
     expect(notes).toEqual({
       intake: 'Intake updated.',
-      map: 'Map drafted and checked: 3 findings accepted.',
       plan: 'Plan drafted: 14 items.',
       brief: 'The brief is ready.',
       outputs: 'The addendum is ready.',
@@ -122,33 +119,6 @@ describe('stepNotes', () => {
 
   it('gives a step no note when its turn ended without a reply', () => {
     expect(stepNotes([you(MESSAGES.start)])).toEqual({});
-  });
-});
-
-describe('mapAction', () => {
-  const map = { name: 'reasoning-map.md', content: '# Map' };
-  const decisions = { name: 'map-checks/decisions.md', content: '# Decisions' };
-
-  it('offers to finish the checks of a map left unchecked by a stopped turn', () => {
-    expect(mapAction([map, { name: 'map-checks/C1.md', content: 'C1: no findings' }], false)).toBe('finish');
-  });
-
-  it("offers to finish the checks of a map redone after the intake changed, despite an earlier pass's decisions", () => {
-    const at = (name: string, modified_at: string) => ({ name, content: '…', modified_at });
-    const files = [
-      at('map-checks/decisions.md', '2026-12-09T10:00:00Z'),
-      at('intake.md', '2026-12-09T11:00:00Z'),
-      at('reasoning-map.md', '2026-12-09T11:05:00Z'),
-    ];
-    expect(mapAction(files, false)).toBe('finish');
-    expect(mapAction([...files.slice(1), at('map-checks/decisions.md', '2026-12-09T11:20:00Z')], false)).toBe(
-      'approve',
-    );
-  });
-
-  it('offers approval once the mapper decided the findings, or while a turn runs', () => {
-    expect(mapAction([map, decisions], false)).toBe('approve');
-    expect(mapAction([map], true)).toBe('approve');
   });
 });
 
@@ -192,25 +162,5 @@ describe('outputsAction', () => {
   it('offers approval otherwise, and while the agent works', () => {
     expect(outputsAction('Make the addendum shorter.', [], false)).toBe('approve');
     expect(outputsAction(MESSAGES.approveOutputs, ['changePlan'], true)).toBe('approve');
-  });
-});
-
-describe('finishesMapAlone', () => {
-  const unchecked = [file('intake.md'), file('reasoning-map.md'), file('reasoning-map.json'), file('map-checks/C1.md')];
-  const idle = { step: 'map' as const, working: false, lastSent: MESSAGES.approveIntake, stopped: false };
-
-  it('carries on the checks of a map a turn left unchecked', () => {
-    expect(finishesMapAlone(unchecked, idle)).toBe(true);
-  });
-
-  it('waits for a running turn, and leaves a checked map to the person', () => {
-    expect(finishesMapAlone(unchecked, { ...idle, working: true })).toBe(false);
-    expect(finishesMapAlone([...unchecked, file('map-checks/decisions.md')], idle)).toBe(false);
-    expect(finishesMapAlone(unchecked, { ...idle, step: 'intake' })).toBe(false);
-  });
-
-  it('tries once, and never after the person stopped the turn', () => {
-    expect(finishesMapAlone(unchecked, { ...idle, lastSent: MESSAGES.finishMapChecks })).toBe(false);
-    expect(finishesMapAlone(unchecked, { ...idle, stopped: true })).toBe(false);
   });
 });

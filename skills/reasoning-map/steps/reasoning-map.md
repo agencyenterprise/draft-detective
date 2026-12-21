@@ -1,4 +1,4 @@
-# Step 2: Reasoning map
+# Reasoning map
 
 Map the report with this framework, layer by layer:
 
@@ -8,7 +8,7 @@ Claims          = argument(facts)
 Facts           = inference(data), or cited from another source
 ```
 
-Before deciding what to research, work out how the report reasons: its data, the facts it draws from them or cites, the claims it argues from those facts, and the recommendations it makes from those claims. The map is a reconstruction of the authors' logic, not a list of things to search. Map everything the in-scope recommendations and claims rest on, whether or not anything about it could have changed since. The research plan (step 3) is derived from the approved map.
+Work out how the report reasons: its data, the facts it draws from them or cites, the claims it argues from those facts, and the recommendations it makes from those claims. The map is a reconstruction of the authors' logic, not a list of things to search. Map everything the in-scope recommendations and claims rest on, whether or not anything about it could have changed since.
 
 ## Map the report
 
@@ -35,7 +35,7 @@ Two people mapping the same report should arrive at the same items in nearly the
 
 ### Audience
 
-Who the report is for, as the intake describes it, in a few sentences. Where the user answered the intake's questions, use their answers and say so.
+Who the report is for, as the supplied context describes it or as inferred from the report, in a few sentences. Where the user answered the intake's questions, use their answers and say so.
 
 ### Recommendations
 
@@ -190,6 +190,6 @@ Apply every accepted finding in one rewrite of `reasoning-map.json`, not one edi
 
 ## Present the map
 
-Tell the user in a few sentences what the map holds (how many data sources, facts, claims and recommendations), how many findings the checks raised, and how many were accepted and rejected, naming the most important of each. Ask them to correct anything the map gets wrong about how the report reasons: a missing fact or claim, a wrong link, an argument the authors don't make. The research plan follows once they approve it.
+Tell the user in a few sentences what the map holds (how many data sources, facts, claims and recommendations), how many findings the checks raised, and how many were accepted and rejected, naming the most important of each. Ask them to correct anything the map gets wrong about how the report reasons: a missing fact or claim, a wrong link, an argument the authors don't make.
 
 When the user asks for a change, edit `reasoning-map.json` in place and keep the ids of the items that stay, so earlier references still make sense; a new item takes the next free id of its kind. Then check it, or write `reasoning-map.md` again from it, so the two files never disagree. When a helper drafted the map, hand the change to that helper.

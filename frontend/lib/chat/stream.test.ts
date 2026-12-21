@@ -121,7 +121,15 @@ describe('streamChatTurn', () => {
     const attachments = [{ name: 'notes.md', text: '# Notes' }];
 
     const out = await collect(
-      streamChatTurn({ threadId: 't-1', model: 'gpt', message: 'Hello', messageId: 'm-1', attachments, signal }),
+      streamChatTurn({
+        threadId: 't-1',
+        model: 'gpt',
+        message: 'Hello',
+        messageId: 'm-1',
+        mapRunId: 'map-1',
+        attachments,
+        signal,
+      }),
     );
 
     const [url, init] = fetchMock.mock.calls[0];
@@ -138,6 +146,7 @@ describe('streamChatTurn', () => {
       model: 'gpt',
       message: 'Hello',
       message_id: 'm-1',
+      map_run_id: 'map-1',
       attachments,
     } satisfies Required<ChatStreamRequest>);
     expect(out).toEqual([{ t: 'text', v: 'Hi' }]);

@@ -112,13 +112,18 @@ def test_the_cost_prices_every_recorded_model_call() -> None:
         checked,
         latest,
         patch.object(
+            live_reports,
+            "report_usage",
+            AsyncMock(return_value=[live_reports.UsageRecord.model_validate(record)]),
+        ),
+        patch.object(
             live_reports, "load_thread_values", AsyncMock(return_value=values)
         ),
     ):
         response = _client().get(f"/api/live-reports/{PROJECT_ID}/cost")
 
     cost = response.json()
-    assert cost["request_count"] == 2
+    assert cost["request_count"] == 3
     assert float(cost["total_cost_usd"]) > 0
 
 

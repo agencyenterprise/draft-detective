@@ -5,7 +5,7 @@ import { GraphLinkProvider, type GraphLink, type GraphView } from './graph-link'
 import { MapView } from './map-view';
 import { ReferencesProvider } from './reference-pill';
 import { planCatalog } from './references';
-import { Doc } from './step-parts';
+import { MapMarkdown } from './map-markdown';
 
 // The graph itself needs a browser's layout; these tests are about getting to it.
 vi.mock('./map-graph-view', () => ({
@@ -37,7 +37,7 @@ async function pillCard(id: string, link: GraphLink) {
   const page = await renderInto(
     <ReferencesProvider value={refs}>
       <GraphLinkProvider value={link}>
-        <Doc markdown={`See ${id}.`} />
+        <MapMarkdown markdown={`See ${id}.`} />
       </GraphLinkProvider>
     </ReferencesProvider>,
   );
@@ -71,10 +71,16 @@ describe("a pill's card", () => {
 describe('the map step', () => {
   const mapView = (link: GraphLink) => (
     <GraphLinkProvider value={link}>
-      <MapView markdown={MAP} json="{}" onFileLink={() => {}} />
+      <MapView markdown={MAP} json="{}" />
     </GraphLinkProvider>
   );
   const selected = () => document.body.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+
+  it('defaults to Map on the project page', async () => {
+    const page = await renderInto(<MapView projectLayout markdown={MAP} json="{}" />);
+    expect(selected()).toBe('Map');
+    await page.unmount();
+  });
 
   it('opens on the map, and on the graph when a pill asked for an item', async () => {
     const plain = await renderInto(mapView({ open: null, focus: null }));

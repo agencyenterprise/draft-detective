@@ -19,13 +19,13 @@ from lib.api.services.workflow_runner import (
 from lib.models.project import AccessLevel
 from lib.models.workflow_run import TERMINAL_WORKFLOW_RUN_STATUSES, WorkflowRunStatus
 from lib.services.projects.service import get_project_access, strip_converted_markdown
-from lib.services.workflow_runs.access import get_accessible_workflow_run
+from lib.services.workflow_runs.access import (
+    get_accessible_workflow_run,
+    load_authorized_run_state,
+)
 from lib.services.workflow_runs.service import (
     build_workflow_run_detail,
     get_project_run_summaries,
-)
-from lib.services.workflow_runs.service import (
-    get_workflow_run as get_workflow_run_record,
 )
 from lib.workflows.models import WorkflowRunType
 from lib.workflows.registry import is_available_workflow_type
@@ -236,7 +236,7 @@ async def get_workflow_run(
     run = await get_accessible_workflow_run(workflow_run_id, user)
     if not is_available_workflow_type(run.type):
         raise ValueError(f"Workflow type '{run.type}' is no longer available")
-    run = await get_workflow_run_record(workflow_run_id, include_state=True)
+    run = await load_authorized_run_state(run, user)
     detail = await build_workflow_run_detail(run, include_messages=include_messages)
     # The converted supporting documents can each be as long as the document.
     strip_converted_markdown([detail])

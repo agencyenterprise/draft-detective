@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from lib.agents.live_report_agent import LIVE_REPORT_DIR
-from lib.agents.llm_usage import thread_cost
 from lib.agents.thread_agents import thread_agent
 from lib.api.auth import get_current_user
 from lib.api.routers.chat import ChatThreadResponse
@@ -24,6 +23,7 @@ from lib.models.project import AccessLevel
 from lib.models.user import User
 from lib.services.chat.thread_state import list_thread_files, load_thread_values
 from lib.services.chat_thread_service import ThreadCursor
+from lib.services.live_report_maps import report_usage
 from lib.services.live_reports import (
     LiveReportSummary,
     ReadState,
@@ -33,7 +33,8 @@ from lib.services.live_reports import (
     open_conversation,
     read_state,
 )
-from lib.services.workflow_runs.cost.breakdown import CostBreakdown
+from lib.services.workflow_runs.cost.breakdown import CostBreakdown, UsageRecord
+from lib.services.workflow_runs.cost.pricing import compute_cost
 
 router = APIRouter(prefix="/api/live-reports", tags=["live-reports"])
 
@@ -159,4 +160,7 @@ async def get_live_report_cost(
     values = await load_thread_values(
         str(thread.id), reader=thread_agent(thread.kind).reader
     )
-    return thread_cost(values)
+    records = [
+        UsageRecord.model_validate(r) for r in (values.get("llm_usage") or {}).values()
+    ]
+    return compute_cost([*records, *await report_usage(thread)])
