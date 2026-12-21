@@ -1008,6 +1008,28 @@ export type BaseMessage = {
 };
 
 /**
+ * Because
+ *
+ * Why a claim or recommendation follows from what it rests on.
+ */
+export type Because = {
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Basis
+   */
+  basis: 'stated' | 'inferred' | 'not explicit';
+  /**
+   * Where
+   *
+   * Where the report states the reason, when stated.
+   */
+  where?: string | null;
+};
+
+/**
  * BibliographyFieldValidationV2
  */
 export type BibliographyFieldValidationV2 = {
@@ -1237,6 +1259,10 @@ export type ChatSkillResponse = {
  * ChatStreamRequest
  */
 export type ChatStreamRequest = {
+  /**
+   * Map Run Id
+   */
+  map_run_id?: string | null;
   /**
    * Message
    *
@@ -1490,6 +1516,43 @@ export type CitationIssueItem = {
    */
   citation_to_file_mapping?: string | null;
   passage?: LocatedQuote | null;
+};
+
+/**
+ * Claim
+ */
+export type Claim = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   *
+   * The report's sentence, edits in brackets.
+   */
+  text: string;
+  /**
+   * Computed by code.
+   */
+  lines?: Lines | null;
+  /**
+   * Section
+   *
+   * The heading the sentence is under.
+   */
+  section: string;
+  /**
+   * Anchor
+   *
+   * The report's words this item comes from, copied verbatim: the sentence (or consecutive sentences), or a table's or figure's title.
+   */
+  anchor: string;
+  /**
+   * Rests On
+   */
+  rests_on?: Array<string>;
+  because: Because;
 };
 
 /**
@@ -1987,6 +2050,33 @@ export type DashboardSizeBucket = {
 };
 
 /**
+ * DataSource
+ *
+ * A dataset or series derived facts come from; anchored when the report names
+ * it in a sentence worth pointing to.
+ */
+export type DataSource = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   *
+   * The report's sentence, edits in brackets.
+   */
+  text: string;
+  /**
+   * Computed by code.
+   */
+  lines?: Lines | null;
+  /**
+   * Anchor
+   */
+  anchor?: string | null;
+};
+
+/**
  * DeepAgentResult
  *
  * Result stored in the workflow state: the markdown report and the issues
@@ -2001,6 +2091,22 @@ export type DeepAgentResult = {
    * Report Markdown
    */
   report_markdown?: string;
+};
+
+/**
+ * Derived
+ *
+ * A fact the authors inferred: by what method, over which data.
+ */
+export type Derived = {
+  /**
+   * Method
+   */
+  method: string;
+  /**
+   * Data
+   */
+  data: Array<string>;
 };
 
 /**
@@ -2244,6 +2350,58 @@ export type ExtractedReference = {
    * 1-indexed ending line number in the markdown
    */
   end_line?: number | null;
+};
+
+/**
+ * Fact
+ *
+ * Evidence a claim rests on: a sentence the report states (``quote``), or a
+ * sentence of the mapper's own reporting a table's or figure's figures (``table``,
+ * ``figure``) or the values a figure's image labels (``image``), anchored to its
+ * title and named by its ``label``.
+ */
+export type Fact = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   *
+   * The report's sentence, edits in brackets.
+   */
+  text: string;
+  /**
+   * Computed by code.
+   */
+  lines?: Lines | null;
+  /**
+   * Section
+   *
+   * The heading the sentence is under.
+   */
+  section: string;
+  /**
+   * Anchor
+   *
+   * The report's words this item comes from, copied verbatim: the sentence (or consecutive sentences), or a table's or figure's title.
+   */
+  anchor: string;
+  /**
+   * Kind
+   */
+  kind?: 'quote' | 'table' | 'figure' | 'image';
+  /**
+   * Label
+   *
+   * The table or figure the fact reports, as the report numbers it ("Table 2", "Figure 1"): set for a table or figure fact whose title is numbered, and always for an image fact.
+   */
+  label?: string | null;
+  derived?: Derived | null;
+  /**
+   * Cited
+   */
+  cited?: string | null;
 };
 
 /**
@@ -3212,6 +3370,22 @@ export type LineRange = {
 };
 
 /**
+ * Lines
+ *
+ * Where an anchor sits in the report, 1-indexed and inclusive.
+ */
+export type Lines = {
+  /**
+   * Start
+   */
+  start: number;
+  /**
+   * End
+   */
+  end: number;
+};
+
+/**
  * LinkReferenceFileRequest
  *
  * Request body for linking an already-uploaded file to a reference.
@@ -3363,6 +3537,127 @@ export type LogDayInfo = {
    * Modified At
    */
   modified_at: Date;
+};
+
+/**
+ * MapContext
+ */
+export type MapContext = {
+  /**
+   * Scope
+   */
+  scope?: string;
+  /**
+   * Audience
+   */
+  audience?: string;
+  /**
+   * Answers
+   */
+  answers?: {
+    [key: string]: string;
+  };
+};
+
+/**
+ * MapConversation
+ */
+export type MapConversation = {
+  /**
+   * Messages
+   */
+  messages: Array<{
+    [key: string]: unknown;
+  }>;
+};
+
+/**
+ * MapDetail
+ */
+export type MapDetail = {
+  result: MapResult;
+  /**
+   * Findings
+   */
+  findings: {
+    [key: string]: string;
+  };
+  cost: CostBreakdown | null;
+};
+
+/**
+ * MapRequest
+ */
+export type MapRequest = {
+  /**
+   * Revision
+   */
+  revision: number;
+  /**
+   * Regenerate
+   */
+  regenerate?: boolean;
+};
+
+/**
+ * MapResult
+ */
+export type MapResult = {
+  document_map: ReasoningMap;
+  /**
+   * Markdown
+   */
+  markdown: string;
+  /**
+   * Decisions
+   */
+  decisions: string;
+  /**
+   * Summary
+   */
+  summary: string;
+};
+
+/**
+ * MapRun
+ */
+export type MapRun = {
+  run: WorkflowRunPublic;
+  context: MapContext;
+  /**
+   * Parent Id
+   */
+  parent_id: string | null;
+  /**
+   * Model
+   */
+  model: string;
+  /**
+   * Checked
+   */
+  checked: number;
+  /**
+   * Total
+   */
+  total: number;
+  /**
+   * Ready
+   */
+  ready: boolean;
+};
+
+/**
+ * MapStart
+ */
+export type MapStart = {
+  /**
+   * Run Id
+   */
+  run_id: string;
+  /**
+   * Reused
+   */
+  reused: boolean;
 };
 
 /**
@@ -3824,6 +4119,144 @@ export type RawWorkflowStateResponse = {
 };
 
 /**
+ * ReasoningMap
+ */
+export type ReasoningMap = {
+  /**
+   * Report
+   *
+   * The report's path, as attached.
+   */
+  report: string;
+  /**
+   * Audience
+   */
+  audience?: string;
+  /**
+   * Notes
+   *
+   * Scope and reading notes, if any.
+   */
+  notes?: string;
+  /**
+   * Data
+   */
+  data?: Array<DataSource>;
+  /**
+   * Facts
+   */
+  facts?: Array<Fact>;
+  /**
+   * Claims
+   */
+  claims?: Array<Claim>;
+  /**
+   * Recommendations
+   */
+  recommendations?: Array<Recommendation>;
+};
+
+/**
+ * ReasoningMapConfig
+ */
+export type ReasoningMapConfig = {
+  /**
+   * Project Id
+   *
+   * The ID of the project that this workflow run should be associated with
+   */
+  project_id: string;
+  /**
+   * Openai Api Key
+   *
+   * The OpenAI API key to use for this workflow execution
+   */
+  openai_api_key?: string | null;
+  /**
+   * Publication Date
+   *
+   * Publication date of the document (YYYY-MM-DD format)
+   */
+  publication_date?: string | null;
+  /**
+   * Model
+   *
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   */
+  model?: string | null;
+  /**
+   * Type
+   */
+  type?: 'reasoning_map';
+  context?: MapContext;
+  /**
+   * Source Hash
+   */
+  source_hash?: string;
+  /**
+   * Version
+   */
+  version?: number;
+  /**
+   * Mapping Model
+   */
+  mapping_model?: string;
+  /**
+   * Parent Id
+   */
+  parent_id?: string | null;
+  /**
+   * Correction
+   */
+  correction?: string;
+  /**
+   * Report Thread Id
+   */
+  report_thread_id?: string | null;
+};
+
+/**
+ * ReasoningMapState
+ */
+export type ReasoningMapState = {
+  /**
+   * Errors
+   *
+   * Errors that occurred during the workflow execution.
+   */
+  errors?: Array<WorkflowError>;
+  /**
+   * Type
+   */
+  type?: 'reasoning_map';
+  config: ReasoningMapConfig;
+  draft?: ReasoningMap | null;
+  /**
+   * Targets
+   */
+  targets?: Array<string>;
+  /**
+   * Findings
+   */
+  findings?: {
+    [key: string]: string;
+  };
+  /**
+   * Messages
+   */
+  messages?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Usage
+   */
+  usage?: Array<{
+    [key: string]: unknown;
+  }>;
+  result?: MapResult | null;
+};
+
+/**
  * RecentWorkflowSelectionResponse
  *
  * The assessments a user picked most recently, for pre-checking the wizard.
@@ -3833,6 +4266,43 @@ export type RecentWorkflowSelectionResponse = {
    * Workflow Types
    */
   workflow_types: Array<WorkflowRunType>;
+};
+
+/**
+ * Recommendation
+ */
+export type Recommendation = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   *
+   * The report's sentence, edits in brackets.
+   */
+  text: string;
+  /**
+   * Computed by code.
+   */
+  lines?: Lines | null;
+  /**
+   * Section
+   *
+   * The heading the sentence is under.
+   */
+  section: string;
+  /**
+   * Anchor
+   *
+   * The report's words this item comes from, copied verbatim: the sentence (or consecutive sentences), or a table's or figure's title.
+   */
+  anchor: string;
+  /**
+   * Rests On
+   */
+  rests_on?: Array<string>;
+  because: Because;
 };
 
 /**
@@ -4355,6 +4825,56 @@ export type ReferenceValidationV2WorkflowConfig = {
    * Type
    */
   type?: 'reference_validation_v2';
+};
+
+/**
+ * ReportMap
+ */
+export type ReportMap = {
+  /**
+   * Intake Time
+   */
+  intake_time: string;
+  /**
+   * Revision
+   */
+  revision: number;
+  /**
+   * Run Id
+   */
+  run_id: string;
+  /**
+   * Approved
+   */
+  approved?: boolean;
+  /**
+   * Reused
+   */
+  reused?: boolean;
+};
+
+/**
+ * ReportMapRequest
+ */
+export type ReportMapRequest = {
+  /**
+   * Intake Time
+   */
+  intake_time: string;
+  /**
+   * Answers
+   */
+  answers?: {
+    [key: string]: string;
+  };
+  /**
+   * Current Id
+   */
+  current_id?: string | null;
+  /**
+   * Correction
+   */
+  correction?: string;
 };
 
 /**
@@ -5528,6 +6048,7 @@ export type WorkflowRunDetail = {
     | ReferenceDownloaderState
     | ReferenceValidationV2State
     | Reviewer2State
+    | ReasoningMapState
     | ReviewAssistantState
     | SimpleDeepAgentState
     | null;
@@ -5677,6 +6198,7 @@ export const WorkflowRunType = {
   DocumentStructure: 'document_structure',
   FiguresTablesCheck: 'figures_tables_check',
   RecommendationCheck: 'recommendation_check',
+  ReasoningMap: 'reasoning_map',
   ReviewAssistant: 'review_assistant',
   ActiveVoice: 'active_voice',
   AudienceFit: 'audience_fit',
@@ -7047,6 +7569,215 @@ export type GetLiveReportCostApiLiveReportsProjectIdCostGetResponses = {
 export type GetLiveReportCostApiLiveReportsProjectIdCostGetResponse =
   GetLiveReportCostApiLiveReportsProjectIdCostGetResponses[keyof GetLiveReportCostApiLiveReportsProjectIdCostGetResponses];
 
+export type GetLiveReportMapData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/map';
+};
+
+export type GetLiveReportMapErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetLiveReportMapError = GetLiveReportMapErrors[keyof GetLiveReportMapErrors];
+
+export type GetLiveReportMapResponses = {
+  /**
+   * Response Getlivereportmap
+   *
+   * Successful Response
+   */
+  200: ReportMap | null;
+};
+
+export type GetLiveReportMapResponse = GetLiveReportMapResponses[keyof GetLiveReportMapResponses];
+
+export type RequestLiveReportMapData = {
+  body: ReportMapRequest;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/map';
+};
+
+export type RequestLiveReportMapErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type RequestLiveReportMapError = RequestLiveReportMapErrors[keyof RequestLiveReportMapErrors];
+
+export type RequestLiveReportMapResponses = {
+  /**
+   * Successful Response
+   */
+  200: ReportMap;
+};
+
+export type RequestLiveReportMapResponse = RequestLiveReportMapResponses[keyof RequestLiveReportMapResponses];
+
+export type ListReasoningMapsData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query: {
+    /**
+     * Revision
+     */
+    revision: number;
+  };
+  url: '/api/project/{project_id}/reasoning-maps';
+};
+
+export type ListReasoningMapsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ListReasoningMapsError = ListReasoningMapsErrors[keyof ListReasoningMapsErrors];
+
+export type ListReasoningMapsResponses = {
+  /**
+   * Response Listreasoningmaps
+   *
+   * Successful Response
+   */
+  200: Array<MapRun>;
+};
+
+export type ListReasoningMapsResponse = ListReasoningMapsResponses[keyof ListReasoningMapsResponses];
+
+export type GenerateReasoningMapData = {
+  body: MapRequest;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/project/{project_id}/reasoning-maps';
+};
+
+export type GenerateReasoningMapErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GenerateReasoningMapError = GenerateReasoningMapErrors[keyof GenerateReasoningMapErrors];
+
+export type GenerateReasoningMapResponses = {
+  /**
+   * Successful Response
+   */
+  200: MapStart;
+};
+
+export type GenerateReasoningMapResponse = GenerateReasoningMapResponses[keyof GenerateReasoningMapResponses];
+
+export type ReadReasoningMapData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+  };
+  query: {
+    /**
+     * Revision
+     */
+    revision: number;
+  };
+  url: '/api/project/{project_id}/reasoning-maps/{run_id}';
+};
+
+export type ReadReasoningMapErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ReadReasoningMapError = ReadReasoningMapErrors[keyof ReadReasoningMapErrors];
+
+export type ReadReasoningMapResponses = {
+  /**
+   * Successful Response
+   */
+  200: MapDetail;
+};
+
+export type ReadReasoningMapResponse = ReadReasoningMapResponses[keyof ReadReasoningMapResponses];
+
+export type ReadReasoningMapConversationData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+  };
+  query: {
+    /**
+     * Revision
+     */
+    revision: number;
+  };
+  url: '/api/project/{project_id}/reasoning-maps/{run_id}/conversation';
+};
+
+export type ReadReasoningMapConversationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ReadReasoningMapConversationError =
+  ReadReasoningMapConversationErrors[keyof ReadReasoningMapConversationErrors];
+
+export type ReadReasoningMapConversationResponses = {
+  /**
+   * Successful Response
+   */
+  200: MapConversation;
+};
+
+export type ReadReasoningMapConversationResponse =
+  ReadReasoningMapConversationResponses[keyof ReadReasoningMapConversationResponses];
+
 export type StartWorkflowApiWorkflowsStartPostData = {
   /**
    * Request
@@ -7062,6 +7793,7 @@ export type StartWorkflowApiWorkflowsStartPostData = {
     | ReferenceDownloaderWorkflowConfig
     | ReferenceValidationV2WorkflowConfig
     | Reviewer2Config
+    | ReasoningMapConfig
     | ReviewAssistantConfig
     | SimpleDeepAgentConfig;
   path?: never;

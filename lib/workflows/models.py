@@ -171,6 +171,7 @@ class WorkflowRunType(str, Enum):
     DOCUMENT_STRUCTURE = "document_structure"
     FIGURES_TABLES_CHECK = "figures_tables_check"
     RECOMMENDATION_CHECK = "recommendation_check"
+    REASONING_MAP = "reasoning_map"
     REVIEW_ASSISTANT = "review_assistant"
 
 

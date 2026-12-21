@@ -24,6 +24,7 @@ from lib.workflows.methodological_alignment.manifest import (
     MethodologicalAlignmentManifest,
 )
 from lib.workflows.models import BaseWorkflowConfig, WorkflowRunType
+from lib.workflows.reasoning_map.manifest import ReasoningMapManifest
 from lib.workflows.recommendation_check.manifest import (
     RecommendationCheckManifest,
 )
@@ -143,6 +144,7 @@ def register_all_workflow_manifests():
         DocumentStructureManifest(),
         FiguresTablesCheckManifest(),
         RecommendationCheckManifest(),
+        ReasoningMapManifest(),
         ReviewAssistantManifest(),
     ]
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { authorQuestions, researchItems, VERDICT_KINDS, verdictOf } from './live-report-state';
-import { planCatalog } from './references';
+import { planCatalog } from '@/components/reasoning-map/references';
 
 /**
  * The page parses what the skill's steps write, so it is checked against the
@@ -11,7 +11,17 @@ import { planCatalog } from './references';
  */
 function step(name: string): string {
   // Tests run from frontend/; the skill lives at the repo's root.
-  return readFileSync(join(process.cwd(), '..', 'skills', 'live-reports', 'steps', `${name}.md`), 'utf8');
+  return readFileSync(
+    join(
+      process.cwd(),
+      '..',
+      'skills',
+      name === 'reasoning-map' ? 'reasoning-map' : 'live-reports',
+      'steps',
+      `${name}.md`,
+    ),
+    'utf8',
+  );
 }
 
 /** The step's markdown template, between its ```markdown fence and the closing one. */

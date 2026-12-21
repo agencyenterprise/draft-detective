@@ -75,6 +75,8 @@ export function ProjectShell({
 
   const { showExperimentalFeatures } = useExperimentalFeatures();
   const { shareToken } = useShare();
+  const { data: userMe } = useUserMe();
+  const showReasoningMap = shareToken === null && userMe?.role === UserRole.Admin;
   // Alpha, so it only exists for users who opted in. Not on share links: its
   // requests are read with the owner's sign-in.
   const showReviewAssistant = showExperimentalFeatures && shareToken === null;
@@ -106,6 +108,7 @@ export function ProjectShell({
           },
         ]
       : []),
+    ...(showReasoningMap ? [{ id: 'reasoning-map' as const, label: 'Reasoning Map' }] : []),
   ];
 
   const titleNode =
@@ -130,7 +133,6 @@ export function ProjectShell({
   // recipient renders, and the recipient is whoever holds the link — the public endpoint
   // reports READ even to the owner for that reason. Keying off the account instead would
   // make an owner or admin previewing their own link see feedback nobody else does.
-  const { data: userMe } = useUserMe();
   const isOwner = overview.access_level === AccessLevel.Write;
   const canAccessFeedback = shareToken === null && (isOwner || userMe?.role === UserRole.Admin);
 

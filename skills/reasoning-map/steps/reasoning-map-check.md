@@ -22,7 +22,7 @@ Read the item, then everything under it in the map: the claims it rests on (for 
 
 ## The map as a whole
 
-Read the report's summary, conclusions and recommendations, and the sections the intake puts in scope. Check:
+Read the report's summary, conclusions and recommendations, and the sections in scope. Check:
 
 - **Missing.** Recommendations in scope, and claims the recommendations or the summary rest on, that the map leaves out.
 - **What counts as a recommendation.** When the report presents its recommendations as such, the map holds exactly those, one per entry: a list of other needs or options mapped as recommendations, a sub-point mapped as its own item, or a call to action from elsewhere in the text, is a finding.
@@ -30,7 +30,7 @@ Read the report's summary, conclusions and recommendations, and the sections the
 - **One layer per sentence.** The same sentence mapped as both a claim and a fact, or twice in one layer.
 - **Facts no claim uses.** Facts and data that no mapped claim rests on.
 - **Order.** Items within each layer in the order the report first states them.
-- **Out of scope.** Items from sections the intake leaves out of scope.
+- **Out of scope.** Items from sections outside the chosen scope.
 - **Links both ways.** Every "Rests on" has the matching "Supports", and every id the map names exists.
 - **One idea, one item.** Two items that say the same thing.
 

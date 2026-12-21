@@ -264,6 +264,8 @@ async def _prepare_workflow_items(
     await assert_project_has_main_file(request.project_id, project.current_revision)
 
     resolved_workflow_types = resolve_workflow_dependencies(workflow_types)
+    if WorkflowRunType.REASONING_MAP in resolved_workflow_types:
+        raise HTTPException(422, "Use the project reasoning map endpoint.")
 
     logger.info(
         f"Resolved to {len(resolved_workflow_types)} workflows (including dependencies): {[w.value for w in resolved_workflow_types]}"
@@ -424,6 +426,8 @@ async def start_workflow_run(
         config.project_id, user=user, required_level=AccessLevel.WRITE
     )
 
+    if config.type == WorkflowRunType.REASONING_MAP:
+        raise HTTPException(422, "Use the project reasoning map endpoint.")
     _assert_api_key_available(user, config.openai_api_key, config.requires_api_key())
     _assert_model_override_allowed(config.model)
 

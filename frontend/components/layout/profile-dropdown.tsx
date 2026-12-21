@@ -7,6 +7,7 @@ import { Menu, MenuButton, MenuItem, MenuItems, MenuSection, MenuSeparator } fro
 import { ChevronDown } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Badge } from '../ui/badge';
 import { Switch } from '../ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 
@@ -27,6 +28,7 @@ const adminNavigation = [
   { name: 'User Feedback', href: '/feedbacks' },
   { name: 'Annotation Results', href: '/annotation-results' },
   { name: 'Logs', href: '/logs' },
+  { name: 'Live Reports', href: '/live-reports', experimental: true },
 ];
 
 interface User {
@@ -82,7 +84,7 @@ export function ProfileDropdown({ user }: ProfileDropdownProps) {
 
       <MenuItems
         transition
-        className="absolute right-0 z-10 mt-2 w-56 origin-top-right rounded-md bg-popover py-1 shadow-lg outline outline-border transition data-closed:scale-95 data-closed:transform data-closed:opacity-0 data-enter:duration-200 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
+        className="absolute right-0 z-10 mt-2 max-h-[calc(100dvh-4rem)] w-56 origin-top-right overflow-y-auto rounded-md bg-popover py-1 shadow-lg outline outline-border transition data-closed:scale-95 data-closed:transform data-closed:opacity-0 data-enter:duration-200 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
       >
         <TooltipProvider>
           <Tooltip>
@@ -130,7 +132,14 @@ export function ProfileDropdown({ user }: ProfileDropdownProps) {
               {adminNavigation.map((item) => (
                 <MenuItem key={item.name}>
                   <Link href={item.href} className={MENU_LINK_CLASS}>
-                    {item.name}
+                    <span className="flex items-center justify-between gap-2">
+                      {item.name}
+                      {item.experimental && (
+                        <Badge variant="secondary" className="px-1.5 text-[10px]">
+                          Experimental
+                        </Badge>
+                      )}
+                    </span>
                   </Link>
                 </MenuItem>
               ))}

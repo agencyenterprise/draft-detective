@@ -4,7 +4,7 @@ import copy
 import json
 from typing import Any
 
-REPORT_PATH = "/attachments/report.md"
+REPORT_PATH = "/main.md"
 
 REPORT = """# Housing Report
 

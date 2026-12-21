@@ -20,14 +20,16 @@ from lib.models.project import AccessLevel
 from lib.models.user import User
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
 from lib.services.projects.service import get_project_access
-from lib.services.workflow_runs.access import get_accessible_workflow_run
+from lib.services.workflow_runs.access import (
+    get_accessible_workflow_run,
+    load_authorized_run_state,
+)
 from lib.services.workflow_runs.service import (
     WorkflowRunDetail,
     build_workflow_run_detail,
     cancel_workflow_run,
-    get_workflow_run,
 )
-from lib.workflows.models import WorkflowGate
+from lib.workflows.models import WorkflowGate, WorkflowRunType
 from lib.workflows.registry import is_available_workflow_type
 from lib.workflows.workflow_types import WorkflowConfig
 
@@ -69,7 +71,11 @@ async def _readable_run_with_state(
     """
     run = await get_accessible_workflow_run(workflow_run_id, user, share_token)
     _assert_workflow_type_still_exists(run)
-    return await get_workflow_run(workflow_run_id, include_state=True)
+    if share_token and run.type == WorkflowRunType.REASONING_MAP:
+        # Mapping context can include private answers supplied at intake.
+        # Match the authenticated project map routes even on raw-state reads.
+        await get_project_access(str(run.project_id), user)
+    return await load_authorized_run_state(run, user)
 
 
 @router.post("/api/workflows/start", response_model=StartWorkflowResponse)

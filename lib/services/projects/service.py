@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
-from lib.models.chat_thread import ChatThread
+from lib.models.chat_thread import ChatThread, ChatThreadKind
 from lib.models.file import UPLOADED_ROLES, File
 from lib.models.project import AccessLevel, FeedbackVisibility, Project, ProjectKind
 from lib.models.user import User, UserRole
@@ -156,6 +156,8 @@ async def _live_runs_by_project(
         .where(col(WorkflowRun.revision) == col(Project.current_revision))
         # Retired types have no manifest to render under, so they are hidden.
         .where(col(WorkflowRun.type).in_(available_workflow_type_values()))
+        # Map versions have their own history and status in the admin tab.
+        .where(col(WorkflowRun.type) != WorkflowRunType.REASONING_MAP)
         .order_by(col(WorkflowRun.created_at).asc())
     )
     for run in (await session.execute(stmt)).scalars().all():
@@ -470,6 +472,16 @@ async def create_new_revision(
             .where(col(Project.id) == project_id)
             .values(current_revision=new_revision)
         )
+        if project.kind == ProjectKind.LIVE_REPORT:
+            # The first turn attaches the source. A new revision needs its own
+            # conversation and intake. Keep previous turns and files intact.
+            await session.execute(
+                update(ChatThread)
+                .where(col(ChatThread.project_id) == project.id)
+                .where(col(ChatThread.kind) == ChatThreadKind.LIVE_REPORT)
+                .where(col(ChatThread.is_archived).is_(False))
+                .values(is_archived=True)
+            )
 
         await session.commit()
 

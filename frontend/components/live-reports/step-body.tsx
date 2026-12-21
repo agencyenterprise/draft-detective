@@ -12,7 +12,12 @@ import {
   type FileLink,
   type Step,
 } from './live-report-state';
-import { MapView } from './map-view';
+import Link from 'next/link';
+import { UserRole } from '@/lib/generated-api';
+import { useUserMe } from '@/lib/hooks/use-user-me';
+import { mapProgress } from '@/components/reasoning-map/queries';
+import { MapFailure } from '@/components/reasoning-map/map-failure';
+import { MapView } from '@/components/reasoning-map/map-view';
 import { mapJson } from './reasoning-map';
 import { stalledAction } from './start-report';
 import { Doc, ResearchProgress, Working } from './step-parts';
@@ -28,6 +33,7 @@ interface StepBodyProps {
 
 export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
   const { files } = report;
+  const { data: user } = useUserMe();
   if (step === 'upload') {
     // A finished upload shows what was uploaded; only the current one is a drop zone.
     if (report.step !== 'upload') return <UploadedReport name={report.title} />;
@@ -103,8 +109,31 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
     );
   }
   const content = fileContent(files, FILE_OF[step]);
+  if (step === 'map') {
+    const { chosen, item, detail, running } = report.map;
+    if (running && item) return <Working label={mapProgress(item)} />;
+    if (item?.run.status === 'failed') return <MapFailure item={item} />;
+    if (!detail || !content)
+      return item?.ready ? (
+        <Working label="Opening map…" />
+      ) : (
+        <Notice>{item?.run.failure_message ?? 'Mapping stopped before all checks finished. Retry to continue.'}</Notice>
+      );
+    return (
+      <>
+        <div className="flex justify-between text-muted-foreground text-sm">
+          <span>{chosen?.reused ? 'Reused a matching map' : 'Checked against the document'}</span>
+          {user?.role === UserRole.Admin && chosen && (
+            <Link className="underline" href={`/projects/${report.projectId}/reasoning-map?run=${chosen.run_id}`}>
+              Open project map
+            </Link>
+          )}
+        </div>
+        <MapView key={chosen?.run_id} markdown={content} json={mapJson(files)} />
+      </>
+    );
+  }
   if (!content) return <Working label="Writing…" />;
-  if (step === 'map') return <MapView markdown={content} json={mapJson(files)} onFileLink={onFileLink} />;
   return <Doc markdown={content} onFileLink={onFileLink} />;
 }
 
