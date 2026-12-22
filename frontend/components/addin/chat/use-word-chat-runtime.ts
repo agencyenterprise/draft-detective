@@ -4,10 +4,7 @@ import { streamWordChatResume, streamWordChatTurn, withDocumentOnRequest } from 
 import { getErrorMessage, isApiError } from '@/lib/api-error';
 import type { ChatStreamEvent } from '@/lib/chat/stream';
 import { ChatMessage, convertChatMessage, TurnAccumulator, userMessage } from '@/lib/chat/turn';
-import {
-  clearThreadApiMicrosoftWordChatThreadClearPost,
-  getThreadApiMicrosoftWordChatThreadGet,
-} from '@/lib/generated-api';
+import { getThreadApiMicrosoftWordChatThreadGet } from '@/lib/generated-api';
 import {
   AppendMessage,
   AssistantRuntime,
@@ -20,9 +17,15 @@ import { useMemo, useRef, useState } from 'react';
 type PaneDocument = { file: Blob; fingerprint: string };
 
 /** The conversation as the backend holds it, and the card its answer is paused on. */
-export type PaneHistory = { messages: ChatMessage[]; pendingSuggestionId: string | null };
+export type PaneHistory = { threadId: string | null; messages: ChatMessage[]; pendingSuggestionId: string | null };
 
-const EMPTY: PaneHistory = { messages: [], pendingSuggestionId: null };
+const EMPTY: PaneHistory = { threadId: null, messages: [], pendingSuggestionId: null };
+
+/**
+ * The conversation the pane shows, chosen under a document key: `threadId` null is a new
+ * chat not started yet. Under another key nothing is chosen, so the latest is shown.
+ */
+type Choice = { url: string; threadId: string | null };
 
 const inWord = () => typeof Office !== 'undefined' && !!Office.context?.document;
 
@@ -47,16 +50,20 @@ function messageText(message: AppendMessage): string {
 }
 
 /**
- * The runtime for the pane's one conversation about this document.
+ * The runtime for the pane's conversation about this document.
  *
  * Built like the /chat page's (`components/chat/chat-assistant.tsx`): the history is
  * the backend's, the turn in flight is accumulated from the stream and replaced by the
- * server's copy once it ends. There is no thread list: one conversation per document,
- * which `clear` sets aside.
+ * server's copy once it ends.
  *
- * The document goes with a message only when it changed since it was last sent in
- * this conversation. After a reload nothing is known to have been sent, so the first
- * message sends it again.
+ * The pane says which conversation it shows, and the backend keeps no other notion of
+ * one: opened afresh, the pane shows the one with the most recent message, `newChat`
+ * shows an empty one that its first message starts, and `open` shows any of the
+ * earlier ones (`past-conversations.tsx` lists them). Every message and resume names the
+ * conversation shown, so another pane on the same document never moves it.
+ *
+ * The document goes with a message only when this pane already sent the same copy to
+ * the same conversation. A new chat, another conversation or a reload sends it again.
  *
  * An answer can pause on its card (the agent's `ask_to_apply`): the stream ends with an
  * `interrupt`, the history names the card it waits on, and `resume` carries the answer
@@ -71,16 +78,17 @@ export function useWordChatRuntime(
 ) {
   const { email, authorize, expire } = session;
   const queryClient = useQueryClient();
-  const keyFor = (url: string) => ['addin-chat', email, url] as const;
-  const queryKey = useMemo(() => ['addin-chat', email, documentUrl] as const, [email, documentUrl]);
+  const keyFor = (url: string, threadId: string | null | undefined) =>
+    ['addin-chat', email, url, threadId === undefined ? 'latest' : (threadId ?? 'new')] as const;
 
-  const fetchHistory = async (url: string = documentUrl): Promise<PaneHistory> => {
+  const fetchHistory = async (url: string, threadId: string | null): Promise<PaneHistory> => {
     try {
       const history = await getThreadApiMicrosoftWordChatThreadGet({
-        query: { url },
+        query: threadId ? { url, thread_id: threadId } : { url },
         headers: { Authorization: await authorize() },
       });
       return {
+        threadId: history.thread_id ?? null,
         messages: history.messages as ChatMessage[],
         pendingSuggestionId: history.pending_suggestion_id ?? null,
       };
@@ -90,26 +98,52 @@ export function useWordChatRuntime(
     }
   };
 
-  const history = useQuery({ queryKey, queryFn: () => fetchHistory(), staleTime: Infinity, retry: false });
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const chosen = choice?.url === documentUrl ? choice.threadId : undefined;
+  const history = useQuery({
+    queryKey: keyFor(documentUrl, chosen),
+    queryFn: () => (chosen === null ? EMPTY : fetchHistory(documentUrl, chosen ?? null)),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const threadId = chosen !== undefined ? chosen : (history.data?.threadId ?? null);
   const [inflight, setInflight] = useState<ChatMessage[]>([]);
   const [isRunning, setIsRunning] = useState(false);
   // The card the answer was paused on while it carries on, null when it is not.
   const [resumedCard, setResumedCard] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const sentRef = useRef<string | null>(null);
+  // The document this pane last sent, and to which conversation.
+  const sentRef = useRef<{ threadId: string; fingerprint: string } | null>(null);
 
   const messages = useMemo(() => [...(history.data?.messages ?? []), ...inflight], [history.data, inflight]);
   const threadMessages = useExternalMessageConverter({ callback: convertChatMessage, messages, isRunning });
 
   /**
+   * Show this conversation from now on, with the copy just read. Shown even when it could
+   * not be read: the next message must still go there, not start another. Its local turn
+   * then stays on screen over what the pane already had of it: kept under its id, or
+   * shown as the latest when the pane opened on it.
+   */
+  const show = (url: string, shown: string, stored: PaneHistory | null) => {
+    const onScreen = history.data?.threadId === shown ? history.data : undefined;
+    queryClient.setQueryData<PaneHistory>(
+      keyFor(url, shown),
+      (old) => stored ?? old ?? onScreen ?? { ...EMPTY, threadId: shown },
+    );
+    setChoice({ url, threadId: shown });
+  };
+
+  /**
    * Stream one run of the agent into the thread: a new message, or the rest of a paused
-   * answer. The stored copy replaces the local one once it ends, as on /chat.
+   * answer. The stored copy of the conversation it ran in (`ranOn`, none when it never
+   * started one) replaces the local one once it ends, as on /chat.
    */
   const run = async (
     turn: TurnAccumulator,
     open: (signal: AbortSignal) => Promise<AsyncGenerator<ChatStreamEvent>>,
     shown: (turn: TurnAccumulator) => ChatMessage[],
-    url: string = documentUrl,
+    url: string,
+    ranOn: () => string | null,
   ) => {
     const controller = new AbortController();
     abortRef.current = controller;
@@ -132,8 +166,9 @@ export function useWordChatRuntime(
     } finally {
       // As on /chat: the stored turn replaces the local one in a single render, and
       // after a failure only the assistant side, with its status, stays local.
-      const stored = await fetchHistory(url).catch(() => null);
-      if (stored) queryClient.setQueryData(keyFor(url), stored);
+      const thread = ranOn();
+      const stored = thread ? await fetchHistory(url, thread).catch(() => null) : null;
+      if (thread) show(url, thread, stored);
       setInflight(completed && stored ? [] : stored ? turn.assistantMessages : shown(turn));
       setIsRunning(false);
     }
@@ -143,13 +178,16 @@ export function useWordChatRuntime(
     const text = messageText(message);
     const user = userMessage(text, []);
     const url = currentDocumentUrl();
-    // Another key is another conversation, which has not been sent this document.
-    if (url !== documentUrl) sentRef.current = null;
+    // Under another key the backend knows another document, with conversations of its own.
+    const sendTo = url === documentUrl ? threadId : null;
+    // The conversation the message went to: a new one is named as the answer starts.
+    let ranOn = sendTo;
     await run(
       new TurnAccumulator(user),
       async (signal) => {
         const { document, selection } = await readPane();
-        const changed = !!document && document.fingerprint !== sentRef.current;
+        const sent = sentRef.current;
+        const known = !!sendTo && sent?.threadId === sendTo && sent.fingerprint === document?.fingerprint;
         const authorization = await authorize();
         const open = (withDocument: boolean) =>
           streamWordChatTurn({
@@ -159,19 +197,29 @@ export function useWordChatRuntime(
             messageId: user.id,
             document: withDocument ? document?.file : undefined,
             selection,
+            threadId: sendTo,
+            onThread: (id) => {
+              ranOn = id;
+            },
             signal,
           });
-        return markSent(withDocumentOnRequest(open, changed, !!document), document);
+        return markSent(withDocumentOnRequest(open, !!document && !known, !!document), document, () => ranOn);
       },
       (turn) => turn.messages,
       url,
+      () => ranOn,
     );
   };
 
   /** The document is mounted before the first event, so from then on it counts as sent. */
-  async function* markSent(events: AsyncGenerator<ChatStreamEvent>, document: PaneDocument | null) {
+  async function* markSent(
+    events: AsyncGenerator<ChatStreamEvent>,
+    document: PaneDocument | null,
+    ranOn: () => string | null,
+  ) {
     for await (const event of events) {
-      if (document) sentRef.current = document.fingerprint;
+      const thread = ranOn();
+      if (document && thread) sentRef.current = { threadId: thread, fingerprint: document.fingerprint };
       yield event;
     }
   }
@@ -180,31 +228,44 @@ export function useWordChatRuntime(
   const resume = async () => {
     // The question is already stored; only the agent's side of the rest is shown.
     const placeholder = userMessage('', []);
+    // Only a conversation that exists can be paused on a card.
+    const paused = threadId;
+    if (!paused) return;
     setResumedCard(history.data?.pendingSuggestionId ?? '');
     try {
       await run(
         new TurnAccumulator(placeholder),
-        async (signal) => streamWordChatResume({ authorization: await authorize(), url: documentUrl, signal }),
+        async (signal) =>
+          streamWordChatResume({ authorization: await authorize(), url: documentUrl, threadId: paused, signal }),
         (turn) => turn.assistantMessages,
+        documentUrl,
+        () => paused,
       );
     } finally {
       setResumedCard(null);
     }
   };
 
-  const clear = useMutation({
-    mutationFn: async () =>
-      clearThreadApiMicrosoftWordChatThreadClearPost({
-        body: { url: documentUrl },
-        headers: { Authorization: await authorize() },
+  /** Show an empty conversation; its first message starts it. */
+  const newChat = () => {
+    setInflight([]);
+    setChoice({ url: documentUrl, threadId: null });
+  };
+
+  /** Show an earlier conversation about this document, read afresh: other panes may have added to it. */
+  const open = useMutation({
+    mutationFn: (id: string) =>
+      queryClient.fetchQuery({
+        queryKey: keyFor(documentUrl, id),
+        queryFn: () => fetchHistory(documentUrl, id),
+        staleTime: 0,
+        retry: false,
       }),
-    onSuccess: () => {
+    onSuccess: (_stored, id) => {
+      // Another pane may have sent it another copy of the document since this one did.
       sentRef.current = null;
       setInflight([]);
-      queryClient.setQueryData(queryKey, EMPTY);
-    },
-    onError: (error) => {
-      if (isApiError(error, 401)) expire();
+      setChoice({ url: documentUrl, threadId: id });
     },
   });
 
@@ -217,7 +278,10 @@ export function useWordChatRuntime(
   });
   return {
     runtime,
-    clear,
+    /** The conversation the pane shows, once there is one. */
+    threadId,
+    newChat,
+    open,
     resume,
     resuming: resumedCard !== null,
     resumedCard: resumedCard || null,

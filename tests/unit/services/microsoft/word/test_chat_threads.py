@@ -41,6 +41,7 @@ def thread(keys: list[str], last_turn: datetime = NOW) -> MicrosoftWordChatThrea
 def session_listing(rows: list[Any]) -> Any:
     result = MagicMock()
     result.scalars.return_value.all.return_value = rows
+    result.scalars.return_value.first.return_value = rows[0] if rows else None
     session = MagicMock()
     session.execute = AsyncMock(return_value=result)
     session.__aenter__ = AsyncMock(return_value=session)
@@ -82,21 +83,38 @@ class TestRecognisingTheDocument:
         assert chat_threads.document_name(url) == "v3 CERN for AI.docx"
 
 
-class TestFindingTheCurrentThread:
+class TestFindingAThread:
     @pytest.mark.asyncio
-    async def test_it_is_found_under_any_url_form_word_reports(self) -> None:
-        mine = thread([f"guid:{GUID}", *chat_threads.thread_keys(PATH_URL)])
-        other = thread(["guid:00000000-0000-0000-0000-000000000000"])
-        session = session_listing([other, mine])
+    async def test_one_named_is_the_owners_and_about_this_document(self) -> None:
+        # Which keys match is Postgres's to decide (``?|``): the integration tests run it.
+        mine = thread(chat_threads.thread_keys(PATH_URL))
+        session = session_listing([mine])
         with patch.object(chat_threads, "get_async_db_session", return_value=session):
-            found = await chat_threads.current(ANA, VIEWER_URL)
+            found = await chat_threads.find(ANA, VIEWER_URL, mine.id)
 
         assert found is mine
         sql = str(session.execute.await_args.args[0]).lower()
-        assert "owner_oid" in sql and "owner_tid" in sql and "cleared_at is null" in sql
+        assert "owner_oid" in sql and "owner_tid" in sql and "?|" in sql
+        assert "microsoft_word_chat_threads.id =" in sql
 
     @pytest.mark.asyncio
-    async def test_none_when_no_thread_is_about_this_document(self) -> None:
-        session = session_listing([thread(["guid:other"])])
+    async def test_the_latest_is_the_one_with_the_most_recent_message(self) -> None:
+        session = session_listing([])
         with patch.object(chat_threads, "get_async_db_session", return_value=session):
-            assert await chat_threads.current(ANA, PATH_URL) is None
+            assert await chat_threads.latest(ANA, PATH_URL) is None
+
+        sql = str(session.execute.await_args.args[0]).lower()
+        assert "owner_oid" in sql and "?|" in sql
+        assert "order by microsoft_word_chat_threads.last_turn_at desc" in sql
+
+
+class TestTitlingAConversation:
+    def test_its_first_message_on_one_line(self) -> None:
+        assert chat_threads.title_from("  What does\nthis   conclude? ") == (
+            "What does this conclude?"
+        )
+
+    def test_a_long_message_is_cut_short(self) -> None:
+        title = chat_threads.title_from("word " * 40)
+
+        assert len(title) == chat_threads.MAX_TITLE_LENGTH and title.endswith("…")

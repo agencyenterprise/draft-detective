@@ -1,12 +1,15 @@
 """Unit tests for the view_image tool."""
 
 import base64
+import io
+import os
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
 from langchain_core.messages import AIMessage, ToolMessage
+from PIL import Image
 
 from lib.agents.tools.view_image import (
     MAX_IMAGE_BYTES,
@@ -14,6 +17,7 @@ from lib.agents.tools.view_image import (
     redact_image_blocks,
     view_image,
     view_image_for_conversation,
+    view_image_for_project,
 )
 from lib.models.file import FileRole
 
@@ -160,6 +164,35 @@ class TestViewImage:
         assert "too large" in result
 
     @pytest.mark.asyncio
+    async def test_a_large_image_is_scaled_down_to_what_a_request_can_carry(
+        self, tmp_path
+    ):
+        buffer = io.BytesIO()
+        Image.frombytes("RGB", (300, 300), os.urandom(270_000)).save(buffer, "PNG")
+        file = _image_file(tmp_path)
+        (tmp_path / "image.png").write_bytes(buffer.getvalue())
+        with (
+            _patched_lookup(file),
+            patch("lib.agents.tools.view_image.MAX_SENT_IMAGE_BYTES", 150_000),
+        ):
+            result = await view_image.coroutine(str(IMAGE_ID), _runtime())
+
+        assert isinstance(result, list)
+        assert result[0]["mime_type"] == "image/jpeg", "the type of what is sent"
+        assert len(base64.b64decode(result[0]["data"])) <= 150_000
+
+    @pytest.mark.asyncio
+    async def test_a_large_image_that_cannot_be_scaled_down_is_refused(self, tmp_path):
+        with (
+            _patched_lookup(_image_file(tmp_path)),
+            patch("lib.agents.tools.view_image.MAX_SENT_IMAGE_BYTES", 8),
+        ):
+            result = await view_image.coroutine(str(IMAGE_ID), _runtime())
+
+        assert isinstance(result, str)
+        assert "too large" in result
+
+    @pytest.mark.asyncio
     async def test_oversized_file_on_disk_is_refused_despite_small_metadata(
         self, tmp_path
     ):
@@ -278,5 +311,31 @@ class TestOwnership:
             result = await view_image_for_conversation(CONVERSATION_ID).coroutine(
                 str(IMAGE_ID)
             )
+
+        assert isinstance(result, str) and result.startswith("Error: no document image")
+
+    @pytest.mark.asyncio
+    async def test_a_live_report_reads_its_projects_image(self, tmp_path):
+        tool = view_image_for_project(PROJECT_ID)
+        with _patched_lookup(_image_file(tmp_path)):
+            result = await tool.coroutine(f"draftdetective://{IMAGE_ID}?w=4&h=3")
+
+        assert tool.name == "view_image"
+        assert result[0]["data"] == base64.b64encode(PNG_BYTES).decode()
+
+    @pytest.mark.parametrize(
+        "owner",
+        [
+            {"project_id": uuid.uuid4(), "conversation_id": None},
+            {"project_id": None, "conversation_id": CONVERSATION_ID},
+        ],
+        ids=["another project's", "a conversation's"],
+    )
+    @pytest.mark.asyncio
+    async def test_a_live_report_cannot_read_an_image_its_project_does_not_own(
+        self, tmp_path, owner
+    ):
+        with _patched_lookup(_image_file(tmp_path, **owner)):
+            result = await view_image_for_project(PROJECT_ID).coroutine(str(IMAGE_ID))
 
         assert isinstance(result, str) and result.startswith("Error: no document image")

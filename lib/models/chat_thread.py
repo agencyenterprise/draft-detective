@@ -2,7 +2,14 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, String
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Field, SQLModel
 
@@ -55,6 +62,21 @@ class ChatThread(SQLModel, table=True):
             nullable=False,
         ),
         description="Owner of the thread",
+    )
+    project_id: uuid.UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            UUID(as_uuid=True),
+            # ``projects.service.delete_project`` deletes the conversations first,
+            # with their checkpoints; the cascade catches any it didn't.
+            ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=True,
+            index=True,
+        ),
+        description=(
+            "The project the conversation belongs to, if any: a live report's agent "
+            "talks in a conversation of its project. A project can hold several."
+        ),
     )
     kind: ChatThreadKind = Field(
         default=ChatThreadKind.CHAT,

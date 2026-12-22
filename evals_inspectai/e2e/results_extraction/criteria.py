@@ -8,10 +8,6 @@ figure or a fixed-seed simulation as a gap.
 
 from evals_inspectai.common.simple_deep_agent_types import AgentCheckResult
 
-# Grader for the judged criteria, pinned per suite rather than inherited, so
-# changing this suite's judge does not silently re-grade any other.
-GRADER_MODEL = "openai/gpt-5.4"
-
 SHARED_CRITERIA: dict[str, str] = {
     "classification_grounded": (
         "Each result's rationale is grounded in what the document supplies: it names the "

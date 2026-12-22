@@ -4,14 +4,18 @@ import logging
 import uuid
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
 from lib.models.workflow_progress import ProgressLevel, WorkflowProgress
-from lib.models.workflow_run import WorkflowRun, WorkflowRunType
+from lib.models.workflow_run import (
+    ACTIVE_WORKFLOW_RUN_STATUSES,
+    WorkflowRun,
+    WorkflowRunType,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -154,20 +158,21 @@ async def increment_and_complete_if_done(progress_id: uuid.UUID) -> bool:
 async def cancel_workflow_progress(
     project_id: uuid.UUID,
     workflow_type: WorkflowRunType,
-    only_run_id: uuid.UUID | None = None,
+    ending_run_id: uuid.UUID,
 ) -> None:
     """
-    Mark all incomplete progress entries for a project + workflow type as completed.
+    Mark the ending run's incomplete progress entries as completed, along with
+    any left behind by earlier runs of the same project and workflow type.
 
-    Called when a workflow run is cancelled or failed. Clears progress across all
-    runs for the same project and workflow type so that stuck entries from previous
-    runs are also resolved, not just those belonging to the run being ended.
+    Called when a workflow run is cancelled or failed. Entries stuck from runs
+    that have already ended are swept up too, but another run of the type that
+    is still active (one running while this one waited in the queue behind it,
+    or an independent run beside it) keeps its progress.
 
     Args:
         project_id: ID of the project whose workflow run is being ended
         workflow_type: Type of the workflow run being ended
-        only_run_id: Clear only this run's entries, for a workflow whose runs
-            go on side by side, where the others' progress is still live
+        ending_run_id: ID of the workflow run being ended
     """
     async with get_async_db_session() as session:
         stmt = (
@@ -180,10 +185,12 @@ async def cancel_workflow_progress(
                 col(WorkflowRun.project_id) == project_id,
                 col(WorkflowRun.type) == workflow_type,
                 col(WorkflowProgress.completed_at).is_(None),
+                or_(
+                    col(WorkflowProgress.workflow_run_id) == ending_run_id,
+                    col(WorkflowRun.status).not_in(ACTIVE_WORKFLOW_RUN_STATUSES),
+                ),
             )
         )
-        if only_run_id is not None:
-            stmt = stmt.where(col(WorkflowProgress.workflow_run_id) == only_run_id)
         result = await session.execute(stmt)
         incomplete = result.scalars().all()
 

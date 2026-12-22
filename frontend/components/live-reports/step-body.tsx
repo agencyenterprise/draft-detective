@@ -12,9 +12,14 @@ import {
   type FileLink,
   type Step,
 } from './live-report-state';
-import { MapChecks } from './map-checks';
-import { mapChecks } from './reasoning-map';
-import { intakeTime } from './run-step';
+import Link from 'next/link';
+import { UserRole } from '@/lib/generated-api';
+import { useUserMe } from '@/lib/hooks/use-user-me';
+import { mapProgress } from '@/components/reasoning-map/queries';
+import { MapFailure } from '@/components/reasoning-map/map-failure';
+import { MapView } from '@/components/reasoning-map/map-view';
+import { mapJson } from './reasoning-map';
+import { stalledAction } from './start-report';
 import { Doc, ResearchProgress, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
 
@@ -28,6 +33,7 @@ interface StepBodyProps {
 
 export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
   const { files } = report;
+  const { data: user } = useUserMe();
   if (step === 'upload') {
     // A finished upload shows what was uploaded; only the current one is a drop zone.
     if (report.step !== 'upload') return <UploadedReport name={report.title} />;
@@ -38,7 +44,21 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
         </Notice>
       );
     }
-    return <UploadBox disabled={report.working} onFile={onStart} />;
+    // A start the page didn't finish: its report is in the project, nothing was sent.
+    if (report.projectId && !report.working) {
+      const action = stalledAction(report.readState);
+      if (action === 'wait') return <Working label="Reading the report…" />;
+      if (action === 'start') {
+        return <Notice>The report has been read, but the live report didn&apos;t start. Start it now.</Notice>;
+      }
+      return (
+        <Notice>
+          {report.readState === 'missing' ? 'The report never finished uploading.' : "The report couldn't be read."}{' '}
+          Delete this live report, and start a new one from a PDF or DOCX that opens.
+        </Notice>
+      );
+    }
+    return <UploadBox disabled={report.working} label={report.starting} onFile={onStart} />;
   }
   if (step === 'research') {
     const items = report.research;
@@ -89,16 +109,31 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
     );
   }
   const content = fileContent(files, FILE_OF[step]);
-  if (!content) return <Working label="Writing…" />;
   if (step === 'map') {
-    const { decisions, findings } = mapChecks(files, intakeTime(files));
+    const { chosen, item, detail, running } = report.map;
+    if (running && item) return <Working label={mapProgress(item)} />;
+    if (item?.run.status === 'failed') return <MapFailure item={item} />;
+    if (!detail || !content)
+      return item?.ready ? (
+        <Working label="Opening map…" />
+      ) : (
+        <Notice>{item?.run.failure_message ?? 'Mapping stopped before all checks finished. Retry to continue.'}</Notice>
+      );
     return (
-      <div className="flex flex-col gap-8">
-        <Doc markdown={content} onFileLink={onFileLink} />
-        <MapChecks decisions={decisions} findings={findings} onFileLink={onFileLink} />
-      </div>
+      <>
+        <div className="flex justify-between text-muted-foreground text-sm">
+          <span>{chosen?.reused ? 'Reused a matching map' : 'Checked against the document'}</span>
+          {user?.role === UserRole.Admin && chosen && (
+            <Link className="underline" href={`/projects/${report.projectId}/reasoning-map?run=${chosen.run_id}`}>
+              Open project map
+            </Link>
+          )}
+        </div>
+        <MapView key={chosen?.run_id} markdown={content} json={mapJson(files)} />
+      </>
     );
   }
+  if (!content) return <Working label="Writing…" />;
   return <Doc markdown={content} onFileLink={onFileLink} />;
 }
 
@@ -139,8 +174,15 @@ function UploadedReport({ name }: { name: string | null }) {
   );
 }
 
-function UploadBox({ disabled, onFile }: { disabled: boolean; onFile: (file: File) => void }) {
-  if (disabled) return <Working label="Reading the report and writing the intake…" />;
+interface UploadBoxProps {
+  disabled: boolean;
+  /** What a starting report is doing (uploading, being read), before the agent starts. */
+  label: string | null;
+  onFile: (file: File) => void;
+}
+
+function UploadBox({ disabled, label, onFile }: UploadBoxProps) {
+  if (disabled) return <Working label={label ?? 'Reading the report and writing the intake…'} />;
   return (
     <label
       className="hover:bg-muted/40 flex cursor-pointer flex-col items-center gap-3 rounded-lg border border-dashed py-12 text-center"

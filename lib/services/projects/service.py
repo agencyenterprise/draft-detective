@@ -11,13 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
+from lib.models.chat_thread import ChatThread, ChatThreadKind
 from lib.models.file import UPLOADED_ROLES, File
-from lib.models.project import AccessLevel, FeedbackVisibility, Project
+from lib.models.project import AccessLevel, FeedbackVisibility, Project, ProjectKind
 from lib.models.user import User, UserRole
 from lib.models.workflow_run import (
     ACTIVE_WORKFLOW_RUN_STATUSES,
     WorkflowRun,
 )
+from lib.services import conversations
+from lib.services.chat.thread_state import delete_thread_state
 from lib.services.file_artifacts_service.file_artifacts_service import (
     FileArtifactsService,
 )
@@ -77,11 +80,16 @@ class UpdateProjectRequest(BaseModel):
 async def _last_group_by_severity(session: AsyncSession, user: User) -> bool:
     """The setting on the user's most recent own project, so a new one carries it on.
 
-    Projects shared with the user don't count. With no project yet, grouping is on.
+    Projects shared with the user don't count, nor live reports' projects. With no
+    project yet, grouping is on.
     """
     stmt = (
         select(col(Project.group_by_severity))
-        .where(col(Project.user_id) == user.id)
+        .where(
+            col(Project.user_id) == user.id,
+            # A live report's project takes the default and is never shown grouped.
+            col(Project.kind) == ProjectKind.REVIEW,
+        )
         .order_by(col(Project.created_at).desc())
         .limit(1)
     )
@@ -94,6 +102,7 @@ async def create_project(
     user: User,
     publication_date: date | None = None,
     group_by_severity: bool | None = None,
+    kind: ProjectKind = ProjectKind.REVIEW,
 ) -> Project:
     async with get_async_db_session() as session:
         if group_by_severity is None:
@@ -103,6 +112,7 @@ async def create_project(
             user_id=user.id,
             publication_date=publication_date,
             group_by_severity=group_by_severity,
+            kind=kind,
         )
         session.add(project)
         await session.commit()
@@ -111,8 +121,13 @@ async def create_project(
 
 
 def _user_projects_query(user: User, search: str | None) -> Select[tuple[Project]]:
-    """Projects owned by ``user``, narrowed by every whitespace-separated search term."""
-    stmt = select(Project).where(col(Project.user_id) == user.id)
+    """Projects owned by ``user``, narrowed by every whitespace-separated search term.
+
+    Live reports' projects are left out: the /live-reports page lists those.
+    """
+    stmt = select(Project).where(
+        col(Project.user_id) == user.id, col(Project.kind) == ProjectKind.REVIEW
+    )
     for term in (search or "").split():
         stmt = stmt.where(col(Project.title).ilike(f"%{term}%"))
     return stmt
@@ -141,6 +156,8 @@ async def _live_runs_by_project(
         .where(col(WorkflowRun.revision) == col(Project.current_revision))
         # Retired types have no manifest to render under, so they are hidden.
         .where(col(WorkflowRun.type).in_(available_workflow_type_values()))
+        # Map versions have their own history and status in the admin tab.
+        .where(col(WorkflowRun.type) != WorkflowRunType.REASONING_MAP)
         .order_by(col(WorkflowRun.created_at).asc())
     )
     for run in (await session.execute(stmt)).scalars().all():
@@ -455,6 +472,16 @@ async def create_new_revision(
             .where(col(Project.id) == project_id)
             .values(current_revision=new_revision)
         )
+        if project.kind == ProjectKind.LIVE_REPORT:
+            # The first turn attaches the source. A new revision needs its own
+            # conversation and intake. Keep previous turns and files intact.
+            await session.execute(
+                update(ChatThread)
+                .where(col(ChatThread.project_id) == project.id)
+                .where(col(ChatThread.kind) == ChatThreadKind.LIVE_REPORT)
+                .where(col(ChatThread.is_archived).is_(False))
+                .values(is_archived=True)
+            )
 
         await session.commit()
 
@@ -467,13 +494,33 @@ async def create_new_revision(
 
 
 async def delete_project(project_id: str, user: User) -> None:
+    """Delete a project, its files and the conversations in it."""
+
     await get_project_access(project_id, user=user, required_level=AccessLevel.WRITE)
 
     async with get_async_db_session() as session:
         project_stmt = select(Project).where(col(Project.id) == project_id)
         project = (await session.execute(project_stmt)).scalar_one()
+        # A conversation in the project can't outlive it (RESTRICT): its conversation
+        # row, and the thread with it, go first, in the same transaction.
+        conversations_in = (
+            (
+                await session.execute(
+                    select(col(ChatThread.id)).where(
+                        col(ChatThread.project_id) == project.id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for thread_id in conversations_in:
+            await conversations.remove(session, thread_id)
 
         await delete_project_files(project_id)
 
         await session.delete(project)
         await session.commit()
+    # What the conversations said lives in the checkpointer, outside the transaction.
+    for thread_id in conversations_in:
+        await delete_thread_state(str(thread_id))

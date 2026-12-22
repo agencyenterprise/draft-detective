@@ -19,7 +19,8 @@ def add_cors_middleware(app: FastAPI) -> None:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        # Expose Tus headers, and the download filename, so frontend can read them
+        # Expose Tus headers, the download filename, and the conversation a Word chat
+        # turn went to, so frontend can read them
         expose_headers=[
             "Content-Disposition",
             "Upload-Offset",
@@ -30,5 +31,6 @@ def add_cors_middleware(app: FastAPI) -> None:
             "Tus-Extension",
             "Tus-Max-Size",
             "Location",
+            "X-Thread-Id",
         ],
     )

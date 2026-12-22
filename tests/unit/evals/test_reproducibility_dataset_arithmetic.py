@@ -226,3 +226,51 @@ def test_appendix_parameters_historical_yield_is_achievable(documents: dict[str,
         f"the document's own inflows and parameters yield {low:.1f} Ml/d, "
         f"but Table 1 reports {stated} Ml/d"
     )
+
+
+def test_web_retrievable_params_loss_sensitivity_follows_from_table_1(
+    documents: dict[str, str],
+) -> None:
+    """The site-specific loss results have to follow from Table 1's LCOEs.
+
+    Onshore wind carries no variable O&M in the cited ATB, so changing the loss
+    changes only net generation: each LCOE scales by (1 - default loss) / (1 - site
+    loss). The first version of this document gave values no single cost treatment
+    produces, and the agent under test spotted it.
+    """
+    doc = documents["web_retrievable_params"]
+    sites = ("Ridge A", "Plateau B", "Coastal C")
+    default = float(
+        _capture(
+            r"losses: the ([\d.]+)% combined default", doc, "the methods' default loss"
+        )
+    )
+    replaced = float(
+        _capture(
+            r"for the ([\d.]+)% default", doc, "the default the sensitivity replaces"
+        )
+    )
+    assert replaced == default, "the sensitivity must replace the methods' default loss"
+    baseline = {
+        site: float(
+            _capture(rf"\| {site} \|[^\n]*\| ([\d.]+) \|\n", doc, f"{site}'s LCOE")
+        )
+        for site in sites
+    }
+    losses = {
+        site: float(_capture(rf"([\d.]+)% for {site}", doc, f"{site}'s loss")) / 100
+        for site in sites
+    }
+    reported = [
+        float(x)
+        for x in _capture(
+            r"LCOE values of\s+([\d., and]+) USD/MWh", doc, "the loss-sensitivity LCOEs"
+        )
+        .replace(" and ", ", ")
+        .split(", ")
+    ]
+    limit = float(_capture(r"moves by less than ([\d.]+)", doc, "the stated movement"))
+    keep = 1 - default / 100
+    expected = [baseline[site] * keep / (1 - losses[site]) for site in sites]
+    assert reported == pytest.approx(expected, abs=0.006)
+    assert max(abs(r - baseline[s]) for r, s in zip(reported, sites)) < limit

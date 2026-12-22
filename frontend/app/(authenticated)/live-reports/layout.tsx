@@ -11,5 +11,5 @@ import { useParams } from 'next/navigation';
  */
 export default function LiveReportsLayout() {
   const { id } = useParams<{ id?: string }>();
-  return <LiveReportsView threadId={id ?? null} />;
+  return <LiveReportsView reportId={id ?? null} />;
 }

@@ -319,7 +319,7 @@ export type AccessLevel = (typeof AccessLevel)[keyof typeof AccessLevel];
 /**
  * ActiveUserItem
  *
- * A user's activity within the window.
+ * A user's activity within the window, per source they used.
  */
 export type ActiveUserItem = {
   /**
@@ -345,6 +345,18 @@ export type ActiveUserItem = {
    * Distinct projects the user ran assessments on
    */
   projects: number;
+  /**
+   * Word Conversations
+   *
+   * Word add-in conversations the user sent a message in, including ones started before the window
+   */
+  word_conversations: number;
+  /**
+   * Mcp Calls
+   *
+   * Tool calls the user's MCP clients made, failed ones included
+   */
+  mcp_calls: number;
   /**
    * Last Active At
    */
@@ -1008,6 +1020,28 @@ export type BaseMessage = {
 };
 
 /**
+ * Because
+ *
+ * Why a claim or recommendation follows from what it rests on.
+ */
+export type Because = {
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Basis
+   */
+  basis: 'stated' | 'inferred' | 'not explicit';
+  /**
+   * Where
+   *
+   * Where the report states the reason, when stated.
+   */
+  where?: string | null;
+};
+
+/**
  * BibliographyFieldValidationV2
  */
 export type BibliographyFieldValidationV2 = {
@@ -1124,6 +1158,18 @@ export type BodyStreamTurnApiMicrosoftWordChatThreadStreamPost = {
    */
   selection?: string | null;
   /**
+   * Thread Id
+   *
+   * The conversation the pane shows: One of GET /threads for the same document. Left out, see new_conversation.
+   */
+  thread_id?: string | null;
+  /**
+   * New Conversation
+   *
+   * Start a new conversation, when thread_id is left out. Without either, the message goes to the latest one, as a pane loaded before this contract expects.
+   */
+  new_conversation?: boolean;
+  /**
    * Document
    *
    * The .docx, when it changed since it was last sent in this thread. Left out, the agent keeps the copy it has.
@@ -1225,6 +1271,10 @@ export type ChatSkillResponse = {
  * ChatStreamRequest
  */
 export type ChatStreamRequest = {
+  /**
+   * Map Run Id
+   */
+  map_run_id?: string | null;
   /**
    * Message
    *
@@ -1339,6 +1389,12 @@ export type ChatThreadResponse = {
    */
   id: string;
   kind: ChatThreadKind;
+  /**
+   * Project Id
+   *
+   * The project the conversation belongs to: a live report's, for one.
+   */
+  project_id?: string | null;
   /**
    * Title
    */
@@ -1472,6 +1528,43 @@ export type CitationIssueItem = {
    */
   citation_to_file_mapping?: string | null;
   passage?: LocatedQuote | null;
+};
+
+/**
+ * Claim
+ */
+export type Claim = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   *
+   * The report's sentence, edits in brackets.
+   */
+  text: string;
+  /**
+   * Computed by code.
+   */
+  lines?: Lines | null;
+  /**
+   * Section
+   *
+   * The heading the sentence is under.
+   */
+  section: string;
+  /**
+   * Anchor
+   *
+   * The report's words this item comes from, copied verbatim: the sentence (or consecutive sentences), or a table's or figure's title.
+   */
+  anchor: string;
+  /**
+   * Rests On
+   */
+  rests_on?: Array<string>;
+  because: Because;
 };
 
 /**
@@ -1641,6 +1734,10 @@ export type CreateProjectRequest = {
    * Present issues by severity. Defaults to the user's last project.
    */
   group_by_severity?: boolean | null;
+  /**
+   * What the project is for: a live report's project stays out of the project list.
+   */
+  kind?: ProjectKind;
 };
 
 /**
@@ -1671,6 +1768,217 @@ export type CreateThreadRequest = {
    * Which agent the thread talks to; fixed for the thread's life.
    */
   kind?: ChatThreadKind;
+};
+
+/**
+ * DashboardFailedRun
+ *
+ * One failed run, with what is known about its document.
+ */
+export type DashboardFailedRun = {
+  /**
+   * Run Id
+   */
+  run_id: string;
+  /**
+   * Workflow Type
+   */
+  workflow_type: string;
+  /**
+   * Workflow Name
+   */
+  workflow_name: string;
+  /**
+   * Created At
+   */
+  created_at: Date;
+  /**
+   * Started At
+   *
+   * NULL when the run failed before it ever started
+   */
+  started_at: Date | null;
+  /**
+   * Failed At
+   */
+  failed_at: Date | null;
+  reason: WorkflowRunFailureReason | null;
+  /**
+   * Message
+   */
+  message: string | null;
+  /**
+   * Signature
+   */
+  signature: string;
+  /**
+   * Cause Key
+   *
+   * The `key` of the cause the run belongs to
+   */
+  cause_key: string;
+  /**
+   * Model
+   *
+   * The model chosen for the run; NULL means the default model
+   */
+  model: string | null;
+  /**
+   * User Name
+   */
+  user_name: string | null;
+  /**
+   * User Email
+   */
+  user_email: string | null;
+  /**
+   * Document Type
+   *
+   * MIME type of the main document
+   */
+  document_type: string | null;
+  /**
+   * Document Bytes
+   */
+  document_bytes: number | null;
+  /**
+   * Document Characters
+   *
+   * Length of the main document's text, NULL when it has none
+   */
+  document_characters: number | null;
+  /**
+   * Estimated Pages
+   */
+  estimated_pages: number | null;
+};
+
+/**
+ * DashboardFailedRunsResponse
+ *
+ * The failed runs matching a filter, newest first.
+ */
+export type DashboardFailedRunsResponse = {
+  /**
+   * Matching
+   *
+   * Failed runs that match, among the ones the causes were grouped from (see `causes_cover`)
+   */
+  matching: number;
+  /**
+   * Runs
+   *
+   * The most recent of them, capped
+   */
+  runs: Array<DashboardFailedRun>;
+};
+
+/**
+ * DashboardFailureCause
+ *
+ * Failed runs that share a reason and the first line of their message.
+ */
+export type DashboardFailureCause = {
+  /**
+   * Key
+   *
+   * Identifies the cause: pass it as `cause_key` to `/api/admin/dashboard/failures/runs` for its runs
+   */
+  key: string;
+  /**
+   * Why the run was failed. NULL on runs failed before reasons were recorded
+   */
+  reason: WorkflowRunFailureReason | null;
+  /**
+   * Signature
+   *
+   * The message's first line with ids, numbers and paths masked, so the same error on different runs groups together
+   */
+  signature: string;
+  /**
+   * Example Message
+   *
+   * The full message of the run in the group that failed last
+   */
+  example_message: string | null;
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Last Seen At
+   *
+   * When the group's latest run failed (or was created, if it has no end time)
+   */
+  last_seen_at: Date;
+  /**
+   * Workflow Counts
+   *
+   * Failed runs in this group per workflow type slug
+   */
+  workflow_counts: {
+    [key: string]: number;
+  };
+};
+
+/**
+ * DashboardFailuresResponse
+ *
+ * Why runs failed in the window.
+ */
+export type DashboardFailuresResponse = {
+  /**
+   * Period Days
+   */
+  period_days: number;
+  /**
+   * Period Start
+   */
+  period_start: Date;
+  /**
+   * Period End
+   */
+  period_end: Date;
+  /**
+   * Cache Ttl Seconds
+   */
+  cache_ttl_seconds: number;
+  /**
+   * Characters Per Page
+   *
+   * The page estimate divides a document's text length by this
+   */
+  characters_per_page: number;
+  /**
+   * Total Failed
+   */
+  total_failed: number;
+  /**
+   * Causes
+   *
+   * Most frequent first
+   */
+  causes: Array<DashboardFailureCause>;
+  /**
+   * Causes Cover
+   *
+   * How many failed runs the causes were grouped from: the most recent ones, up to a cap. Less than `total_failed` only in a window with more failures than the cap
+   */
+  causes_cover: number;
+  /**
+   * Size Buckets
+   *
+   * Every run in the window by document size, smallest first
+   */
+  size_buckets: Array<DashboardSizeBucket>;
+  /**
+   * Size Buckets By Workflow
+   *
+   * The same breakdown per workflow type slug, for the workflow types that ran in the window
+   */
+  size_buckets_by_workflow: {
+    [key: string]: Array<DashboardSizeBucket>;
+  };
 };
 
 /**
@@ -1722,6 +2030,65 @@ export type DashboardIgnoredUser = {
 };
 
 /**
+ * DashboardSizeBucket
+ *
+ * Runs on documents of one size range, and how many of them failed.
+ */
+export type DashboardSizeBucket = {
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Min Pages
+   *
+   * Inclusive; NULL for runs without text
+   */
+  min_pages: number | null;
+  /**
+   * Max Pages
+   *
+   * Exclusive; NULL when unbounded
+   */
+  max_pages: number | null;
+  /**
+   * Runs
+   */
+  runs: number;
+  /**
+   * Failed
+   */
+  failed: number;
+};
+
+/**
+ * DataSource
+ *
+ * A dataset or series derived facts come from; anchored when the report names
+ * it in a sentence worth pointing to.
+ */
+export type DataSource = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   *
+   * The report's sentence, edits in brackets.
+   */
+  text: string;
+  /**
+   * Computed by code.
+   */
+  lines?: Lines | null;
+  /**
+   * Anchor
+   */
+  anchor?: string | null;
+};
+
+/**
  * DeepAgentResult
  *
  * Result stored in the workflow state: the markdown report and the issues
@@ -1736,6 +2103,22 @@ export type DeepAgentResult = {
    * Report Markdown
    */
   report_markdown?: string;
+};
+
+/**
+ * Derived
+ *
+ * A fact the authors inferred: by what method, over which data.
+ */
+export type Derived = {
+  /**
+   * Method
+   */
+  method: string;
+  /**
+   * Data
+   */
+  data: Array<string>;
 };
 
 /**
@@ -1979,6 +2362,58 @@ export type ExtractedReference = {
    * 1-indexed ending line number in the markdown
    */
   end_line?: number | null;
+};
+
+/**
+ * Fact
+ *
+ * Evidence a claim rests on: a sentence the report states (``quote``), or a
+ * sentence of the mapper's own reporting a table's or figure's figures (``table``,
+ * ``figure``) or the values a figure's image labels (``image``), anchored to its
+ * title and named by its ``label``.
+ */
+export type Fact = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   *
+   * The report's sentence, edits in brackets.
+   */
+  text: string;
+  /**
+   * Computed by code.
+   */
+  lines?: Lines | null;
+  /**
+   * Section
+   *
+   * The heading the sentence is under.
+   */
+  section: string;
+  /**
+   * Anchor
+   *
+   * The report's words this item comes from, copied verbatim: the sentence (or consecutive sentences), or a table's or figure's title.
+   */
+  anchor: string;
+  /**
+   * Kind
+   */
+  kind?: 'quote' | 'table' | 'figure' | 'image';
+  /**
+   * Label
+   *
+   * The table or figure the fact reports, as the report numbers it ("Table 2", "Figure 1"): set for a table or figure fact whose title is numbered, and always for an image fact.
+   */
+  label?: string | null;
+  derived?: Derived | null;
+  /**
+   * Cited
+   */
+  cited?: string | null;
 };
 
 /**
@@ -2947,6 +3382,22 @@ export type LineRange = {
 };
 
 /**
+ * Lines
+ *
+ * Where an anchor sits in the report, 1-indexed and inclusive.
+ */
+export type Lines = {
+  /**
+   * Start
+   */
+  start: number;
+  /**
+   * End
+   */
+  end: number;
+};
+
+/**
  * LinkReferenceFileRequest
  *
  * Request body for linking an already-uploaded file to a reference.
@@ -2977,6 +3428,18 @@ export type LinkReferenceFileResponse = {
 };
 
 /**
+ * LiveReportDocumentResponse
+ */
+export type LiveReportDocumentResponse = {
+  /**
+   * State
+   *
+   * Where the report stands in its project: missing (never fully uploaded), reading, failed (couldn't be read) or ready.
+   */
+  state: 'missing' | 'reading' | 'failed' | 'ready';
+};
+
+/**
  * LiveReportFileResponse
  *
  * One of the files, as it stands now. ``name`` is relative to the live
@@ -3000,27 +3463,27 @@ export type LiveReportFileResponse = {
 };
 
 /**
- * LlmHealth
+ * LiveReportSummary
+ *
+ * A live report as the list shows it: its project, and its latest activity.
  */
-export type LlmHealth = {
+export type LiveReportSummary = {
   /**
-   * Status
+   * Id
    */
-  status: 'healthy' | 'unhealthy';
+  id: string;
   /**
-   * Checked At
+   * Title
    */
-  checked_at: Date;
+  title: string;
   /**
-   * Checked
-   *
-   * How many models were pinged. Zero means every model was skipped.
+   * Last Updated At
    */
-  checked: number;
+  last_updated_at: Date;
   /**
-   * Models
+   * Is Running
    */
-  models: Array<ModelCheck>;
+  is_running: boolean;
 };
 
 /**
@@ -3089,6 +3552,127 @@ export type LogDayInfo = {
 };
 
 /**
+ * MapContext
+ */
+export type MapContext = {
+  /**
+   * Scope
+   */
+  scope?: string;
+  /**
+   * Audience
+   */
+  audience?: string;
+  /**
+   * Answers
+   */
+  answers?: {
+    [key: string]: string;
+  };
+};
+
+/**
+ * MapConversation
+ */
+export type MapConversation = {
+  /**
+   * Messages
+   */
+  messages: Array<{
+    [key: string]: unknown;
+  }>;
+};
+
+/**
+ * MapDetail
+ */
+export type MapDetail = {
+  result: MapResult;
+  /**
+   * Findings
+   */
+  findings: {
+    [key: string]: string;
+  };
+  cost: CostBreakdown | null;
+};
+
+/**
+ * MapRequest
+ */
+export type MapRequest = {
+  /**
+   * Revision
+   */
+  revision: number;
+  /**
+   * Regenerate
+   */
+  regenerate?: boolean;
+};
+
+/**
+ * MapResult
+ */
+export type MapResult = {
+  document_map: ReasoningMap;
+  /**
+   * Markdown
+   */
+  markdown: string;
+  /**
+   * Decisions
+   */
+  decisions: string;
+  /**
+   * Summary
+   */
+  summary: string;
+};
+
+/**
+ * MapRun
+ */
+export type MapRun = {
+  run: WorkflowRunPublic;
+  context: MapContext;
+  /**
+   * Parent Id
+   */
+  parent_id: string | null;
+  /**
+   * Model
+   */
+  model: string;
+  /**
+   * Checked
+   */
+  checked: number;
+  /**
+   * Total
+   */
+  total: number;
+  /**
+   * Ready
+   */
+  ready: boolean;
+};
+
+/**
+ * MapStart
+ */
+export type MapStart = {
+  /**
+   * Run Id
+   */
+  run_id: string;
+  /**
+   * Reused
+   */
+  reused: boolean;
+};
+
+/**
  * MatchSource
  *
  * How a reference-to-file match was created.
@@ -3124,62 +3708,6 @@ export type MetricWithDelta = {
    * Count within the window of equal length that preceded it
    */
   previous: number;
-};
-
-/**
- * ModelCheck
- */
-export type ModelCheck = {
-  /**
-   * Model
-   *
-   * The model ID as sent to the LLM endpoint.
-   */
-  model: string;
-  /**
-   * Kind
-   */
-  kind: 'chat' | 'embedding';
-  /**
-   * Status
-   */
-  status: 'ok' | 'error' | 'skipped';
-  /**
-   * Api Key
-   *
-   * Which configured key was used. Each distinct key gets its own entry.
-   */
-  api_key?: 'OPENAI_API_KEY' | 'MODEL_API_KEYS' | null;
-  /**
-   * Latency Ms
-   */
-  latency_ms?: number | null;
-  /**
-   * Error
-   *
-   * The exception class, e.g. NotFoundError.
-   */
-  error?: string | null;
-  /**
-   * Status Code
-   */
-  status_code?: number | null;
-  /**
-   * Error Code
-   *
-   * The provider's error code, e.g. DeploymentNotFound.
-   */
-  error_code?: string | null;
-  /**
-   * Request Id
-   */
-  request_id?: string | null;
-  /**
-   * Reason
-   *
-   * Why a model was skipped rather than pinged.
-   */
-  reason?: string | null;
 };
 
 /**
@@ -3333,6 +3861,10 @@ export type Project = {
    */
   feedback_visibility?: FeedbackVisibility | null;
   /**
+   * What the project is for; fixed when it is created
+   */
+  kind?: ProjectKind;
+  /**
    * Current Revision
    *
    * The current (latest) revision number for this project
@@ -3382,6 +3914,20 @@ export type ProjectDocument = {
    */
   authors?: string | null;
 };
+
+/**
+ * ProjectKind
+ *
+ * What a project is for, which decides where the app lists it.
+ */
+export const ProjectKind = { Review: 'review', LiveReport: 'live_report' } as const;
+
+/**
+ * ProjectKind
+ *
+ * What a project is for, which decides where the app lists it.
+ */
+export type ProjectKind = (typeof ProjectKind)[keyof typeof ProjectKind];
 
 /**
  * ProjectListItem
@@ -3585,6 +4131,144 @@ export type RawWorkflowStateResponse = {
 };
 
 /**
+ * ReasoningMap
+ */
+export type ReasoningMap = {
+  /**
+   * Report
+   *
+   * The report's path, as attached.
+   */
+  report: string;
+  /**
+   * Audience
+   */
+  audience?: string;
+  /**
+   * Notes
+   *
+   * Scope and reading notes, if any.
+   */
+  notes?: string;
+  /**
+   * Data
+   */
+  data?: Array<DataSource>;
+  /**
+   * Facts
+   */
+  facts?: Array<Fact>;
+  /**
+   * Claims
+   */
+  claims?: Array<Claim>;
+  /**
+   * Recommendations
+   */
+  recommendations?: Array<Recommendation>;
+};
+
+/**
+ * ReasoningMapConfig
+ */
+export type ReasoningMapConfig = {
+  /**
+   * Project Id
+   *
+   * The ID of the project that this workflow run should be associated with
+   */
+  project_id: string;
+  /**
+   * Openai Api Key
+   *
+   * The OpenAI API key to use for this workflow execution
+   */
+  openai_api_key?: string | null;
+  /**
+   * Publication Date
+   *
+   * Publication date of the document (YYYY-MM-DD format)
+   */
+  publication_date?: string | null;
+  /**
+   * Model
+   *
+   * LangChain model name with its provider (e.g. 'openai:gpt-6.1-sol') every agent in this run uses instead of its own. Only accepted when the server enables ALLOW_WORKFLOW_MODEL_OVERRIDE.
+   */
+  model?: string | null;
+  /**
+   * Type
+   */
+  type?: 'reasoning_map';
+  context?: MapContext;
+  /**
+   * Source Hash
+   */
+  source_hash?: string;
+  /**
+   * Version
+   */
+  version?: number;
+  /**
+   * Mapping Model
+   */
+  mapping_model?: string;
+  /**
+   * Parent Id
+   */
+  parent_id?: string | null;
+  /**
+   * Correction
+   */
+  correction?: string;
+  /**
+   * Report Thread Id
+   */
+  report_thread_id?: string | null;
+};
+
+/**
+ * ReasoningMapState
+ */
+export type ReasoningMapState = {
+  /**
+   * Errors
+   *
+   * Errors that occurred during the workflow execution.
+   */
+  errors?: Array<WorkflowError>;
+  /**
+   * Type
+   */
+  type?: 'reasoning_map';
+  config: ReasoningMapConfig;
+  draft?: ReasoningMap | null;
+  /**
+   * Targets
+   */
+  targets?: Array<string>;
+  /**
+   * Findings
+   */
+  findings?: {
+    [key: string]: string;
+  };
+  /**
+   * Messages
+   */
+  messages?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Usage
+   */
+  usage?: Array<{
+    [key: string]: unknown;
+  }>;
+  result?: MapResult | null;
+};
+
+/**
  * RecentWorkflowSelectionResponse
  *
  * The assessments a user picked most recently, for pre-checking the wizard.
@@ -3594,6 +4278,43 @@ export type RecentWorkflowSelectionResponse = {
    * Workflow Types
    */
   workflow_types: Array<WorkflowRunType>;
+};
+
+/**
+ * Recommendation
+ */
+export type Recommendation = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   *
+   * The report's sentence, edits in brackets.
+   */
+  text: string;
+  /**
+   * Computed by code.
+   */
+  lines?: Lines | null;
+  /**
+   * Section
+   *
+   * The heading the sentence is under.
+   */
+  section: string;
+  /**
+   * Anchor
+   *
+   * The report's words this item comes from, copied verbatim: the sentence (or consecutive sentences), or a table's or figure's title.
+   */
+  anchor: string;
+  /**
+   * Rests On
+   */
+  rests_on?: Array<string>;
+  because: Because;
 };
 
 /**
@@ -4116,6 +4837,56 @@ export type ReferenceValidationV2WorkflowConfig = {
    * Type
    */
   type?: 'reference_validation_v2';
+};
+
+/**
+ * ReportMap
+ */
+export type ReportMap = {
+  /**
+   * Intake Time
+   */
+  intake_time: string;
+  /**
+   * Revision
+   */
+  revision: number;
+  /**
+   * Run Id
+   */
+  run_id: string;
+  /**
+   * Approved
+   */
+  approved?: boolean;
+  /**
+   * Reused
+   */
+  reused?: boolean;
+};
+
+/**
+ * ReportMapRequest
+ */
+export type ReportMapRequest = {
+  /**
+   * Intake Time
+   */
+  intake_time: string;
+  /**
+   * Answers
+   */
+  answers?: {
+    [key: string]: string;
+  };
+  /**
+   * Current Id
+   */
+  current_id?: string | null;
+  /**
+   * Correction
+   */
+  correction?: string;
 };
 
 /**
@@ -4883,25 +5654,13 @@ export type ValidationError = {
 };
 
 /**
- * WordChatClearRequest
- */
-export type WordChatClearRequest = {
-  /**
-   * Url
-   *
-   * The document URL Word reports, or `unsaved:<id>` for a document never saved
-   */
-  url: string;
-};
-
-/**
  * WordChatHistory
  */
 export type WordChatHistory = {
   /**
    * Thread Id
    *
-   * None until the first message to this document
+   * None when there is no conversation to show
    */
   thread_id?: string | null;
   /**
@@ -4930,6 +5689,38 @@ export type WordChatResumeRequest = {
    * The document URL Word reports, or `unsaved:<id>` for a document never saved
    */
   url: string;
+  /**
+   * Thread Id
+   *
+   * The conversation the pane shows: One of GET /threads for the same document. Left out, the latest, as a pane loaded before this contract expects
+   */
+  thread_id?: string | null;
+};
+
+/**
+ * WordChatThreadSummary
+ */
+export type WordChatThreadSummary = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Title
+   *
+   * Its first message, shortened; None for a conversation started before titles were kept
+   */
+  title: string | null;
+  /**
+   * Created At
+   */
+  created_at: Date;
+  /**
+   * Last Turn At
+   *
+   * When its last message was sent
+   */
+  last_turn_at: Date;
 };
 
 /**
@@ -5269,6 +6060,7 @@ export type WorkflowRunDetail = {
     | ReferenceDownloaderState
     | ReferenceValidationV2State
     | Reviewer2State
+    | ReasoningMapState
     | ReviewAssistantState
     | SimpleDeepAgentState
     | null;
@@ -5418,6 +6210,7 @@ export const WorkflowRunType = {
   DocumentStructure: 'document_structure',
   FiguresTablesCheck: 'figures_tables_check',
   RecommendationCheck: 'recommendation_check',
+  ReasoningMap: 'reasoning_map',
   ReviewAssistant: 'review_assistant',
   ActiveVoice: 'active_voice',
   AudienceFit: 'audience_fit',
@@ -5857,33 +6650,6 @@ export type ReadHealthApiHealthHeadResponses = {
   200: unknown;
 };
 
-export type ReadLlmHealthApiHealthLlmGetData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: '/api/health/llm';
-};
-
-export type ReadLlmHealthApiHealthLlmGetErrors = {
-  /**
-   * A model failed its ping
-   */
-  503: LlmHealth;
-};
-
-export type ReadLlmHealthApiHealthLlmGetError =
-  ReadLlmHealthApiHealthLlmGetErrors[keyof ReadLlmHealthApiHealthLlmGetErrors];
-
-export type ReadLlmHealthApiHealthLlmGetResponses = {
-  /**
-   * Successful Response
-   */
-  200: LlmHealth;
-};
-
-export type ReadLlmHealthApiHealthLlmGetResponse =
-  ReadLlmHealthApiHealthLlmGetResponses[keyof ReadLlmHealthApiHealthLlmGetResponses];
-
 export type GetAboutContentApiAboutGetData = {
   body?: never;
   path?: never;
@@ -5940,6 +6706,98 @@ export type GetDashboardApiAdminDashboardGetResponses = {
 
 export type GetDashboardApiAdminDashboardGetResponse =
   GetDashboardApiAdminDashboardGetResponses[keyof GetDashboardApiAdminDashboardGetResponses];
+
+export type GetFailureDetailApiAdminDashboardFailuresGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Exclude User Ids
+     *
+     * Users to leave out of every figure: their sign-up, their projects, the runs on those projects and the feedback on or by them. Repeat the parameter once per user. Nobody is excluded unless named here; `/api/admin/dashboard/default-ignored-users` says who the UI names by default.
+     */
+    exclude_user_ids?: Array<string>;
+    /**
+     * Days
+     *
+     * Length of the rolling window, in days.
+     */
+    days?: number;
+  };
+  url: '/api/admin/dashboard/failures';
+};
+
+export type GetFailureDetailApiAdminDashboardFailuresGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetFailureDetailApiAdminDashboardFailuresGetError =
+  GetFailureDetailApiAdminDashboardFailuresGetErrors[keyof GetFailureDetailApiAdminDashboardFailuresGetErrors];
+
+export type GetFailureDetailApiAdminDashboardFailuresGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DashboardFailuresResponse;
+};
+
+export type GetFailureDetailApiAdminDashboardFailuresGetResponse =
+  GetFailureDetailApiAdminDashboardFailuresGetResponses[keyof GetFailureDetailApiAdminDashboardFailuresGetResponses];
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Exclude User Ids
+     *
+     * Users to leave out of every figure: their sign-up, their projects, the runs on those projects and the feedback on or by them. Repeat the parameter once per user. Nobody is excluded unless named here; `/api/admin/dashboard/default-ignored-users` says who the UI names by default.
+     */
+    exclude_user_ids?: Array<string>;
+    /**
+     * Days
+     *
+     * Length of the rolling window, in days.
+     */
+    days?: number;
+    /**
+     * Workflow Type
+     *
+     * Only runs of this workflow type slug.
+     */
+    workflow_type?: string | null;
+    /**
+     * Cause Key
+     *
+     * Only runs of this cause: a `key` from `/dashboard/failures`.
+     */
+    cause_key?: string | null;
+  };
+  url: '/api/admin/dashboard/failures/runs';
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetError =
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors[keyof GetFailedRunsApiAdminDashboardFailuresRunsGetErrors];
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: DashboardFailedRunsResponse;
+};
+
+export type GetFailedRunsApiAdminDashboardFailuresRunsGetResponse =
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses[keyof GetFailedRunsApiAdminDashboardFailuresRunsGetResponses];
 
 export type GetDashboardDefaultIgnoredUsersApiAdminDashboardDefaultIgnoredUsersGetData = {
   body?: never;
@@ -6539,73 +7397,398 @@ export type ExtractAttachmentTextApiChatExtractPostResponses = {
 export type ExtractAttachmentTextApiChatExtractPostResponse =
   ExtractAttachmentTextApiChatExtractPostResponses[keyof ExtractAttachmentTextApiChatExtractPostResponses];
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetData = {
+export type ListLiveReportsEndpointApiLiveReportsGetData = {
   body?: never;
-  path: {
+  path?: never;
+  query?: {
     /**
-     * Thread Id
+     * Search
+     *
+     * Only live reports whose title contains every word, ignoring case.
      */
-    thread_id: string;
+    search?: string | null;
+    /**
+     * Limit
+     *
+     * A page of at most this many.
+     */
+    limit?: number | null;
+    /**
+     * After Updated At
+     *
+     * With after_id: start after this live report.
+     */
+    after_updated_at?: Date | null;
+    /**
+     * After Id
+     */
+    after_id?: string | null;
   };
-  query?: never;
-  url: '/api/live-reports/{thread_id}/files';
+  url: '/api/live-reports';
 };
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors = {
+export type ListLiveReportsEndpointApiLiveReportsGetErrors = {
   /**
    * Validation Error
    */
   422: HttpValidationError;
 };
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetError =
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors[keyof ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors];
+export type ListLiveReportsEndpointApiLiveReportsGetError =
+  ListLiveReportsEndpointApiLiveReportsGetErrors[keyof ListLiveReportsEndpointApiLiveReportsGetErrors];
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses = {
+export type ListLiveReportsEndpointApiLiveReportsGetResponses = {
   /**
-   * Response List Live Report Files Api Live Reports  Thread Id  Files Get
+   * Response List Live Reports Endpoint Api Live Reports Get
+   *
+   * Successful Response
+   */
+  200: Array<LiveReportSummary>;
+};
+
+export type ListLiveReportsEndpointApiLiveReportsGetResponse =
+  ListLiveReportsEndpointApiLiveReportsGetResponses[keyof ListLiveReportsEndpointApiLiveReportsGetResponses];
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/conversation';
+};
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostError =
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors[keyof OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors];
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: ChatThreadResponse;
+};
+
+export type OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponse =
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses[keyof OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses];
+
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/files';
+};
+
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetError =
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors[keyof ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors];
+
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses = {
+  /**
+   * Response List Live Report Files Api Live Reports  Project Id  Files Get
    *
    * Successful Response
    */
   200: Array<LiveReportFileResponse>;
 };
 
-export type ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponse =
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses[keyof ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses];
+export type ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponse =
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses[keyof ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses];
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetData = {
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetData = {
   body?: never;
   path: {
     /**
-     * Thread Id
+     * Project Id
      */
-    thread_id: string;
+    project_id: string;
   };
   query?: never;
-  url: '/api/live-reports/{thread_id}/cost';
+  url: '/api/live-reports/{project_id}/document';
 };
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetErrors = {
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors = {
   /**
    * Validation Error
    */
   422: HttpValidationError;
 };
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetError =
-  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors[keyof GetLiveReportCostApiLiveReportsThreadIdCostGetErrors];
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetError =
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors[keyof GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors];
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetResponses = {
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses = {
   /**
-   * Response Get Live Report Cost Api Live Reports  Thread Id  Cost Get
+   * Successful Response
+   */
+  200: LiveReportDocumentResponse;
+};
+
+export type GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponse =
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses[keyof GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses];
+
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/cost';
+};
+
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetError =
+  GetLiveReportCostApiLiveReportsProjectIdCostGetErrors[keyof GetLiveReportCostApiLiveReportsProjectIdCostGetErrors];
+
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetResponses = {
+  /**
+   * Response Get Live Report Cost Api Live Reports  Project Id  Cost Get
    *
    * Successful Response
    */
   200: CostBreakdown | null;
 };
 
-export type GetLiveReportCostApiLiveReportsThreadIdCostGetResponse =
-  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses[keyof GetLiveReportCostApiLiveReportsThreadIdCostGetResponses];
+export type GetLiveReportCostApiLiveReportsProjectIdCostGetResponse =
+  GetLiveReportCostApiLiveReportsProjectIdCostGetResponses[keyof GetLiveReportCostApiLiveReportsProjectIdCostGetResponses];
+
+export type GetLiveReportMapData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/map';
+};
+
+export type GetLiveReportMapErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetLiveReportMapError = GetLiveReportMapErrors[keyof GetLiveReportMapErrors];
+
+export type GetLiveReportMapResponses = {
+  /**
+   * Response Getlivereportmap
+   *
+   * Successful Response
+   */
+  200: ReportMap | null;
+};
+
+export type GetLiveReportMapResponse = GetLiveReportMapResponses[keyof GetLiveReportMapResponses];
+
+export type RequestLiveReportMapData = {
+  body: ReportMapRequest;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/live-reports/{project_id}/map';
+};
+
+export type RequestLiveReportMapErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type RequestLiveReportMapError = RequestLiveReportMapErrors[keyof RequestLiveReportMapErrors];
+
+export type RequestLiveReportMapResponses = {
+  /**
+   * Successful Response
+   */
+  200: ReportMap;
+};
+
+export type RequestLiveReportMapResponse = RequestLiveReportMapResponses[keyof RequestLiveReportMapResponses];
+
+export type ListReasoningMapsData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query: {
+    /**
+     * Revision
+     */
+    revision: number;
+  };
+  url: '/api/project/{project_id}/reasoning-maps';
+};
+
+export type ListReasoningMapsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ListReasoningMapsError = ListReasoningMapsErrors[keyof ListReasoningMapsErrors];
+
+export type ListReasoningMapsResponses = {
+  /**
+   * Response Listreasoningmaps
+   *
+   * Successful Response
+   */
+  200: Array<MapRun>;
+};
+
+export type ListReasoningMapsResponse = ListReasoningMapsResponses[keyof ListReasoningMapsResponses];
+
+export type GenerateReasoningMapData = {
+  body: MapRequest;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+  };
+  query?: never;
+  url: '/api/project/{project_id}/reasoning-maps';
+};
+
+export type GenerateReasoningMapErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GenerateReasoningMapError = GenerateReasoningMapErrors[keyof GenerateReasoningMapErrors];
+
+export type GenerateReasoningMapResponses = {
+  /**
+   * Successful Response
+   */
+  200: MapStart;
+};
+
+export type GenerateReasoningMapResponse = GenerateReasoningMapResponses[keyof GenerateReasoningMapResponses];
+
+export type ReadReasoningMapData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+  };
+  query: {
+    /**
+     * Revision
+     */
+    revision: number;
+  };
+  url: '/api/project/{project_id}/reasoning-maps/{run_id}';
+};
+
+export type ReadReasoningMapErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ReadReasoningMapError = ReadReasoningMapErrors[keyof ReadReasoningMapErrors];
+
+export type ReadReasoningMapResponses = {
+  /**
+   * Successful Response
+   */
+  200: MapDetail;
+};
+
+export type ReadReasoningMapResponse = ReadReasoningMapResponses[keyof ReadReasoningMapResponses];
+
+export type ReadReasoningMapConversationData = {
+  body?: never;
+  path: {
+    /**
+     * Project Id
+     */
+    project_id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+  };
+  query: {
+    /**
+     * Revision
+     */
+    revision: number;
+  };
+  url: '/api/project/{project_id}/reasoning-maps/{run_id}/conversation';
+};
+
+export type ReadReasoningMapConversationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ReadReasoningMapConversationError =
+  ReadReasoningMapConversationErrors[keyof ReadReasoningMapConversationErrors];
+
+export type ReadReasoningMapConversationResponses = {
+  /**
+   * Successful Response
+   */
+  200: MapConversation;
+};
+
+export type ReadReasoningMapConversationResponse =
+  ReadReasoningMapConversationResponses[keyof ReadReasoningMapConversationResponses];
 
 export type StartWorkflowApiWorkflowsStartPostData = {
   /**
@@ -6622,6 +7805,7 @@ export type StartWorkflowApiWorkflowsStartPostData = {
     | ReferenceDownloaderWorkflowConfig
     | ReferenceValidationV2WorkflowConfig
     | Reviewer2Config
+    | ReasoningMapConfig
     | ReviewAssistantConfig
     | SimpleDeepAgentConfig;
   path?: never;
@@ -8612,6 +9796,12 @@ export type GetThreadApiMicrosoftWordChatThreadGetData = {
      * The document URL Word reports, or `unsaved:<id>` for a document never saved
      */
     url: string;
+    /**
+     * Thread Id
+     *
+     * One of GET /threads for the same document. Left out, the one with the most recent message
+     */
+    thread_id?: string | null;
   };
   url: '/api/microsoft/word/chat/thread';
 };
@@ -8684,33 +9874,6 @@ export type ResumeTurnApiMicrosoftWordChatThreadResumePostResponses = {
   200: unknown;
 };
 
-export type ClearThreadApiMicrosoftWordChatThreadClearPostData = {
-  body: WordChatClearRequest;
-  path?: never;
-  query?: never;
-  url: '/api/microsoft/word/chat/thread/clear';
-};
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError;
-};
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostError =
-  ClearThreadApiMicrosoftWordChatThreadClearPostErrors[keyof ClearThreadApiMicrosoftWordChatThreadClearPostErrors];
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostResponses = {
-  /**
-   * Successful Response
-   */
-  204: void;
-};
-
-export type ClearThreadApiMicrosoftWordChatThreadClearPostResponse =
-  ClearThreadApiMicrosoftWordChatThreadClearPostResponses[keyof ClearThreadApiMicrosoftWordChatThreadClearPostResponses];
-
 export type GetSuggestionApiMicrosoftWordChatSuggestionsSuggestionIdGetData = {
   body?: never;
   path: {
@@ -8761,6 +9924,42 @@ export type ListChecksApiMicrosoftWordChatChecksGetResponses = {
 
 export type ListChecksApiMicrosoftWordChatChecksGetResponse =
   ListChecksApiMicrosoftWordChatChecksGetResponses[keyof ListChecksApiMicrosoftWordChatChecksGetResponses];
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * Url
+     *
+     * The document URL Word reports, or `unsaved:<id>` for a document never saved
+     */
+    url: string;
+  };
+  url: '/api/microsoft/word/chat/threads';
+};
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetError =
+  ListThreadsApiMicrosoftWordChatThreadsGetErrors[keyof ListThreadsApiMicrosoftWordChatThreadsGetErrors];
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetResponses = {
+  /**
+   * Response List Threads Api Microsoft Word Chat Threads Get
+   *
+   * Successful Response
+   */
+  200: Array<WordChatThreadSummary>;
+};
+
+export type ListThreadsApiMicrosoftWordChatThreadsGetResponse =
+  ListThreadsApiMicrosoftWordChatThreadsGetResponses[keyof ListThreadsApiMicrosoftWordChatThreadsGetResponses];
 
 export type FeaturesApiMicrosoftWordFeaturesGetData = {
   body?: never;

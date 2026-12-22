@@ -16,10 +16,6 @@ hygiene keys; each header is its own issue, so it pairs one to one. The
 suggested header wording lives in the suggested action, which this workflow's
 own deterministic checks read back and the judge grades against the section it
 heads.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/headers_skimmability/headers_skimmability_e2e.py --epochs 3
 """
 
 from pathlib import Path

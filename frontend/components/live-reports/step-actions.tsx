@@ -1,18 +1,21 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, Square } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import {
   BRIEF_APPROVED,
   finishOutputsMessage,
-  INTAKE_APPROVED,
   MESSAGES,
   outputNames,
   SEARCH_DISCLOSURE,
   type Outputs,
   type Step,
 } from './live-report-state';
-import { mapAction, outputsAction } from './run-step';
+import { REPORT_LIST_KEY } from './report-picker';
+import { outputsAction } from './run-step';
+import { stalledAction } from './start-report';
 import { RefineBox, Working } from './step-parts';
 import type { LiveReport } from './use-live-report';
 
@@ -20,12 +23,11 @@ import type { LiveReport } from './use-live-report';
 function workingLabel(step: Step, lastSent: string | undefined, researchDone: boolean): string {
   if (step === 'upload') return 'Reading the report and writing the intake…';
   if (step === 'intake') {
-    if (lastSent?.startsWith(INTAKE_APPROVED)) return "Mapping the report's reasoning and checking it…";
     return lastSent === MESSAGES.start ? 'Writing the intake…' : 'Updating the intake…';
   }
   if (step === 'map') {
     if (lastSent === MESSAGES.approveMap) return 'Writing the research plan…';
-    return lastSent === MESSAGES.finishMapChecks ? 'Checking the reasoning map…' : 'Updating the reasoning map…';
+    return 'Updating the reasoning map…';
   }
   if (step === 'research') {
     return researchDone
@@ -71,9 +73,13 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
           <p className="text-muted-foreground text-xs leading-relaxed">{SEARCH_DISCLOSURE}</p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {step === 'upload' && !working && (
-            <Button onClick={() => report.send(MESSAGES.retryIntake)}>Try again</Button>
-          )}
+          {step === 'upload' &&
+            !working &&
+            (report.conversation.length ? (
+              <Button onClick={() => report.send(MESSAGES.retryIntake)}>Try again</Button>
+            ) : (
+              <StalledStart report={report} />
+            ))}
           {step === 'research' && !working && (
             <Button onClick={() => report.send(MESSAGES.resumeResearch)}>Resume the research</Button>
           )}
@@ -83,12 +89,12 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
             </Button>
           )}
           {step === 'map' &&
-            (mapAction(report.files, working) === 'finish' ? (
-              <Button onClick={() => report.send(MESSAGES.finishMapChecks)}>Finish checking the map</Button>
-            ) : (
+            (report.map.detail ? (
               <Button disabled={working} onClick={() => report.send(MESSAGES.approveMap)}>
                 Approve the map and continue
               </Button>
+            ) : (
+              !working && !report.map.item?.ready && <Button onClick={() => report.map.request()}>Retry mapping</Button>
             ))}
           {step === 'plan' &&
             (revised ? (
@@ -106,18 +112,34 @@ export function StepActions({ report, onApproveIntake, onApproveBrief, outputs }
             </Button>
           )}
           {step === 'outputs' && <OutputsActions report={report} />}
-          {/* On Upload, a reply to the agent's question (an undated report, say). */}
-          {(step !== 'research' || !working) && (
-            <RefineBox step={step === 'research' ? 'plan' : step} disabled={working} onSend={report.send} />
-          )}
+          {/* On Upload, a reply to the agent's question (an undated report, say); a start that
+              didn't finish has no conversation to reply in yet. */}
+          {(step !== 'map' || !!report.map.detail) &&
+            (step !== 'research' || !working) &&
+            (step !== 'upload' || report.conversation.length > 0) && (
+              <RefineBox
+                step={step === 'research' ? 'plan' : step}
+                disabled={working}
+                onSend={step === 'map' ? (message) => report.map.request({}, message) : report.send}
+              />
+            )}
           {working && (
             // What the agent is doing, and the way to stop it, together on the right.
             <div className="bg-muted/60 ml-auto flex items-center gap-3 rounded-full py-1 pr-1 pl-3">
-              <Working label={workingLabel(step, lastSent, researchDone)} />
+              <Working
+                label={
+                  report.map.pending
+                    ? 'Requesting map…'
+                    : report.map.running
+                      ? 'Mapping and checking…'
+                      : workingLabel(step, lastSent, researchDone)
+                }
+              />
               <Button
                 variant="outline"
                 size="sm"
                 className="hover:border-destructive/40 hover:text-destructive h-7 rounded-full"
+                disabled={report.map.pending}
                 onClick={report.stop}
               >
                 <Square className="size-2.5 fill-current" /> Stop
@@ -147,6 +169,31 @@ function OutputsActions({ report }: { report: LiveReport }) {
   return (
     <Button disabled={working} onClick={() => report.send(MESSAGES.approveOutputs)}>
       Approve
+    </Button>
+  );
+}
+
+/**
+ * A start the page didn't finish, its report in the project and nothing sent: start
+ * it once the report is read, or delete it when the report never arrived or couldn't
+ * be read. Nothing while it's being read.
+ */
+function StalledStart({ report }: { report: LiveReport }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const action = stalledAction(report.readState);
+  if (action === 'start') return <Button onClick={() => report.send(MESSAGES.start)}>Start</Button>;
+  if (action === 'wait') return null;
+  return (
+    <Button
+      variant="destructive"
+      onClick={async () => {
+        if (!(await report.remove())) return;
+        await queryClient.invalidateQueries({ queryKey: REPORT_LIST_KEY });
+        router.push('/live-reports');
+      }}
+    >
+      Delete this live report
     </Button>
   );
 }

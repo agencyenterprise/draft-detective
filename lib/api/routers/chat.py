@@ -51,6 +51,7 @@ from lib.services.chat.history import ATTACHMENTS_DIR, ChatAttachment, to_ui_mes
 from lib.services.chat.messages import ChatTurnMessage
 from lib.services.chat.sse import sse_stream
 from lib.services.chat.thread_state import (
+    ThreadReader,
     delete_thread_state,
     load_thread_messages,
     read_thread_file,
@@ -58,9 +59,21 @@ from lib.services.chat.thread_state import (
 from lib.services.chat.title import generate_title
 from lib.services.chat_thread_service import ThreadCursor
 from lib.services.converters.archive_limits import ArchiveTooLargeError
+from lib.services.live_report_maps import APPROVE, approve_map
+from lib.services.live_reports import DocumentNotReady, project_document
 from lib.services.users import get_user_decrypted_api_key
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
+
+# Why a live report's first turn can't start yet, by where its document stands.
+NOT_READY = {
+    "reading": "The report is still being read. Try again in a moment.",
+    "missing": "The report never finished uploading. Start a new live report from it.",
+    "failed": (
+        "The report couldn't be read. Start a new live report from a PDF or DOCX "
+        "that opens."
+    ),
+}
 
 # Sent with a 409 while another turn runs on the thread (``turn_claims.claim``).
 STILL_ANSWERING = "Draft Detective is still answering in this thread."
@@ -71,6 +84,10 @@ class ChatThreadResponse(BaseModel):
 
     id: uuid.UUID
     kind: ChatThreadKind
+    project_id: uuid.UUID | None = Field(
+        default=None,
+        description="The project the conversation belongs to: a live report's, for one.",
+    )
     title: str | None
     is_archived: bool
     is_running: bool = Field(
@@ -110,6 +127,7 @@ class ChatSkillResponse(BaseModel):
 
 
 class ChatStreamRequest(BaseModel):
+    map_run_id: uuid.UUID | None = None
     message: str = Field(default="", description="The user's new message.")
     message_id: str | None = Field(
         default=None,
@@ -180,6 +198,13 @@ async def create_thread(
     request: CreateThreadRequest,
     current_user: User = Depends(get_current_user),
 ) -> ChatThread:
+    # A live report is its project: its conversation opens from it
+    # (POST /api/live-reports/{project_id}/conversation).
+    if request.kind == ChatThreadKind.LIVE_REPORT:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A live report's conversation opens from its project.",
+        )
     return await chat_thread_service.create_thread(
         user=current_user, title=request.title, kind=request.kind
     )
@@ -222,7 +247,8 @@ async def delete_thread(
     thread_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    """Remove the index row and the checkpointed conversation behind it."""
+    """Remove the index row and the checkpointed conversation behind it. A live
+    report is deleted as its project is, which deletes its conversations."""
 
     await chat_thread_service.delete_thread(thread_id=thread_id, user=current_user)
     await delete_thread_state(str(thread_id))
@@ -308,19 +334,31 @@ async def stream_chat_turn(
         thread_id=thread_id, user=current_user
     )
 
+    if thread.kind == ChatThreadKind.LIVE_REPORT and thread.is_archived:
+        raise HTTPException(409, "This conversation is archived. Reload the report.")
     agent = thread_agent(thread.kind)
+    # A live report's first turn reads its report from the project, before anything
+    # the message attaches.
+    attachments = [
+        *await _first_turn_document(thread, agent.reader),
+        *request.attachments,
+    ]
     events = run_chat_turn(
         thread_id=str(thread.id),
         user_id=str(current_user.id),
         model=resolve_chat_model(request.model, agent.default_model),
         api_key=get_user_decrypted_api_key(current_user),
         text=request.message,
-        attachments=request.attachments,
+        attachments=attachments,
         message_id=request.message_id,
-        build_agent=agent.build_agent,
+        build_agent=agent.builder(thread.project_id),
         build_input=agent.build_input,
         run_config=agent.run_config,
     )
+    if thread.kind == ChatThreadKind.LIVE_REPORT and request.message.strip() == APPROVE:
+        if not request.map_run_id:
+            raise HTTPException(409, "Select a checked map before approving.")
+        events = approve_map(thread, request.map_run_id, events)
     try:
         turn = await start_turn(thread.id, events)
     except TurnAlreadyRunning as error:
@@ -332,6 +370,28 @@ async def stream_chat_turn(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+async def _first_turn_document(
+    thread: ChatThread, reader: ThreadReader
+) -> list[ChatAttachment]:
+    """The project's document, for a thread kept in a project that has said nothing
+    yet: the page uploads the report to the project, not with the message. 409 while
+    the document is still being read."""
+
+    if thread.project_id is None or await load_thread_messages(
+        str(thread.id), reader=reader
+    ):
+        return []
+    try:
+        return [await project_document(thread.project_id)]
+    except DocumentNotReady as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT
+            if error.state == "reading"
+            else status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=NOT_READY[error.state],
+        ) from error
 
 
 @router.post("/threads/{thread_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)

@@ -27,7 +27,7 @@ class TestModelConstruction:
     def test_reasoning_summary_is_requested(self) -> None:
         """The summary shows up in Langfuse, so a wrong answer can be inspected."""
 
-        with patch("lib.agents.deep_agent_setup.init_chat_model") as init:
+        with patch("lib.agents.deep_agent_setup.init_agent_chat_model") as init:
             build_llm(DEFAULT_MODEL, api_key="sk-test")
 
         kwargs = init.call_args.kwargs
@@ -39,7 +39,7 @@ class TestModelConstruction:
     def test_callers_can_pick_the_reasoning_and_the_content_layout(self) -> None:
         """What the chat agent needs: v1 blocks and a detailed summary for streaming."""
 
-        with patch("lib.agents.deep_agent_setup.init_chat_model") as init:
+        with patch("lib.agents.deep_agent_setup.init_agent_chat_model") as init:
             build_llm(
                 DEFAULT_MODEL,
                 api_key="sk-test",
@@ -126,6 +126,7 @@ class TestBuildingADeepAgent:
             "ReadFileLineNumbersMiddleware",
             "SubagentFileChangesMiddleware",
             "WebSearchHistoryMiddleware",
+            "ImageBudgetMiddleware",
         ]
         assert seen["middleware"][-1] is own
 
@@ -140,6 +141,7 @@ class TestBuildingADeepAgent:
             "ReadFileLineNumbersMiddleware",
             "SubagentFileChangesMiddleware",
             "WebSearchHistoryMiddleware",
+            "ImageBudgetMiddleware",
         ]
 
     def test_a_callers_own_general_purpose_subagent_is_kept(self) -> None:
@@ -167,6 +169,7 @@ class TestBuildingADeepAgent:
             "ReadFileLineNumbersMiddleware",
             "SubagentFileChangesMiddleware",
             "WebSearchHistoryMiddleware",
+            "ImageBudgetMiddleware",
         ]
         assert declared["middleware"][-1] is own
 
@@ -178,6 +181,7 @@ class TestBuildingADeepAgent:
             "ReadFileLineNumbersMiddleware",
             "SubagentFileChangesMiddleware",
             "WebSearchHistoryMiddleware",
+            "ImageBudgetMiddleware",
         ]
 
     def test_a_precompiled_subagent_is_used_as_given(self) -> None:

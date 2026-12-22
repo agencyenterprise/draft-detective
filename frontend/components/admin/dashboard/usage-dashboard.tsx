@@ -10,19 +10,19 @@ import {
   DashboardIgnoredUser,
   getDashboardApiAdminDashboardGet,
   getDashboardDefaultIgnoredUsersApiAdminDashboardDefaultIgnoredUsersGet,
+  getFailureDetailApiAdminDashboardFailuresGet,
 } from '@/lib/generated-api';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Loader2, X } from 'lucide-react';
 import { useState } from 'react';
-import { ActivityCharts } from './activity-charts';
-import { AssessmentUsage } from './assessment-usage';
-import { AssessmentsTable } from './assessments-table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ChatUsage } from './chat-usage';
+import { FailureDetail } from './failure-detail';
+import { FailureFilter, NO_FILTER } from './failures-derive';
 import { IgnoredUsersSelect } from './ignored-users-select';
-import { RunOutcomes } from './run-outcomes';
 import { formatCacheWindow, toDate } from './format';
-import { StatTile } from './stat-tile';
+import { OverviewTab } from './overview-tab';
 import { TopUsersTable } from './top-users-table';
 
 const RANGES = [
@@ -33,9 +33,14 @@ const RANGES = [
 ] as const;
 
 const DEFAULT_DAYS = 30;
+const TABS_ID = 'dashboard-tabs';
+
+type DashboardTab = 'overview' | 'failures' | 'users' | 'chat';
 
 export function UsageDashboard() {
   const [days, setDays] = useState<number>(DEFAULT_DAYS);
+  const [tab, setTab] = useState<DashboardTab>('overview');
+  const [failureFilter, setFailureFilter] = useState<FailureFilter>(NO_FILTER);
 
   // Who the figures leave out. The backend names the default (the account the
   // e2e evals run as); until an admin touches the selection, that is what is
@@ -61,6 +66,26 @@ export function UsageDashboard() {
     // ignoring nobody, and says so below.
     enabled: !isResolvingDefaults,
   });
+
+  const failures = useQuery({
+    queryKey: ['admin', 'dashboard', 'failures', days, ignoredUserIds],
+    queryFn: () => getFailureDetailApiAdminDashboardFailuresGet({ query: { days, exclude_user_ids: ignoredUserIds } }),
+    enabled: !isResolvingDefaults,
+  });
+
+  const workflowNames = Object.fromEntries((data?.workflows ?? []).map((workflow) => [workflow.type, workflow.name]));
+
+  const changeDays = (value: number) => {
+    setDays(value);
+    // A cause picked in one window may not exist in another; the assessment still does.
+    setFailureFilter((filter) => ({ ...filter, causeKey: null }));
+  };
+
+  const showFailedRuns = (workflowType: string, causeKey: string | null) => {
+    setFailureFilter({ workflowType, causeKey });
+    setTab('failures');
+    document.getElementById(TABS_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const rangeLabel = RANGES.find((range) => range.days === days)?.label ?? `${days} days`;
   const comparisonLabel = `previous ${rangeLabel}`;
@@ -123,7 +148,7 @@ export function UsageDashboard() {
           <ToggleGroup
             type="single"
             value={String(days)}
-            onValueChange={(value) => value && setDays(Number(value))}
+            onValueChange={(value) => value && changeDays(Number(value))}
             variant="outline"
             size="sm"
             className="bg-background shadow-xs"
@@ -149,113 +174,85 @@ export function UsageDashboard() {
           </Button>
         </div>
       ) : data ? (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatTile
-              label="Active users"
-              value={data.active_users.current}
-              previous={data.active_users.previous}
-              comparisonLabel={comparisonLabel}
-              hint={`${data.total_users.toLocaleString('en-US')} registered · ${data.new_users.current.toLocaleString('en-US')} new`}
-            />
-            <StatTile
-              label="Assessments run"
-              value={data.assessments_run.current}
-              previous={data.assessments_run.previous}
-              comparisonLabel={comparisonLabel}
-              hint="Workflows a user chose to run"
-            />
-            <StatTile
-              label="Projects created"
-              value={data.projects_created.current}
-              previous={data.projects_created.previous}
-              comparisonLabel={comparisonLabel}
-            />
-            <StatTile
-              label="Feedback shared"
-              value={data.feedback_received.current}
-              previous={data.feedback_received.previous}
-              comparisonLabel={comparisonLabel}
-              hint={`${data.feedback.thumbs_up} up · ${data.feedback.thumbs_down} down`}
-            />
-          </div>
+        <Tabs
+          value={tab}
+          onValueChange={(value) => setTab(value as DashboardTab)}
+          id={TABS_ID}
+          className="scroll-mt-4 gap-4"
+        >
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="failures">
+              Failures
+              {failures.data && failures.data.total_failed > 0 && (
+                <Badge variant="secondary" className="px-1.5 py-0 tabular-nums">
+                  {failures.data.total_failed.toLocaleString('en-US')}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="users">Users</TabsTrigger>
+            <TabsTrigger value="chat">Chat (Word &amp; Teams)</TabsTrigger>
+          </TabsList>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Activity</CardTitle>
-              <CardDescription>
-                Per {data.granularity}, over the last {rangeLabel}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ActivityCharts activity={data.activity} granularity={data.granularity} />
-            </CardContent>
-          </Card>
+          <TabsContent value="overview">
+            <OverviewTab
+              data={data}
+              rangeLabel={rangeLabel}
+              comparisonLabel={comparisonLabel}
+              causes={failures.data?.causes}
+              onShowRuns={showFailedRuns}
+            />
+          </TabsContent>
 
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Most used assessments</CardTitle>
-                <CardDescription>Runs started in this period, share of all assessment runs</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <AssessmentUsage workflows={data.workflows} />
-              </CardContent>
-            </Card>
+          <TabsContent value="failures">
+            <FailureDetail
+              days={days}
+              ignoredUserIds={ignoredUserIds}
+              data={failures.data}
+              isLoading={failures.isLoading}
+              error={failures.error}
+              workflowNames={workflowNames}
+              filter={failureFilter}
+              onFilterChange={setFailureFilter}
+            />
+          </TabsContent>
 
+          <TabsContent value="users">
             <Card>
               <CardHeader>
-                <CardTitle>Health</CardTitle>
-                <CardDescription>Outcomes across every workflow, and how users rated the results</CardDescription>
+                <CardTitle>Active users</CardTitle>
+                <CardDescription>
+                  People who ran an assessment, wrote in the Word add-in&apos;s chat or used Draft Detective through MCP
+                  in this period, most assessments first. Assessments and projects include those started through MCP.
+                </CardDescription>
               </CardHeader>
               <CardContent>
-                <RunOutcomes workflows={data.workflows} feedback={data.feedback} />
+                <TopUsersTable users={data.top_users} />
               </CardContent>
             </Card>
-          </div>
+          </TabsContent>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Assessment detail</CardTitle>
-              <CardDescription>
-                Median time is measured over completed runs. Internal workflows run as dependencies of the assessments
-                above.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <AssessmentsTable workflows={data.workflows} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Most active users</CardTitle>
-              <CardDescription>Top {data.top_users.length} by assessments run in this period</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <TopUsersTable users={data.top_users} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Chat</CardTitle>
-              <CardDescription>
-                Messages people sent to Draft Detective on the web app&apos;s chat, in the Word add-in and in Teams.
-                Teams knows a sender only by their display name, so its messages and people include anyone left out
-                above.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ChatUsage
-                surfaces={data.chat_surfaces}
-                activity={data.chat_activity}
-                granularity={data.granularity}
-                comparisonLabel={comparisonLabel}
-              />
-            </CardContent>
-          </Card>
-        </>
+          <TabsContent value="chat">
+            <Card>
+              <CardHeader>
+                <CardTitle>Chat</CardTitle>
+                <CardDescription>
+                  Messages people sent to Draft Detective on the web app&apos;s chat, in the Word add-in and in Teams.
+                  Teams knows a sender only by their display name, so its messages and people include anyone left out
+                  above.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ChatUsage
+                  surfaces={data.chat_surfaces}
+                  activity={data.chat_activity}
+                  granularity={data.granularity}
+                  comparisonLabel={comparisonLabel}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       ) : null}
     </div>
   );

@@ -23,10 +23,9 @@ from sqlmodel import col
 
 from lib.models.feedback import Feedback, FeedbackType
 from lib.models.project import FeedbackVisibility, Project
-from lib.models.user import User, UserRole
+from lib.models.user import User
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
 from lib.services.admin_dashboard.models import (
-    ActiveUserItem,
     ActivityGranularity,
     ActivityPoint,
     DashboardFeedbackSummary,
@@ -35,6 +34,7 @@ from lib.services.admin_dashboard.models import (
     WorkflowUsageItem,
 )
 from lib.services.admin_dashboard.window import DashboardWindow
+from lib.workflows.manifest import WorkflowManifest
 from lib.workflows.registry import get_all_manifests
 
 # Median ≈ the typical run; a mean would be dragged around by the odd very slow
@@ -44,6 +44,19 @@ _DURATION_PERCENTILE = 0.5
 # A model's timestamp column, or one computed in SQL (the chat queries read one
 # out of a checkpoint's JSON).
 _Timestamp = Mapped[datetime] | ColumnElement[datetime]
+
+
+def manifests_by_slug() -> dict[str, WorkflowManifest]:
+    """Every registered workflow's manifest, keyed by the slug runs persist."""
+    return {
+        workflow_type.value: manifest
+        for workflow_type, manifest in get_all_manifests().items()
+    }
+
+
+def workflow_display_name(slug: str, manifest: WorkflowManifest | None) -> str:
+    """The manifest's name, or one made from the slug for a retired workflow."""
+    return manifest.name if manifest else slug.replace("_", " ").title()
 
 
 def _assessment_type_values() -> list[str]:
@@ -452,10 +465,7 @@ async def get_workflow_usage(
     feedback_by_type = await _get_feedback_by_workflow_type(
         session, window, ignored_user_ids
     )
-    manifests = {
-        workflow_type.value: manifest
-        for workflow_type, manifest in get_all_manifests().items()
-    }
+    manifests = manifests_by_slug()
 
     items: list[WorkflowUsageItem] = []
     for row in rows:
@@ -465,7 +475,7 @@ async def get_workflow_usage(
         items.append(
             WorkflowUsageItem(
                 type=slug,
-                name=manifest.name if manifest else slug.replace("_", " ").title(),
+                name=workflow_display_name(slug, manifest),
                 is_internal=manifest.is_internal if manifest else False,
                 is_retired=manifest is None,
                 runs=row[1],
@@ -483,49 +493,3 @@ async def get_workflow_usage(
             )
         )
     return items
-
-
-async def get_top_users(
-    session: AsyncSession,
-    window: DashboardWindow,
-    limit: int,
-    ignored_user_ids: Collection[uuid.UUID] = (),
-) -> list[ActiveUserItem]:
-    """The busiest users in the window, by assessment runs."""
-    run_count = func.count().label("runs")
-    stmt = (
-        select(
-            col(User.id),
-            col(User.name),
-            col(User.email),
-            col(User.role),
-            run_count,
-            func.count(distinct(col(Project.id))).label("projects"),
-            func.max(col(WorkflowRun.created_at)).label("last_active_at"),
-        )
-        .select_from(WorkflowRun)
-        .join(Project, col(WorkflowRun.project_id) == col(Project.id))
-        .join(User, col(Project.user_id) == col(User.id))
-        .where(
-            _in_current(window, col(WorkflowRun.created_at)),
-            _is_assessment(),
-            _user_not_ignored(col(User.id), ignored_user_ids),
-        )
-        .group_by(col(User.id), col(User.name), col(User.email), col(User.role))
-        .order_by(run_count.desc())
-        .limit(limit)
-    )
-
-    rows = (await session.execute(stmt)).all()
-    return [
-        ActiveUserItem(
-            user_id=row[0],
-            name=row[1],
-            email=row[2],
-            role=UserRole(row[3]),
-            workflow_runs=row[4],
-            projects=row[5],
-            last_active_at=row[6],
-        )
-        for row in rows
-    ]

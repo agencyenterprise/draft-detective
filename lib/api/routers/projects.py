@@ -75,6 +75,7 @@ async def create_project_endpoint(
             title=request.title,
             user=current_user,
             group_by_severity=request.group_by_severity,
+            kind=request.kind,
         )
         return ProjectCreated(project=project, access_level=AccessLevel.WRITE)
     except Exception as e:

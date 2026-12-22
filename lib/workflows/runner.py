@@ -48,6 +48,8 @@ from lib.workflows.models import (
     DependencyWaitTimeoutError,
     WorkflowCancelledError,
 )
+from lib.workflows.reasoning_map.state import ReasoningMapState
+from lib.workflows.reasoning_map.usage import MapUsage
 from lib.workflows.registry import create_graph, create_state, get_workflow_manifest
 from lib.workflows.state_updates import apply_node_update
 from lib.workflows.workflow_types import WorkflowConfig, WorkflowState
@@ -61,7 +63,6 @@ async def run_workflow_with_dependency_check(
     workflow_run_id: str,
     user: User,
     revision: int,
-    seed_prior_state: bool = True,
 ) -> None:
     """
     Run a workflow after checking and waiting for its dependencies to complete.
@@ -77,10 +78,6 @@ async def run_workflow_with_dependency_check(
         workflow_run_id: The unique ID of this workflow run (for same-type locking)
         user: The user running the workflow
         revision: The project revision this workflow run belongs to
-        seed_prior_state: When True (fresh runs), accumulating workflows seed
-            their initial state from the prior same-type run. Set False when
-            resuming — a resumed run continues its own state and must not adopt
-            another run's. The prior state is read downstream, after the wait.
     """
 
     try:
@@ -96,7 +93,6 @@ async def run_workflow_with_dependency_check(
             workflow_run_id=workflow_run_id,
             user=user,
             revision=revision,
-            seed_prior_state=seed_prior_state,
         )
 
     except WorkflowCancelledError:
@@ -124,7 +120,12 @@ async def run_workflow_with_dependency_check(
         # key or create_state failing, run_workflow's own setup before its try
         # (marking the run RUNNING, compiling the graph), and errors raised
         # while its handlers persist state or mark the run failed.
-        logger.error(f"Error running workflow: {e}", exc_info=True)
+        # The run id is what the admin dashboard's failed-runs table shows, so
+        # it is how a failure there is found in the logs.
+        logger.error(
+            f"Error running workflow {workflow_run_id} ({config.type.value}): {e}",
+            exc_info=True,
+        )
         await fail_workflow_run(
             workflow_run_id,
             config.project_id,
@@ -139,7 +140,6 @@ async def run_workflow_from_config(
     workflow_run_id: str,
     user: User,
     revision: int,
-    seed_prior_state: bool = True,
 ) -> WorkflowState:
     graph = create_graph(config.type)
     context = create_context(
@@ -156,17 +156,12 @@ async def run_workflow_from_config(
         # the same-type wait in run_workflow_with_dependency_check has resolved
         # — so accumulating workflows seed from the prior run's FINAL state
         # rather than a snapshot taken while it was still running. Exclude this
-        # run (its state_json is still NULL now anyway). Skipped on resume
-        # (seed_prior_state=False).
-        prior_self_state = (
-            await get_latest_workflow_run_state_by_type(
-                config.project_id,
-                config.type,
-                revision,
-                exclude_run_id=workflow_run_id,
-            )
-            if seed_prior_state
-            else None
+        # run (its state_json is still NULL now anyway).
+        prior_self_state = await get_latest_workflow_run_state_by_type(
+            config.project_id,
+            config.type,
+            revision,
+            exclude_run_id=workflow_run_id,
         )
 
         state = await create_state(
@@ -229,10 +224,15 @@ async def run_workflow(
         manifest.max_concurrency if manifest else env_config.LANGGRAPH_MAX_CONCURRENCY
     )
 
+    usage = MapUsage(state.usage) if isinstance(state, ReasoningMapState) else None
     app = graph.compile().with_config(
         {
             "run_name": f"{workflow_type.value}",
-            "callbacks": [langfuse_handler, error_logging_callback],
+            "callbacks": [
+                langfuse_handler,
+                error_logging_callback,
+                *([usage] if usage else []),
+            ],
             "metadata": {"langfuse_session_id": project_id},
             "max_concurrency": max_concurrency,
         }
@@ -250,6 +250,10 @@ async def run_workflow(
                 updated_state = _merge_stream_chunk(
                     updated_state, mode, chunk, graph.channels
                 )
+                if usage and isinstance(updated_state, ReasoningMapState):
+                    # Graph snapshots omit in-flight helpers. Keep the live list
+                    # on the runner's copy so cancel/timeout also save their calls.
+                    updated_state.usage = usage.records
                 # state_json is the single source of truth: snapshot the
                 # accumulated state after every superstep and every task
                 # completion, so fan-out workflows show partial results.
@@ -284,8 +288,8 @@ async def run_workflow(
 
     except TimeoutError:
         logger.error(
-            f"Workflow {workflow_type} for project {project_id} exceeded "
-            f"max_duration={max_duration}s — marking FAILED"
+            f"Workflow {workflow_run_id} ({workflow_type}) for project {project_id} "
+            f"exceeded max_duration={max_duration}s — marking FAILED"
         )
         # on_cancel is the right place for abnormal-teardown cleanup
         # (per-item statuses stuck in 'pending' would remain otherwise).
@@ -300,7 +304,10 @@ async def run_workflow(
         )
 
     except Exception as e:
-        logger.error(f"Error running workflow {workflow_type}: {e}", exc_info=True)
+        logger.error(
+            f"Error running workflow {workflow_run_id} ({workflow_type}): {e}",
+            exc_info=True,
+        )
         error = build_workflow_error(
             task_name="global",
             exc=e,

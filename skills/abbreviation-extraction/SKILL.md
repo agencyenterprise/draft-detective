@@ -46,6 +46,7 @@ Leave these occurrences out of the catalogue entirely. They are not compliance-c
 - **Lists of figures and tables** — the entries of a "List of Figures", "List of Tables", "Figures and Tables", or equivalent list, which repeat the titles of the document's figures and tables. The figures, tables and captions themselves are recorded as usual: an abbreviation used only in a table or caption still needs its definition.
 - **The Abbreviations / Glossary section itself** — the dedicated "Abbreviations", "Acronyms", "Glossary", or equivalent section is the reference list, not document body text. (Its contents are still used to populate each recorded occurrence's "definition listed in the Abbreviations section".)
 - **URLs** — abbreviations inside a URL or web address, including a link whose visible text is itself an address, e.g. the "CAST" in `[www.rand.org/CAST](http://www.rand.org/CAST)`. A link whose visible text is ordinary prose (e.g. `[the NATO report](https://…)`) is recorded as usual; only the address itself is skipped.
+- **Clipped words** — a single word cut short and still read as that word, such as "Info", "Pharm", "Stats" or "Admin", whether it stands alone or forms part of a name, a label or a table entry. When a name mixes an acronym with such words (for example "MedQA Pharm"), record the acronym and leave out the clipped word.
 - **Always-excluded names** — **RAND**, **MIT** and **ChatGPT**, wherever they appear.
 - **Exempt abbreviation classes** — abbreviations that clearly belong to one of these common classes:
 

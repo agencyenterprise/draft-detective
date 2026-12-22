@@ -5,9 +5,16 @@ vi.hoisted(() => {
   process.env.NEXT_PUBLIC_API_URL = 'http://api.test:8087';
 });
 
+import {
+  AssistantRuntimeProvider,
+  useExternalStoreRuntime,
+  useRemoteThreadListRuntime,
+  type ThreadMessage,
+} from '@assistant-ui/react';
 import { act, startTransition, use, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiConfig } from '@/components/api-config';
+import { dbThreadListAdapter } from '@/components/chat/db-thread-list-adapter';
 import { ApiError } from '@/lib/api-error';
 import { listThreadsApiChatThreadsGet } from '@/lib/generated-api';
 import { flush, renderInto, type Rendered } from '@/lib/test-render';
@@ -35,6 +42,18 @@ function EarlyFetcher() {
     void listThreadsApiChatThreadsGet().catch(() => undefined);
   }, []);
   return null;
+}
+
+const noMessages: ThreadMessage[] = [];
+
+function useEmptyThreadRuntime() {
+  return useExternalStoreRuntime({ messages: noMessages, onNew: async () => undefined });
+}
+
+/** The chat page's thread list (`ChatAssistant`), which assistant-ui loads on its own schedule after mounting. */
+function ChatThreadList() {
+  const runtime = useRemoteThreadListRuntime({ runtimeHook: useEmptyThreadRuntime, adapter: dbThreadListAdapter });
+  return <AssistantRuntimeProvider runtime={runtime}>{null}</AssistantRuntimeProvider>;
 }
 
 const never = new Promise<never>(() => undefined);
@@ -76,6 +95,23 @@ describe('ApiConfig', () => {
     const request = fetchMock.mock.calls[0][0];
     expect(request.url).toBe('http://api.test:8087/api/chat/threads');
     expect(request.headers.get('Authorization')).toBe('Bearer first-token');
+  });
+
+  // assistant-ui 0.15.35 loaded the thread list before the client had its host and token, so a hard load of /chat
+  // showed an empty sidebar. A token no earlier test set shows the load waited for this mount's ApiConfig.
+  it("sends assistant-ui's first thread-list load to the configured host with the session token", async () => {
+    auth.accessToken = 'chat-token';
+    rendered = await renderInto(
+      <>
+        <ApiConfig />
+        <ChatThreadList />
+      </>,
+    );
+    await flush();
+
+    const request = fetchMock.mock.calls[0][0];
+    expect(request.url).toBe('http://api.test:8087/api/chat/threads');
+    expect(request.headers.get('Authorization')).toBe('Bearer chat-token');
   });
 
   it('uses the refreshed token once the session changes', async () => {

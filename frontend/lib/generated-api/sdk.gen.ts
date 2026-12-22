@@ -23,9 +23,6 @@ import type {
   CancelWorkflowRunEndpointApiWorkflowRunsWorkflowRunIdCancelPostData,
   CancelWorkflowRunEndpointApiWorkflowRunsWorkflowRunIdCancelPostErrors,
   CancelWorkflowRunEndpointApiWorkflowRunsWorkflowRunIdCancelPostResponses,
-  ClearThreadApiMicrosoftWordChatThreadClearPostData,
-  ClearThreadApiMicrosoftWordChatThreadClearPostErrors,
-  ClearThreadApiMicrosoftWordChatThreadClearPostResponses,
   CoreHeadRouteTusUuidHeadData,
   CoreHeadRouteTusUuidHeadErrors,
   CoreHeadRouteTusUuidHeadResponses,
@@ -98,6 +95,9 @@ import type {
   ExtractAttachmentTextApiChatExtractPostResponses,
   FeaturesApiMicrosoftWordFeaturesGetData,
   FeaturesApiMicrosoftWordFeaturesGetResponses,
+  GenerateReasoningMapData,
+  GenerateReasoningMapErrors,
+  GenerateReasoningMapResponses,
   GenerateThreadTitleApiChatThreadsThreadIdTitlePostData,
   GenerateThreadTitleApiChatThreadsThreadIdTitlePostErrors,
   GenerateThreadTitleApiChatThreadsThreadIdTitlePostResponses,
@@ -116,12 +116,24 @@ import type {
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetData,
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetErrors,
   GetDurationEstimatesApiWorkflowTypesDurationEstimatesGetResponses,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetData,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+  GetFailureDetailApiAdminDashboardFailuresGetData,
+  GetFailureDetailApiAdminDashboardFailuresGetErrors,
+  GetFailureDetailApiAdminDashboardFailuresGetResponses,
   GetFeedbackApiFeedbackGetData,
   GetFeedbackApiFeedbackGetErrors,
   GetFeedbackApiFeedbackGetResponses,
-  GetLiveReportCostApiLiveReportsThreadIdCostGetData,
-  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
-  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetData,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetErrors,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetResponses,
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetData,
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors,
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses,
+  GetLiveReportMapData,
+  GetLiveReportMapErrors,
+  GetLiveReportMapResponses,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetData,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetErrors,
   GetNextAnnotationTaskApiAnnotationsSetsSlugNextGetResponses,
@@ -184,9 +196,12 @@ import type {
   ListChatSkillsApiChatSkillsGetResponses,
   ListChecksApiMicrosoftWordChatChecksGetData,
   ListChecksApiMicrosoftWordChatChecksGetResponses,
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetData,
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors,
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses,
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetData,
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors,
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses,
+  ListLiveReportsEndpointApiLiveReportsGetData,
+  ListLiveReportsEndpointApiLiveReportsGetErrors,
+  ListLiveReportsEndpointApiLiveReportsGetResponses,
   ListLogsApiAdminLogsGetData,
   ListLogsApiAdminLogsGetResponses,
   ListMessagesApiChatThreadsThreadIdMessagesGetData,
@@ -201,6 +216,9 @@ import type {
   ListProjectsEndpointApiProjectsGetData,
   ListProjectsEndpointApiProjectsGetErrors,
   ListProjectsEndpointApiProjectsGetResponses,
+  ListReasoningMapsData,
+  ListReasoningMapsErrors,
+  ListReasoningMapsResponses,
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetData,
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetErrors,
   ListReviewAssistantRequestsEndpointApiProjectProjectIdReviewAssistantRequestsGetResponses,
@@ -210,16 +228,25 @@ import type {
   ListThreadsApiChatThreadsGetData,
   ListThreadsApiChatThreadsGetErrors,
   ListThreadsApiChatThreadsGetResponses,
+  ListThreadsApiMicrosoftWordChatThreadsGetData,
+  ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+  ListThreadsApiMicrosoftWordChatThreadsGetResponses,
   ListUsersApiUsersGetData,
   ListUsersApiUsersGetErrors,
   ListUsersApiUsersGetResponses,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostData,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses,
   ReadHealthApiHealthGetData,
   ReadHealthApiHealthGetResponses,
   ReadHealthApiHealthHeadData,
   ReadHealthApiHealthHeadResponses,
-  ReadLlmHealthApiHealthLlmGetData,
-  ReadLlmHealthApiHealthLlmGetErrors,
-  ReadLlmHealthApiHealthLlmGetResponses,
+  ReadReasoningMapConversationData,
+  ReadReasoningMapConversationErrors,
+  ReadReasoningMapConversationResponses,
+  ReadReasoningMapData,
+  ReadReasoningMapErrors,
+  ReadReasoningMapResponses,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetData,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetErrors,
   ReadThreadFileContentApiChatThreadsThreadIdFilesGetResponses,
@@ -228,6 +255,9 @@ import type {
   ReportAppliedApiMicrosoftWordHandoffsHandoffIdAppliedPostData,
   ReportAppliedApiMicrosoftWordHandoffsHandoffIdAppliedPostErrors,
   ReportAppliedApiMicrosoftWordHandoffsHandoffIdAppliedPostResponses,
+  RequestLiveReportMapData,
+  RequestLiveReportMapErrors,
+  RequestLiveReportMapResponses,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostData,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostErrors,
   ResolveIssueEndpointApiIssuesIssueIdResolvePostResponses,
@@ -327,29 +357,6 @@ export const readHealthApiHealthHead = <ThrowOnError extends boolean = true>(
   });
 
 /**
- * Read Llm Health
- *
- * Pings every model ID the workflows use, through the deployment's LLM endpoint.
- *
- * Kept apart from /api/health, which the probes call every few seconds: this one
- * makes a tiny paid request per model, cached for a few minutes. 503 when any
- * model fails; skipped models (no deployment key) don't count as failures.
- */
-export const readLlmHealthApiHealthLlmGet = <ThrowOnError extends boolean = true>(
-  options?: Options<ReadLlmHealthApiHealthLlmGetData, ThrowOnError>,
-): RequestResult<ReadLlmHealthApiHealthLlmGetResponses, ReadLlmHealthApiHealthLlmGetErrors, ThrowOnError, 'data'> =>
-  (options?.client ?? client).get<
-    ReadLlmHealthApiHealthLlmGetResponses,
-    ReadLlmHealthApiHealthLlmGetErrors,
-    ThrowOnError,
-    'data'
-  >({
-    responseStyle: 'data',
-    url: '/api/health/llm',
-    ...options,
-  });
-
-/**
  * Get About Content
  *
  * Return the About page markdown content (from the committed ABOUT.md).
@@ -393,6 +400,70 @@ export const getDashboardApiAdminDashboardGet = <ThrowOnError extends boolean = 
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/admin/dashboard',
+    ...options,
+  });
+
+/**
+ * Get Failure Detail
+ *
+ * Why runs failed over a rolling window: causes, and failure rate by document size.
+ *
+ * The same window and ignore list as `/api/admin/dashboard`, so these are the
+ * failures its per-workflow counts include. Served from the same kind of
+ * short cache.
+ *
+ * Messages are the ones each run recorded when it failed, shown to admins
+ * whatever the project's sharing setting: they are operational data, kept
+ * apart from the rule that gates opening a project. They can still carry a
+ * document's file name, or text a model quoted from it in a parse error.
+ */
+export const getFailureDetailApiAdminDashboardFailuresGet = <ThrowOnError extends boolean = true>(
+  options?: Options<GetFailureDetailApiAdminDashboardFailuresGetData, ThrowOnError>,
+): RequestResult<
+  GetFailureDetailApiAdminDashboardFailuresGetResponses,
+  GetFailureDetailApiAdminDashboardFailuresGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options?.client ?? client).get<
+    GetFailureDetailApiAdminDashboardFailuresGetResponses,
+    GetFailureDetailApiAdminDashboardFailuresGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/admin/dashboard/failures',
+    ...options,
+  });
+
+/**
+ * Get Failed Runs
+ *
+ * The most recent failed runs in the window, filtered by workflow and cause.
+ *
+ * The same window and ignore list as `/api/admin/dashboard/failures`, whose
+ * causes give the `cause_key` values. Served from the same kind of short cache.
+ * Messages follow the same rule as there: shown whatever the project's
+ * sharing setting.
+ */
+export const getFailedRunsApiAdminDashboardFailuresRunsGet = <ThrowOnError extends boolean = true>(
+  options?: Options<GetFailedRunsApiAdminDashboardFailuresRunsGetData, ThrowOnError>,
+): RequestResult<
+  GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+  GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options?.client ?? client).get<
+    GetFailedRunsApiAdminDashboardFailuresRunsGetResponses,
+    GetFailedRunsApiAdminDashboardFailuresRunsGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/admin/dashboard/failures/runs',
     ...options,
   });
 
@@ -605,7 +676,8 @@ export const createThreadApiChatThreadsPost = <ThrowOnError extends boolean = tr
 /**
  * Delete Thread
  *
- * Remove the index row and the checkpointed conversation behind it.
+ * Remove the index row and the checkpointed conversation behind it. A live
+ * report is deleted as its project is, which deletes its conversations.
  */
 export const deleteThreadApiChatThreadsThreadIdDelete = <ThrowOnError extends boolean = true>(
   options: Options<DeleteThreadApiChatThreadsThreadIdDeleteData, ThrowOnError>,
@@ -884,29 +956,106 @@ export const extractAttachmentTextApiChatExtractPost = <ThrowOnError extends boo
   });
 
 /**
- * List Live Report Files
+ * List Live Reports Endpoint
  *
- * The files written so far: the step files (``intake.md``,
- * ``research-plan.md``…) and the research notes under ``research/``, which the
- * page uses to show the research's progress.
+ * The user's live reports, most recent activity first, a page at a time.
  */
-export const listLiveReportFilesApiLiveReportsThreadIdFilesGet = <ThrowOnError extends boolean = true>(
-  options: Options<ListLiveReportFilesApiLiveReportsThreadIdFilesGetData, ThrowOnError>,
+export const listLiveReportsEndpointApiLiveReportsGet = <ThrowOnError extends boolean = true>(
+  options?: Options<ListLiveReportsEndpointApiLiveReportsGetData, ThrowOnError>,
 ): RequestResult<
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses,
-  ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors,
+  ListLiveReportsEndpointApiLiveReportsGetResponses,
+  ListLiveReportsEndpointApiLiveReportsGetErrors,
   ThrowOnError,
   'data'
 > =>
-  (options.client ?? client).get<
-    ListLiveReportFilesApiLiveReportsThreadIdFilesGetResponses,
-    ListLiveReportFilesApiLiveReportsThreadIdFilesGetErrors,
+  (options?.client ?? client).get<
+    ListLiveReportsEndpointApiLiveReportsGetResponses,
+    ListLiveReportsEndpointApiLiveReportsGetErrors,
     ThrowOnError,
     'data'
   >({
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/live-reports/{thread_id}/files',
+    url: '/api/live-reports',
+    ...options,
+  });
+
+/**
+ * Open Live Report Conversation
+ *
+ * The conversation the live report's agent talks in, created the first time the
+ * live report is opened; the page streams its turns through ``/api/chat``.
+ */
+export const openLiveReportConversationApiLiveReportsProjectIdConversationPost = <ThrowOnError extends boolean = true>(
+  options: Options<OpenLiveReportConversationApiLiveReportsProjectIdConversationPostData, ThrowOnError>,
+): RequestResult<
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses,
+  OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).post<
+    OpenLiveReportConversationApiLiveReportsProjectIdConversationPostResponses,
+    OpenLiveReportConversationApiLiveReportsProjectIdConversationPostErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/conversation',
+    ...options,
+  });
+
+/**
+ * List Live Report Files
+ *
+ * The files written so far: the step files (``intake.md``,
+ * ``research-plan.md``…) and the research notes under ``research/``, which the
+ * page uses to show the research's progress. None before the first turn.
+ */
+export const listLiveReportFilesApiLiveReportsProjectIdFilesGet = <ThrowOnError extends boolean = true>(
+  options: Options<ListLiveReportFilesApiLiveReportsProjectIdFilesGetData, ThrowOnError>,
+): RequestResult<
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses,
+  ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    ListLiveReportFilesApiLiveReportsProjectIdFilesGetResponses,
+    ListLiveReportFilesApiLiveReportsProjectIdFilesGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/files',
+    ...options,
+  });
+
+/**
+ * Get Live Report Document
+ *
+ * Where the live report's report stands, for a page whose start didn't finish:
+ * whether it can start now, should wait, or has nothing to start from.
+ */
+export const getLiveReportDocumentApiLiveReportsProjectIdDocumentGet = <ThrowOnError extends boolean = true>(
+  options: Options<GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetData, ThrowOnError>,
+): RequestResult<
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses,
+  GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetResponses,
+    GetLiveReportDocumentApiLiveReportsProjectIdDocumentGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/document',
     ...options,
   });
 
@@ -914,25 +1063,116 @@ export const listLiveReportFilesApiLiveReportsThreadIdFilesGet = <ThrowOnError e
  * Get Live Report Cost
  *
  * What the report's model calls have cost so far, the orchestrator's and every
- * subagent's; none for a report from before calls were recorded.
+ * subagent's; none before its first call.
  */
-export const getLiveReportCostApiLiveReportsThreadIdCostGet = <ThrowOnError extends boolean = true>(
-  options: Options<GetLiveReportCostApiLiveReportsThreadIdCostGetData, ThrowOnError>,
+export const getLiveReportCostApiLiveReportsProjectIdCostGet = <ThrowOnError extends boolean = true>(
+  options: Options<GetLiveReportCostApiLiveReportsProjectIdCostGetData, ThrowOnError>,
 ): RequestResult<
-  GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
-  GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetResponses,
+  GetLiveReportCostApiLiveReportsProjectIdCostGetErrors,
   ThrowOnError,
   'data'
 > =>
   (options.client ?? client).get<
-    GetLiveReportCostApiLiveReportsThreadIdCostGetResponses,
-    GetLiveReportCostApiLiveReportsThreadIdCostGetErrors,
+    GetLiveReportCostApiLiveReportsProjectIdCostGetResponses,
+    GetLiveReportCostApiLiveReportsProjectIdCostGetErrors,
     ThrowOnError,
     'data'
   >({
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/live-reports/{thread_id}/cost',
+    url: '/api/live-reports/{project_id}/cost',
+    ...options,
+  });
+
+/**
+ * Selected Map
+ */
+export const getLiveReportMap = <ThrowOnError extends boolean = true>(
+  options: Options<GetLiveReportMapData, ThrowOnError>,
+): RequestResult<GetLiveReportMapResponses, GetLiveReportMapErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<GetLiveReportMapResponses, GetLiveReportMapErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/map',
+    ...options,
+  });
+
+/**
+ * Map Intake
+ */
+export const requestLiveReportMap = <ThrowOnError extends boolean = true>(
+  options: Options<RequestLiveReportMapData, ThrowOnError>,
+): RequestResult<RequestLiveReportMapResponses, RequestLiveReportMapErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).post<RequestLiveReportMapResponses, RequestLiveReportMapErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/live-reports/{project_id}/map',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * List Maps
+ */
+export const listReasoningMaps = <ThrowOnError extends boolean = true>(
+  options: Options<ListReasoningMapsData, ThrowOnError>,
+): RequestResult<ListReasoningMapsResponses, ListReasoningMapsErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<ListReasoningMapsResponses, ListReasoningMapsErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/project/{project_id}/reasoning-maps',
+    ...options,
+  });
+
+/**
+ * Generate Map
+ */
+export const generateReasoningMap = <ThrowOnError extends boolean = true>(
+  options: Options<GenerateReasoningMapData, ThrowOnError>,
+): RequestResult<GenerateReasoningMapResponses, GenerateReasoningMapErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).post<GenerateReasoningMapResponses, GenerateReasoningMapErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/project/{project_id}/reasoning-maps',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Read Map
+ */
+export const readReasoningMap = <ThrowOnError extends boolean = true>(
+  options: Options<ReadReasoningMapData, ThrowOnError>,
+): RequestResult<ReadReasoningMapResponses, ReadReasoningMapErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<ReadReasoningMapResponses, ReadReasoningMapErrors, ThrowOnError, 'data'>({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/project/{project_id}/reasoning-maps/{run_id}',
+    ...options,
+  });
+
+/**
+ * Read Map Conversation
+ */
+export const readReasoningMapConversation = <ThrowOnError extends boolean = true>(
+  options: Options<ReadReasoningMapConversationData, ThrowOnError>,
+): RequestResult<ReadReasoningMapConversationResponses, ReadReasoningMapConversationErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<
+    ReadReasoningMapConversationResponses,
+    ReadReasoningMapConversationErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/project/{project_id}/reasoning-maps/{run_id}/conversation',
     ...options,
   });
 
@@ -2313,7 +2553,9 @@ export const setApiKeyApiUsersMeApiKeyPut = <ThrowOnError extends boolean = true
 /**
  * Get Thread
  *
- * The current conversation about this document, if there is one.
+ * A conversation about this document: the one named, else the one with the most
+ * recent message (what a pane opened afresh shows), else none. 404 when the caller
+ * has no conversation with that id about this document.
  */
 export const getThreadApiMicrosoftWordChatThreadGet = <ThrowOnError extends boolean = true>(
   options: Options<GetThreadApiMicrosoftWordChatThreadGetData, ThrowOnError>,
@@ -2340,13 +2582,13 @@ export const getThreadApiMicrosoftWordChatThreadGet = <ThrowOnError extends bool
  *
  * Answer a message about the open document, streamed as server-sent events.
  *
- * Starts the conversation if there is none. Events are those of
- * ``POST /api/chat/threads/{id}/stream``.
+ * Goes to the conversation named, or starts one for ``new_conversation``; the response
+ * names it in the ``X-Thread-Id`` header. Events are those of ``POST /api/chat/threads/{id}/stream``.
  *
- * Refused with 409 when the message comes without the document and the conversation
- * has none: the pane only knows what it sent, not which conversation the message
- * lands in (a document just saved gets a new one, and so does another account or a
- * chat cleared in another pane). It sends again with the document.
+ * 404 when the caller has no conversation with that id about this document. 409 when
+ * the message comes without the document and the conversation has none (a new one, or
+ * one whose first answer failed before storing it): the pane sends again with the
+ * document. Both before anything is created.
  */
 export const streamTurnApiMicrosoftWordChatThreadStreamPost = <ThrowOnError extends boolean = true>(
   options: Options<StreamTurnApiMicrosoftWordChatThreadStreamPostData, ThrowOnError, unknown>,
@@ -2374,8 +2616,9 @@ export const streamTurnApiMicrosoftWordChatThreadStreamPost = <ThrowOnError exte
  * Carry on the answer that paused on its card, once the card is applied or dismissed.
  *
  * Streamed as ``POST /thread/stream`` is. The agent reads the outcome from the card
- * itself; nothing the pane sends is taken as the outcome. 409 when nothing is paused,
- * or when the card is still waiting.
+ * itself; nothing the pane sends is taken as the outcome. 404 when the caller has no
+ * conversation with that id about this document, 409 when nothing is paused, or when
+ * the card is still waiting.
  */
 export const resumeTurnApiMicrosoftWordChatThreadResumePost = <ThrowOnError extends boolean = true>(
   options: Options<ResumeTurnApiMicrosoftWordChatThreadResumePostData, ThrowOnError, unknown>,
@@ -2389,35 +2632,6 @@ export const resumeTurnApiMicrosoftWordChatThreadResumePost = <ThrowOnError exte
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/microsoft/word/chat/thread/resume',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-
-/**
- * Clear Thread
- *
- * Set this document's conversation aside; the next message starts a new one.
- */
-export const clearThreadApiMicrosoftWordChatThreadClearPost = <ThrowOnError extends boolean = true>(
-  options: Options<ClearThreadApiMicrosoftWordChatThreadClearPostData, ThrowOnError>,
-): RequestResult<
-  ClearThreadApiMicrosoftWordChatThreadClearPostResponses,
-  ClearThreadApiMicrosoftWordChatThreadClearPostErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).post<
-    ClearThreadApiMicrosoftWordChatThreadClearPostResponses,
-    ClearThreadApiMicrosoftWordChatThreadClearPostErrors,
-    ThrowOnError,
-    'data'
-  >({
-    responseStyle: 'data',
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/microsoft/word/chat/thread/clear',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -2462,6 +2676,31 @@ export const listChecksApiMicrosoftWordChatChecksGet = <ThrowOnError extends boo
     responseStyle: 'data',
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/microsoft/word/chat/checks',
+    ...options,
+  });
+
+/**
+ * List Threads
+ *
+ * The caller's conversations about this document, the latest first.
+ */
+export const listThreadsApiMicrosoftWordChatThreadsGet = <ThrowOnError extends boolean = true>(
+  options: Options<ListThreadsApiMicrosoftWordChatThreadsGetData, ThrowOnError>,
+): RequestResult<
+  ListThreadsApiMicrosoftWordChatThreadsGetResponses,
+  ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    ListThreadsApiMicrosoftWordChatThreadsGetResponses,
+    ListThreadsApiMicrosoftWordChatThreadsGetErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/microsoft/word/chat/threads',
     ...options,
   });
 

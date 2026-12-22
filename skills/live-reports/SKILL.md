@@ -37,6 +37,10 @@ Change can enter at any layer. A newer data release, a correction or a comparabl
 
 So the research checks data, facts and recommendations, which change in the world, and the arguments of the claims and recommendations that matter most, a recommendation's audience among them. The brief judges what those changes do to each claim and recommendation, and says for each where the change entered and why it does or doesn't change the conclusion. A fact doesn't get stronger or weaker: it stands, needs correcting, or has newer findings beside it. Only an argument, and so a claim or a recommendation, gets stronger or weaker.
 
+## Figures
+
+A report's figures may come with it as images. When you have a way to view images, look at a figure the text relies on to see what it shows, and pass it on to whoever works on that part of the report. A figure can carry facts of its own: a value the figure prints as a label (a data label on a bar or a point, a value written in a cell) counts, when the report's text refers to that figure. A value you estimate from a bar's height, a line's position or an axis doesn't. The reasoning map's steps say how a figure's facts are written.
+
 ## The steps
 
 Each step produces one file. Read a step's instructions when you start that step, not before.
@@ -44,7 +48,7 @@ Each step produces one file. Read a step's instructions when you start that step
 | Step | File it produces | Instructions |
 |---|---|---|
 | 1. Intake | `intake.md` | `steps/intake.md` |
-| 2. Reasoning map | `reasoning-map.md`, checked against the report | `steps/reasoning-map.md`, and `steps/reasoning-map-check.md` for the checks |
+| 2. Reasoning map | `reasoning-map.json`, and the readable `reasoning-map.md` made from it, checked against the report | The `reasoning-map` skill, using the approved intake |
 | 3. Research plan | `research-plan.md` | `steps/research-plan.md` |
 | 4. Research | `research/<item id>.md`, one per recommendation, fact, data source and argument check in the plan (working notes) | `steps/research.md` |
 | 5. Research brief | `research-brief.md` | `steps/research-brief.md` |
@@ -80,7 +84,7 @@ If you can write files, keep every file in a `live-report/` folder, named as in 
 
 If you can delegate work to subagents or helpers:
 
-- **Reasoning map:** hand the report, the intake and the user's answers to its questions to one helper with the instructions in `steps/reasoning-map.md`, to write the draft map. Then check it: start one helper per claim and recommendation in the map, and one for the map as a whole, in parallel, each with the report, the map, the id it checks (or "the map as a whole") and the instructions in `steps/reasoning-map-check.md`. Past about 30 claims and recommendations, give a helper a recommendation together with a few claims under it. Each check writes its findings to `map-checks/<id>.md` and replies in a line. Then hand the findings files back to the map's helper, which decides each finding against the report, applies the accepted ones in one revision and writes `map-checks/decisions.md`, as `steps/reasoning-map.md` says. Present the map from its reply.
+- **Reasoning map:** use the checked map supplied by the project when available. Otherwise run the `reasoning-map` skill with the approved scope, audience and author answers. If unavailable, map the four layers above in the report’s words with stable numbered IDs (D, F, C, R), evidence links and reasons, then check each claim, recommendation and the whole map against the report before presenting it.
 - **Research:** start one helper per recommendation, fact, data source and argument check in the research plan, in parallel; claims aren't researched, their argument checks are. Give each one the item as the map writes it, with what it rests on and what it supports, and the plan's line for it, which says what to look for (for an argument check, its line in the plan; for a recommendation or an argument check on one, the map's audience), the report's title, the cutoff that applies to the item (the data-through date for data sources and the facts inferred from them, when it is earlier than publication; otherwise the publication date) and what it means (what matters is what changed between that date and today, not whether the item held at the time), the plan's source guidance, where to write its notes, and the instructions in `steps/research.md`. Ask each to reply in at most three lines: its verdict and where its notes are.
 - **More than about 20 items:** give items that share a topic to the same helper, such as a recommendation and the argument check on it, or facts cited from the same source. Each item still gets its own notes file and verdict.
 - **Verdict words:** helpers name each verdict in a word or short phrase of their own choosing. Give them the same examples, from `steps/research.md`, so the run uses one word for one state wherever it can.
@@ -90,7 +94,7 @@ If you can delegate work to subagents or helpers:
 - **Addendum:** hand the intake, the report, the approved brief and the user's answers to one helper with the instructions in `steps/addendum.md`. When the user chose both outputs, start the helper first, then write the change plan yourself while it runs.
 - **Stay lean.** Don't read the research notes yourself. Work from the helpers' short replies and the brief, and open a note only when the user asks about that item.
 
-If you can't delegate, do the same work yourself, one item at a time, following the same instructions and writing the same files. For the map, write it, then check each claim and recommendation against the report yourself with `steps/reasoning-map-check.md` before showing it.
+If you can't delegate, do the same work yourself, one item at a time, following the same instructions and writing the same files.
 
 ## Rules
 

@@ -7,8 +7,9 @@ document it is about, which the checkpointer cannot. Its id is its row's in
 
 It belongs to a Microsoft account, not to a Draft Detective user: the add-in signs in
 as an Entra object id (``lib/api/addin_auth.py``), which may have no user row at all.
-One account has one current thread per document. Clearing it sets ``cleared_at`` and the
-next message starts a new one; the cleared thread stays here, unreachable from the pane.
+An account has any number of threads per document. The pane names the one it shows and
+its messages go there; New chat starts another. A pane opened afresh shows the one with
+the most recent message (``last_turn_at``).
 """
 
 import uuid
@@ -42,6 +43,14 @@ class MicrosoftWordChatThread(SQLModel, table=True):
         description="That account's tenant, when its token named one",
     )
     document_name: str = Field(sa_column=Column(String, nullable=False))
+    title: str | None = Field(
+        default=None,
+        sa_column=Column(String, nullable=True),
+        description=(
+            "Its first message, shortened: how the pane lists it. None for a thread "
+            "whose first turn predates titles and has not had a turn since"
+        ),
+    )
     document_url: str = Field(
         sa_column=Column(String, nullable=False),
         description="The URL Word reported for the document when the thread began",
@@ -58,7 +67,9 @@ class MicrosoftWordChatThread(SQLModel, table=True):
     )
     last_turn_at: datetime = Field(
         sa_column=Column(DateTime(timezone=True), nullable=False),
-        description="When the last message was sent; the newest thread is the current one",
+        description=(
+            "When the last message was sent; a pane opened afresh shows the newest"
+        ),
     )
     running_since: datetime | None = Field(
         default=None,
@@ -67,9 +78,4 @@ class MicrosoftWordChatThread(SQLModel, table=True):
             "When the turn running now began, if one is: a second one is refused "
             "while it runs (``chat_threads.claim``)"
         ),
-    )
-    cleared_at: datetime | None = Field(
-        default=None,
-        sa_column=Column(DateTime(timezone=True), nullable=True),
-        description="When the person cleared the chat. A cleared thread is never resumed.",
     )

@@ -20,10 +20,6 @@ only the verdicts, so ``download_checks`` scores the file the app kept, not
 the agent's account of it, and the log holds no downloaded text of its own.
 The agent's replayed conversation does carry what its ``read_file_content``
 tool returned, as it always has.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/reference_downloader/reference_downloader_e2e.py --epochs 3
 """
 
 import json

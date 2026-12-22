@@ -33,7 +33,7 @@ interface ProjectTabsProps {
  * widget, while a rule that touches the panel edge reads as the panel's own
  * label.
  *
- * Five tabs will not fit a narrow header, so below that width they collapse
+ * The tabs will not fit a narrow header, so below that width they collapse
  * into a menu naming the one you are on. Both are rendered and one is hidden
  * by CSS: neither holds state, so there is nothing for two copies to disagree
  * about, and the layout never flashes while a query resolves.
@@ -44,7 +44,10 @@ export function ProjectTabs({ tabs, activeTab, onTabChange }: ProjectTabsProps) 
   return (
     <>
       <ProjectTabsMenu tabs={tabs} activeTab={activeTab} activeLabel={active?.label} onTabChange={onTabChange} />
-      <nav className="hidden h-full shrink-0 items-center lg:flex" aria-label="Project sections">
+      <nav
+        className={cn('hidden h-full shrink-0 items-center', tabs.length > 5 ? 'xl:flex' : 'lg:flex')}
+        aria-label="Project sections"
+      >
         {tabs.map((tab) => {
           const active = tab.id === activeTab;
           return (
@@ -92,7 +95,10 @@ function ProjectTabsMenu({ tabs, activeTab, activeLabel, onTabChange }: ProjectT
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 max-w-64 min-w-0 flex-1 justify-start px-2 text-[13px] font-medium lg:hidden"
+          className={cn(
+            'h-8 max-w-64 min-w-0 flex-1 justify-start px-2 text-[13px] font-medium',
+            tabs.length > 5 ? 'xl:hidden' : 'lg:hidden',
+          )}
         >
           {/* Takes the room that is going spare and gives it back when the
               project's actions need it: "Document Explorer" is wide enough to

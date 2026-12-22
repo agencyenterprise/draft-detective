@@ -2,18 +2,34 @@
 
 import asyncio
 import uuid
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.config.database import get_async_db_session
-from lib.services.admin_dashboard import chat_queries, queries
+from lib.services.admin_dashboard import (
+    chat_queries,
+    failure_queries,
+    queries,
+    size_queries,
+    user_queries,
+)
+from lib.services.admin_dashboard.failure_grouping import (
+    CHARACTERS_PER_PAGE,
+    group_causes,
+)
+from lib.services.admin_dashboard.failure_models import (
+    DashboardFailedRunsResponse,
+    DashboardFailuresResponse,
+)
 from lib.services.admin_dashboard.models import AdminDashboardResponse
 from lib.services.admin_dashboard.window import DashboardWindow
 
-# Enough rows to see who is driving usage without turning the card into the
-# user-management table, which already exists at /users.
-_TOP_USERS_LIMIT = 10
+# The failed-runs table is for reading, newest first: past this many, the
+# causes above it summarise the rest.
+_FAILED_RUNS_LISTED = 200
 
 # One dashboard computation at a time per worker process.
 #
@@ -39,6 +55,27 @@ CACHE_TTL_SECONDS = 300
 # the connection indefinitely, since callers are queued behind it. Nothing here
 # comes close: the widest window measures ~225 ms.
 _STATEMENT_TIMEOUT_MS = 15_000
+
+
+@asynccontextmanager
+async def _snapshot_session() -> AsyncIterator[AsyncSession]:
+    """A session whose queries all see one snapshot, under a statement timeout."""
+    async with get_async_db_session() as session:
+        # One snapshot for every aggregate. Without it they run under READ
+        # COMMITTED and each sees its own moment, so a run written mid-request
+        # can be counted by the activity series but not by the headline above
+        # it — the same quantity, disagreeing with itself on one screen.
+        # Read-only REPEATABLE READ cannot raise a serialization failure, so
+        # this costs nothing but the snapshot. Must precede any query in the
+        # transaction.
+        await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+
+        # SET LOCAL scopes the timeout to this transaction, so it is undone
+        # when the session's connection returns to the shared pool.
+        await session.execute(
+            text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}")
+        )
+        yield session
 
 
 async def get_admin_dashboard(
@@ -67,24 +104,7 @@ async def get_admin_dashboard(
         # advertise the moment it joined the queue.
         window = DashboardWindow.for_days(days)
 
-        async with get_async_db_session() as session:
-            # One snapshot for all ten aggregates. Without it they run under
-            # READ COMMITTED and each sees its own moment, so a run written
-            # mid-request can be counted by the activity series but not by the
-            # headline above it — the same quantity, disagreeing with itself on
-            # one screen. Read-only REPEATABLE READ cannot raise a
-            # serialization failure, so this costs nothing but the snapshot.
-            # Must precede any query in the transaction.
-            await session.execute(
-                text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            )
-
-            # SET LOCAL scopes the timeout to this transaction, so it is undone
-            # when the session's connection returns to the shared pool.
-            await session.execute(
-                text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}")
-            )
-
+        async with _snapshot_session() as session:
             total_users, new_users = await queries.get_user_metrics(
                 session, window, ignored
             )
@@ -102,9 +122,7 @@ async def get_admin_dashboard(
             )
             activity = await queries.get_activity(session, window, ignored)
             workflows = await queries.get_workflow_usage(session, window, ignored)
-            top_users = await queries.get_top_users(
-                session, window, _TOP_USERS_LIMIT, ignored
-            )
+            top_users = await user_queries.get_top_users(session, window, ignored)
             chat_surfaces = await chat_queries.get_chat_surfaces(
                 session, window, ignored
             )
@@ -132,3 +150,65 @@ async def get_admin_dashboard(
         chat_surfaces=chat_surfaces,
         chat_activity=chat_activity,
     )
+
+
+async def get_dashboard_failures(
+    days: int, ignored_user_ids: Sequence[uuid.UUID] = ()
+) -> DashboardFailuresResponse:
+    """Why runs failed in a rolling window of `days`.
+
+    Same window, ignore list and computation slot as `get_admin_dashboard`,
+    so its failures are the ones the dashboard's "Failed" figures count.
+    """
+    ignored = sorted(set(ignored_user_ids))
+
+    async with _COMPUTATION_SLOT:
+        window = DashboardWindow.for_days(days)
+        async with _snapshot_session() as session:
+            total_failed = await failure_queries.count_failed_runs(
+                session, window, ignored
+            )
+            rows = await failure_queries.get_failure_rows(session, window, ignored)
+            size_buckets = await size_queries.get_size_buckets(session, window, ignored)
+
+    return DashboardFailuresResponse(
+        period_days=window.days,
+        period_start=window.start,
+        period_end=window.end,
+        cache_ttl_seconds=CACHE_TTL_SECONDS,
+        characters_per_page=CHARACTERS_PER_PAGE,
+        total_failed=total_failed,
+        causes=group_causes(rows),
+        causes_cover=len(rows),
+        size_buckets=size_buckets.overall,
+        size_buckets_by_workflow=size_buckets.by_workflow,
+    )
+
+
+async def get_dashboard_failed_runs(
+    days: int,
+    ignored_user_ids: Sequence[uuid.UUID] = (),
+    workflow_type: str | None = None,
+    cause_key: str | None = None,
+) -> DashboardFailedRunsResponse:
+    """The most recent failed runs of one workflow, one cause, both or neither.
+
+    Filtered here rather than in the page so a cause or workflow whose failures
+    are all older than the newest few still lists its own runs.
+    """
+    ignored = sorted(set(ignored_user_ids))
+
+    async with _COMPUTATION_SLOT:
+        window = DashboardWindow.for_days(days)
+        async with _snapshot_session() as session:
+            rows = await failure_queries.get_failure_rows(
+                session, window, ignored, workflow_type
+            )
+            matching = [
+                row for row in rows if cause_key is None or row.cause_key == cause_key
+            ]
+            runs = await failure_queries.get_failed_run_details(
+                session, [row.run_id for row in matching[:_FAILED_RUNS_LISTED]]
+            )
+
+    return DashboardFailedRunsResponse(matching=len(matching), runs=runs)

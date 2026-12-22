@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { setApiAccessToken } from '@/lib/api-client';
-import { posthog } from '@/lib/posthog';
+import { posthog, posthogEnabled } from '@/lib/posthog';
 
 export function ApiConfig() {
   const session = useSession();
@@ -29,6 +29,9 @@ export function ApiConfig() {
   }, [session]);
 
   useEffect(() => {
+    if (!posthogEnabled) {
+      return;
+    }
     if (session.status === 'authenticated' && session.data?.user?.email) {
       posthog.identify(session.data.user.email, {
         email: session.data.user.email,

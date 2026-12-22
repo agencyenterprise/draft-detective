@@ -6,6 +6,70 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.16.0] - 2026-12-21
+
+### Added
+- Added a project workflow for generating and reviewing versioned Reasoning Maps.
+- Added an admin-only project tab with map, graph and JSON views, version history, run details and a conversation viewer.
+
+### Changed
+- Live Reports now selects and approves a specific Reasoning Map version for downstream planning.
+- Matching project and report requests can share a run or reuse a completed result.
+- Regeneration and corrections create new map versions without changing the version approved by a report.
+- Live Reports now appears in the experimental admin menu.
+
+
+## [v2.15.0] - 2026-12-18
+
+### Added
+- Added an interactive reasoning map graph with chain tracing, search, and weak-spot highlighting. (#1238)
+
+### Changed
+- Live reports now retain their original documents in projects, allowing agents to read their figures. (#1245)
+- Reasoning maps now check table and figure facts by their numbers, show sections instead of line numbers, and finish checks automatically. (#1229)
+- The upload hook now reports when every file in a batch has uploaded, failed, or been cancelled. (#1239)
+- Reproducibility Check now judges effect claims by their underlying analysis, and its evaluation fixtures were corrected. (#1234)
+- Review Assistant verdicts and headings no longer use em dashes. (#1233)
+
+### Fixed
+- Ending a queued workflow run no longer closes an active run’s progress. (#1247)
+- Workflow runs cancelled at the end of setup no longer start their graphs. (#1242)
+- Fixed jumping in the Document Explorer issues list when scrolling up. (#1244)
+- Suppressed PostHog warnings when no PostHog key is configured. (#1241)
+- Abbreviation Scan no longer flags clipped words such as “Chem” in names as undefined abbreviations. (#1231)
+- Issue reporting now rejects locations past the end of the document. (#1227)
+- Backend connection failures now show the action’s fallback error message instead of “Failed to fetch.” (#1226)
+
+### Security
+- Addressed Vite and Next.js advisories and updated frontend packages within their major versions. (#1243)
+- Addressed orjson advisories and updated Python dependencies, including the LangChain agent stack. (#1224)
+
+### Removed
+- The migration to live report projects deletes live reports created before this change. (#1245)
+
+
+## [v2.14.0] - 2026-12-16
+
+### Added
+- Added a Failures tab to the usage dashboard, with failure causes, recent failed runs, document-size breakdowns, and assessment filters. (#1216)
+- Added the ability to view and reopen past Word pane conversations for the current document. (#1214)
+
+### Changed
+- Live reports now validate reasoning maps and link each claim, fact, and recommendation to its source in the report. (#1219)
+- Updated the chat library to version 0.15.40 and its related packages. (#1223)
+- Corrected the Railway configuration cutoff to January 1, 2027, and documented the settings to enter before then. (#1222)
+- Updated agent guidance to require approval before running migrations and clarified that model-changing PRs normally include migrations. (#1220)
+
+### Fixed
+- Fixed reasoning-map matching for ligatures and other Unicode forms in reports. (#1225)
+- Fixed messages being sent to another conversation when multiple Word panes are open. (#1218)
+- Fixed the failed-runs table to show when runs failed rather than when they were created. (#1217)
+
+### Security
+- Updated semver to address a security advisory. (#1223)
+- Added tests for the HTML report frame’s isolation and content sanitization. (#1221)
+
+
 ## [v2.13.1] - 2026-12-12
 
 ### Fixed

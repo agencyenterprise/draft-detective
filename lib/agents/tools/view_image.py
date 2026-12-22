@@ -21,6 +21,7 @@ from langchain_core.tools import BaseTool
 
 from lib.models.file import File, FileRole
 from lib.services.files.image_extraction import IMAGE_REFERENCE_SCHEME
+from lib.services.files.image_shrinking import shrink_image_in_turn
 from lib.services.files.service import get_file_by_id
 from lib.workflows.context import ContextSchema
 
@@ -31,8 +32,18 @@ logger = logging.getLogger(__name__)
 # would reject.
 VIEWABLE_MIME_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
 
-# One oversized image must not crowd out the rest of the agent's context.
+# The largest image file read at all.
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
+
+# The largest image handed to the model as it is; a larger one is scaled down first.
+# Its base64 (2 MiB) is a third of the images one request may carry
+# (``image_budget.MAX_REQUEST_IMAGE_CHARS``), so an agent can compare a few figures.
+MAX_SENT_IMAGE_BYTES = 3 * 1024 * 1024 // 2
+
+_TOO_LARGE = (
+    "This image is too large to display. Judge it from its alt text "
+    "and surrounding document context instead."
+)
 
 _NOT_FOUND = (
     "Error: no document image exists for this reference in the current document."
@@ -101,6 +112,21 @@ async def view_image(
     )
 
 
+def view_image_for_project(project_id: uuid.UUID) -> BaseTool:
+    """``view_image`` for one project, bound when an agent's turn is built.
+
+    For agents that run outside a workflow, where no run context names the project:
+    a live report's orchestrator and helpers. The project is fixed here, by the
+    server, never taken from the model: the images it may read are that project's.
+    """
+
+    @tool("view_image", description=DESCRIPTION)
+    async def view_project_image(image_reference: str) -> list[dict[str, Any]] | str:
+        return await _view(image_reference, lambda file: file.project_id == project_id)
+
+    return view_project_image
+
+
 def view_image_for_conversation(conversation_id: uuid.UUID) -> BaseTool:
     """``view_image`` for one conversation, bound when its turn is built.
 
@@ -156,10 +182,7 @@ async def _content(file: File) -> list[dict[str, Any]] | str:
             "Judge it from its alt text and surrounding document context instead."
         )
     if file.file_size > MAX_IMAGE_BYTES:
-        return (
-            "This image is too large to display. Judge it from its alt text "
-            "and surrounding document context instead."
-        )
+        return _TOO_LARGE
 
     try:
         async with aiofiles.open(file.file_path, "rb") as f:
@@ -175,17 +198,21 @@ async def _content(file: File) -> list[dict[str, Any]] | str:
             "alt text and surrounding document context instead."
         )
     if len(content) > MAX_IMAGE_BYTES:
-        return (
-            "This image is too large to display. Judge it from its alt text "
-            "and surrounding document context instead."
-        )
+        return _TOO_LARGE
+
+    mime_type = file.file_type
+    if len(content) > MAX_SENT_IMAGE_BYTES:
+        shrunk = await shrink_image_in_turn(content, MAX_SENT_IMAGE_BYTES)
+        if shrunk is None:
+            return _TOO_LARGE
+        content, mime_type = shrunk
 
     return [
         {
             "type": "image",
             "source_type": "base64",
             "data": base64.b64encode(content).decode(),
-            "mime_type": file.file_type,
+            "mime_type": mime_type,
         }
     ]
 

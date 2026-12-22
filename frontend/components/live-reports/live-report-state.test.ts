@@ -2,16 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   authorQuestions,
   fileLinkOf,
-  INTAKE_APPROVED,
-  intakeMessage,
-  MESSAGES,
   verdictKind,
   outputsMessage,
   researchItems,
   verdictOf,
   type RunFile,
 } from './live-report-state';
-import { mapChecks } from './reasoning-map';
 
 const file = (name: string, content = '') => ({ name, content });
 
@@ -75,21 +71,6 @@ describe('researchItems', () => {
     expect(researchItems(plan, [], map)).toEqual([{ id: 'F1', text: 'Vacancy was 17 percent.', verdict: undefined }]);
   });
 
-  it('still lists the angles of a plan written before argument checks replaced them', () => {
-    const plan = `## Facts to check
-
-- **F1 (Section 1).** "Vacancy is 17 percent." From: inference over D1.
-
-## Angles beyond the report
-
-- **A1.** New conversion incentives.`;
-    const files: RunFile[] = [file('research/A1.md', '# A1\n\n- **Verdict:** Significant developments\n')];
-    expect(researchItems(plan, files)).toEqual([
-      { id: 'F1', text: '"Vacancy is 17 percent."', verdict: undefined },
-      { id: 'A1', text: 'New conversion incentives.', verdict: 'Significant developments', note: files[0].content },
-    ]);
-  });
-
   it("keeps an argument check's premise whole when it has parentheses of its own", () => {
     const plan =
       "## Argument checks\n\n- **A1 (on C2's premise that survey answers (self-reported) reflect behaviour).** Look for validation studies.";
@@ -121,14 +102,10 @@ describe('fileLinkOf', () => {
     expect(fileLinkOf('file:///live-report/reasoning-map.md')).toEqual({ step: 'map', file: 'reasoning-map.md' });
     expect(fileLinkOf('intake.md')).toEqual({ step: 'intake', file: 'intake.md' });
     expect(fileLinkOf('sandbox:/live-report/research/F1.md')).toEqual({ step: 'research', file: 'research/F1.md' });
-    expect(fileLinkOf('/live-report/map-checks/decisions.md')).toEqual({
-      step: 'map',
-      file: 'map-checks/decisions.md',
-    });
-    expect(fileLinkOf('map-checks/C3.md')).toEqual({ step: 'map', file: 'map-checks/C3.md' });
   });
 
   it('leaves other links alone', () => {
+    expect(fileLinkOf('/live-report/map-checks/decisions.md')).toBeNull();
     expect(fileLinkOf('https://example.org/report.md')).toBeNull();
     expect(fileLinkOf('/live-report/notes.md')).toBeNull();
     expect(fileLinkOf(undefined)).toBeNull();
@@ -138,7 +115,7 @@ describe('fileLinkOf', () => {
 describe('verdictOf', () => {
   it('keeps the label and drops the explanation', () => {
     expect(verdictOf('- **Verdict:** newer release. Many models came out.')).toBe('Newer release');
-    expect(verdictOf('- **Verdict:** Contrary views found (on C3); agreeing on C4')).toBe('Contrary views found');
+    expect(verdictOf('- **Verdict:** Contrary recommendations (on R2); none on R3')).toBe('Contrary recommendations');
   });
 });
 
@@ -168,23 +145,6 @@ describe('authorQuestions', () => {
   });
 });
 
-describe('intakeMessage', () => {
-  const questions = authorQuestions(
-    '## Questions for the authors\n\n1. **Audience.** Is the planning department the audience?\n2. **Audience.** What can it fund?',
-  );
-
-  it('is the plain approval when nothing was answered', () => {
-    expect(intakeMessage(['', ' '], questions)).toBe(MESSAGES.approveIntake);
-  });
-
-  it('passes on the answers given, still reading as an approval of the intake', () => {
-    const message = intakeMessage(['', 'Only planning grants.'], questions);
-    expect(message.startsWith(INTAKE_APPROVED)).toBe(true);
-    expect(message).toContain('2. Audience: What can it fund?\n   Answer: Only planning grants.');
-    expect(message).not.toContain('1. Audience');
-  });
-});
-
 describe('outputsMessage', () => {
   const questions = authorQuestions(BRIEF);
 
@@ -205,46 +165,11 @@ describe('verdictKind', () => {
   it('tells apart verdicts that share words', () => {
     expect(verdictKind('Newer release')).toBe('update');
     expect(verdictKind('No newer release')).toBe('nothing');
-    expect(verdictKind('Discontinued or replaced')).toBe('caution');
-    expect(verdictKind('Still holds')).toBe('holds');
+    expect(verdictKind('Premise holds')).toBe('holds');
+    expect(verdictKind('Not adopted')).toBe('caution');
   });
 
   it("is neutral for a verdict the skill doesn't list", () => {
     expect(verdictKind('Done')).toBe('nothing');
-  });
-});
-
-describe('mapChecks', () => {
-  it('gives the decisions and each check, recommendations first and the whole map last', () => {
-    const files = [
-      file('reasoning-map.md', '# Reasoning map'),
-      file('map-checks/map.md', 'Map: no findings'),
-      file('map-checks/C10.md', 'C10: no findings'),
-      file('map-checks/decisions.md', '# Decisions'),
-      file('map-checks/C2.md', 'C2: 1 findings'),
-      file('map-checks/R1.md', 'R1: no findings'),
-    ];
-    const { decisions, findings } = mapChecks(files);
-    expect(decisions).toBe('# Decisions');
-    expect(findings.map((f) => f.name)).toEqual([
-      'map-checks/R1.md',
-      'map-checks/C2.md',
-      'map-checks/C10.md',
-      'map-checks/map.md',
-    ]);
-  });
-
-  it("leaves out an earlier pass's checks, written before the intake changed", () => {
-    const at = (name: string, modified_at: string) => ({ name, content: name, modified_at });
-    const files = [
-      at('map-checks/decisions.md', '2026-12-09T10:00:00Z'),
-      at('map-checks/C1.md', '2026-12-09T09:50:00Z'),
-      at('map-checks/C2.md', '2026-12-09T11:10:00Z'),
-    ];
-    expect(mapChecks(files, '2026-12-09T11:00:00Z')).toEqual({ decisions: null, findings: [files[2]] });
-  });
-
-  it('is empty before the checks have run', () => {
-    expect(mapChecks([file('reasoning-map.md', '# Reasoning map')])).toEqual({ decisions: null, findings: [] });
   });
 });

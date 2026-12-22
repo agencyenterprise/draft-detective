@@ -19,6 +19,17 @@ class AccessLevel(str, Enum):
     WRITE = "write"
 
 
+class ProjectKind(str, Enum):
+    """What a project is for, which decides where the app lists it."""
+
+    # A document under review: the projects page, its assessments and issues.
+    REVIEW = "review"
+    # The document a live report works on (``chat_threads.project_id``). It has the
+    # same files, sharing and workflows, but the project list leaves it out: the
+    # /live-reports page lists live reports.
+    LIVE_REPORT = "live_report"
+
+
 class Project(SQLModel, table=True):
     __tablename__ = "projects"
     __table_args__ = (
@@ -72,6 +83,16 @@ class Project(SQLModel, table=True):
         ),
         default=None,
         description="Controls what feedback information is shared with administrators",
+    )
+    kind: ProjectKind = Field(
+        default=ProjectKind.REVIEW,
+        sa_column=Column(
+            String,
+            nullable=False,
+            default=ProjectKind.REVIEW.value,
+            server_default=ProjectKind.REVIEW.value,
+        ),
+        description="What the project is for; fixed when it is created",
     )
     current_revision: int = Field(
         sa_column=Column(Integer, nullable=False, default=1),

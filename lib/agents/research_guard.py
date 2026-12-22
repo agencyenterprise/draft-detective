@@ -10,9 +10,6 @@ middleware wraps the orchestrator's ``task`` tool so neither rests on the model:
 - Of the files a researcher hands back, only notes under the research folder whose
   file the task named are kept: one researcher can't rewrite a sibling's note or
   an approved file.
-- The same holds for the checks of the reasoning map, which read the uploaded
-  report: a map-checker keeps only the findings file its task named, so a report
-  can't have one check rewrite another's findings before the mapper decides them.
 """
 
 import dataclasses
@@ -29,7 +26,7 @@ from langgraph.types import Command
 from lib.agents.subagent_files import TASK_TOOL, ToolResult
 
 RESEARCHER = "researcher"
-MAP_CHECKER = "map-checker"
+
 
 # The user's consent: the message the page's plan-approval button sends
 # (``MESSAGES.approvePlan`` in ``frontend/components/live-reports/live-report-state.ts``),
@@ -101,13 +98,11 @@ def _refused(request: ToolCallRequest) -> ToolMessage:
 
 
 class ResearchGuardMiddleware(AgentMiddleware[Any, Any, Any]):
-    """Holds researchers to the user's consent and to their own notes, and the
-    map's checks to their own findings."""
+    """Holds researchers to the user's consent and to their own notes."""
 
-    def __init__(self, research_dir: str, map_checks_dir: str | None = None) -> None:
+    def __init__(self, research_dir: str) -> None:
         super().__init__()
         self.research_dir = research_dir.rstrip("/")
-        self.map_checks_dir = map_checks_dir.rstrip("/") if map_checks_dir else None
 
     def wrap_tool_call(
         self,
@@ -115,8 +110,6 @@ class ResearchGuardMiddleware(AgentMiddleware[Any, Any, Any]):
         handler: Callable[[ToolCallRequest], ToolResult],
     ) -> ToolResult:
         subagent = _subagent(request)
-        if subagent == MAP_CHECKER and self.map_checks_dir:
-            return only_assigned_notes(request, handler(request), self.map_checks_dir)
         if subagent != RESEARCHER:
             return handler(request)
         if not _consented(request.state):
@@ -129,9 +122,6 @@ class ResearchGuardMiddleware(AgentMiddleware[Any, Any, Any]):
         handler: Callable[[ToolCallRequest], Awaitable[ToolResult]],
     ) -> ToolResult:
         subagent = _subagent(request)
-        if subagent == MAP_CHECKER and self.map_checks_dir:
-            result = await handler(request)
-            return only_assigned_notes(request, result, self.map_checks_dir)
         if subagent != RESEARCHER:
             return await handler(request)
         if not _consented(request.state):

@@ -37,10 +37,6 @@ every issue is medium), this workflow's own deterministic checks (titles from
 the skills' sets, medium severity on every reported issue, a "section not
 found" issue alone in its validator, author titles naming the bio's author),
 and two judged criteria on the suggested actions (see ``criteria.py``).
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/about_this_ger/about_this_ger_e2e.py --epochs 3
 """
 
 from pathlib import Path

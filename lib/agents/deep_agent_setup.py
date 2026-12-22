@@ -31,10 +31,12 @@ from langchain.agents.middleware import (
     InputAgentState,
     TodoListMiddleware,
 )
-from langchain.chat_models import BaseChatModel, init_chat_model
+from langchain.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 
+from lib.agents.chat_model import init_agent_chat_model
+from lib.agents.image_budget import ImageBudgetMiddleware
 from lib.agents.read_file_line_numbers import ReadFileLineNumbersMiddleware
 from lib.agents.subagent_files import SubagentFileChangesMiddleware
 from lib.agents.web_search_history import WebSearchHistoryMiddleware
@@ -114,12 +116,15 @@ def agent_middleware() -> list[AgentMiddleware[Any, Any, Any]]:
     copies of each other's files back to the parent (see ``subagent_files``).
     `WebSearchHistoryMiddleware` keeps a failed web search from failing every later
     model call (see ``web_search_history``).
+    `ImageBudgetMiddleware` keeps the images an agent has viewed from making its
+    requests too large for the provider (see ``image_budget``).
     """
     return [
         TodoListMiddleware(),
         ReadFileLineNumbersMiddleware(),
         SubagentFileChangesMiddleware(),
         WebSearchHistoryMiddleware(),
+        ImageBudgetMiddleware(),
     ]
 
 
@@ -199,10 +204,8 @@ def build_llm(
     *,
     reasoning: ReasoningDict = REASONING,
     output_version: str | None = None,
-    timeout: float = REQUEST_TIMEOUT,
+    timeout: int = REQUEST_TIMEOUT,
     max_retries: int = 4,
-    max_tokens: int | None = None,
-    rate_limited: bool = True,
 ) -> BaseChatModel:
     """The construction LangChainAgent uses for an OpenAI model, including the shared
     rate limiter.
@@ -216,10 +219,6 @@ def build_llm(
     ``stream_mode="messages"`` consumers, while ``v1`` surfaces them as ``reasoning``
     and ``server_tool_call`` content blocks. The Teams agent keeps the default and
     never reads them.
-
-    The LLM health check pings each model with a short ``timeout``, no retries, a
-    small ``max_tokens`` and ``rate_limited=False``, so a busy deploy's shared
-    bucket cannot hold the ping past its timeout.
     """
 
     resolved = api_key
@@ -230,16 +229,11 @@ def build_llm(
         "model": model.model_name,
         "timeout": timeout,
         "max_retries": max_retries,
-        "max_tokens": max_tokens,
-        "rate_limiter": (
-            get_rate_limiter(hash_api_key(resolved or "default"))
-            if rate_limited
-            else None
-        ),
+        "rate_limiter": get_rate_limiter(hash_api_key(resolved or "default")),
         "reasoning": reasoning,
     }
     if resolved:
         kwargs["api_key"] = resolved
     if output_version:
         kwargs["output_version"] = output_version
-    return init_chat_model(**kwargs)
+    return init_agent_chat_model(**kwargs)

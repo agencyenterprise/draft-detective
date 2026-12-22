@@ -8,10 +8,11 @@ instead of a second ownership check per caller.
 from fastapi import HTTPException
 
 from lib.models.project import AccessLevel
-from lib.models.user import User
+from lib.models.user import User, UserRole
 from lib.models.workflow_run import WorkflowRun
 from lib.services.projects.service import get_project_access
 from lib.services.workflow_runs.service import get_workflow_run
+from lib.workflows.models import WorkflowRunType
 
 
 async def get_accessible_workflow_run(
@@ -34,3 +35,16 @@ async def get_accessible_workflow_run(
         raise HTTPException(status_code=404, detail="Workflow run not found")
     await get_project_access(str(run.project_id), user, share_token, required_level)
     return run
+
+
+async def load_authorized_run_state(run: WorkflowRun, user: User | None) -> WorkflowRun:
+    """Load state for an already authorized run, for both HTTP and MCP readers."""
+    loaded = await get_workflow_run(str(run.id), include_state=True)
+    if (
+        run.type == WorkflowRunType.REASONING_MAP
+        and (user is None or user.role != UserRole.ADMIN)
+        and loaded.state_json
+    ):
+        # The map conversation is admin-only, including through the raw-state route.
+        loaded.state_json.pop("messages", None)
+    return loaded

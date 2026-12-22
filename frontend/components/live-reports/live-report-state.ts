@@ -9,7 +9,7 @@
  * the messages below.
  */
 
-import { ITEM_LINKS, mapItemTexts, plainIds } from './reasoning-map';
+import { ITEM_LINKS, mapItemTexts, plainIds } from '@/components/reasoning-map/items';
 
 export type Step = 'upload' | 'intake' | 'map' | 'plan' | 'research' | 'brief' | 'outputs';
 export const STEPS: Step[] = ['upload', 'intake', 'map', 'plan', 'research', 'brief', 'outputs'];
@@ -35,18 +35,10 @@ export const WANTS = '\nI want ';
 /** How a request to write the outputs a stopped turn left out ends. */
 export const FINISH_OUTPUTS = ' as well, from the approved brief.';
 
-/** The start of the message that approves the intake, whatever answers follow. */
-export const INTAKE_APPROVED = 'The intake is right. Approved';
-
 /** The messages the buttons send. Fixed, so the page can tell from history what was approved. */
 export const MESSAGES = {
   start: 'Please bring this report up to date.',
-  /** The intake approved with no answers; `intakeMessage` adds them. */
-  approveIntake: `${INTAKE_APPROVED}.`,
   approveMap: 'The reasoning map is approved. Write the research plan.',
-  /** A turn stopped before every check of the map ran and the mapper decided their findings. */
-  finishMapChecks:
-    "The map's checks didn't finish. Run the checks that are missing, have the mapper decide every finding and revise the map, then present it.",
   approvePlan: 'The plan is approved. Yes, I consent to running web search on this document. Start the research.',
   approveOutputs: 'Approved.',
   /** After a stop during research: the items with no note, and again those the plan changed since, then the brief. */
@@ -101,7 +93,6 @@ export function fileLinkOf(href: string | null | undefined): FileLink | null {
   const path = href.replace(/^(?:sandbox:|file:\/\/)/, '').replace(/[?#].*$/, '');
   const file = path.replace(/^\/?live-report\//, '').replace(/^\//, '');
   if (/^research\/[^/]+\.md$/.test(file)) return { step: 'research', file };
-  if (/^map-checks\/[^/]+\.md$/.test(file)) return { step: 'map', file };
   const step = STEP_OF_FILE[file];
   return step ? { step, file } : null;
 }
@@ -124,8 +115,8 @@ export interface ResearchItem {
  * The items the plan sends to research (recommendations, facts, data and argument
  * checks; claims aren't searched), each with its note's verdict once written. The
  * plan names an item of the reasoning map by its id and says what to look for, so
- * an item's text is the map's when the map has it; plans written before the map
- * restate the item themselves.
+ * an item's text is the map's; an argument check, which the map doesn't hold,
+ * states itself in the plan.
  */
 export function researchItems(planText: string | undefined, files: RunFile[], map?: string): ResearchItem[] {
   if (!planText) return [];
@@ -154,22 +145,15 @@ export function researchItems(planText: string | undefined, files: RunFile[], ma
 }
 
 /** The plan's sections whose items are researched, as the skill's template names them. */
-const RESEARCHED_SECTIONS = [
-  'Recommendations',
-  'Facts to check',
-  'Data',
-  'Argument checks',
-  // Plans written before argument checks replaced angles.
-  'Angles beyond the report',
-];
+const RESEARCHED_SECTIONS = ['Recommendations', 'Facts to check', 'Data', 'Argument checks'];
 
 /** What a research verdict means for the report, which sets its badge's colour. */
-export type VerdictKind = 'holds' | 'update' | 'caution' | 'broken' | 'nothing';
+export type VerdictKind = 'holds' | 'update' | 'caution' | 'nothing';
 
 /**
  * The verdicts the skill's research step gives as examples (`steps/research.md`), by
  * what they mean. Researchers may coin their own word when none fits; those show
- * as neutral. The older words stay for reports researched before the examples changed.
+ * as neutral.
  */
 export const VERDICT_KINDS: Record<string, VerdictKind> = {
   stands: 'holds',
@@ -189,18 +173,6 @@ export const VERDICT_KINDS: Record<string, VerdictKind> = {
   'not independently verified': 'nothing',
   'nothing new found': 'nothing',
   'no newer release': 'nothing',
-  // Earlier examples.
-  'still holds': 'holds',
-  'agreeing views only': 'holds',
-  strengthened: 'update',
-  'significant developments': 'update',
-  'minor developments': 'update',
-  weakened: 'caution',
-  superseded: 'caution',
-  contested: 'caution',
-  'contrary views found': 'caution',
-  'discontinued or replaced': 'caution',
-  overturned: 'broken',
 };
 
 /** A verdict's kind; one the skill doesn't list (a model's own wording) is neutral. */
@@ -256,14 +228,6 @@ function answeredQuestions(answers: string[], questions: AuthorQuestion[]): stri
     ({ q, n, answer }) => `${n}. ${q.about ? `${q.about}: ` : ''}${q.text}\n   Answer: ${answer}`,
   );
   return `My answers to the questions for the authors:\n${lines.join('\n')}`;
-}
-
-/** The message that approves the intake, with the person's answers to its questions, if any. */
-export function intakeMessage(answers: string[], questions: AuthorQuestion[]): string {
-  const answered = answeredQuestions(answers, questions);
-  return answered
-    ? `${MESSAGES.approveIntake} ${answered}\nKeep your reading for any other question.`
-    : MESSAGES.approveIntake;
 }
 
 /** The message that approves the brief, with the person's answers and chosen outputs. */

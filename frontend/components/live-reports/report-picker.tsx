@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { listThreadsApiChatThreadsGet, type ChatThreadResponse } from '@/lib/generated-api';
+import { listLiveReportsEndpointApiLiveReportsGet, type LiveReportSummary } from '@/lib/generated-api';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react';
@@ -16,7 +16,7 @@ export const REPORT_LIST_KEY = ['live-reports', 'list'] as const;
 export const PAGE_SIZE = 20;
 
 /** Where the next page starts: after the last report listed. */
-export type ReportCursor = Pick<ChatThreadResponse, 'id' | 'last_updated_at'>;
+export type ReportCursor = Pick<LiveReportSummary, 'id' | 'last_updated_at'>;
 
 /**
  * The next page starts after the last report of this one, or there is none when
@@ -36,9 +36,9 @@ interface ReportPickerProps {
 }
 
 /**
- * Opens one of the person's live reports. The server searches the titles and
- * returns them a page at a time, most recently updated first, so the list scales
- * to any number of reports.
+ * Opens one of the person's live reports, which are projects. The server searches
+ * the titles and returns them a page at a time, most recent activity first, so the
+ * list scales to any number of reports.
  */
 export function ReportPicker({ currentId, currentTitle, onOpen }: ReportPickerProps) {
   const [open, setOpen] = useState(false);
@@ -48,9 +48,8 @@ export function ReportPicker({ currentId, currentTitle, onOpen }: ReportPickerPr
   const list = useInfiniteQuery({
     queryKey: [...REPORT_LIST_KEY, debouncedSearch],
     queryFn: ({ pageParam }) =>
-      listThreadsApiChatThreadsGet({
+      listLiveReportsEndpointApiLiveReportsGet({
         query: {
-          kind: 'live_report',
           search: debouncedSearch || undefined,
           limit: PAGE_SIZE,
           // Sent back exactly as the server gave it: the timestamp arrives as a string,

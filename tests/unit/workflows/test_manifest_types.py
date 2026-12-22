@@ -34,6 +34,7 @@ from lib.workflows.models import (
     DocumentIssue,
     WorkflowRunType,
 )
+from lib.workflows.reasoning_map.state import ReasoningMapConfig, ReasoningMapState
 from lib.workflows.reference_downloader.state import (
     ReferenceDownloaderState,
     ReferenceDownloaderWorkflowConfig,
@@ -100,6 +101,7 @@ OWN_TYPES: dict[
         ReferenceValidationV2State,
         ReferenceValidationV2WorkflowConfig,
     ),
+    WorkflowRunType.REASONING_MAP: (ReasoningMapState, ReasoningMapConfig),
     WorkflowRunType.REVIEW_ASSISTANT: (ReviewAssistantState, ReviewAssistantConfig),
     WorkflowRunType.REVIEWER_2: (Reviewer2State, Reviewer2Config),
 }

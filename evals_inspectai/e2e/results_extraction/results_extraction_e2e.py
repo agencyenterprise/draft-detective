@@ -40,7 +40,7 @@ from pathlib import Path
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import MemoryDataset, Sample
-from inspect_ai.model import Model, get_model
+from inspect_ai.model import Model
 from inspect_ai.scorer import Score, Scorer, Target, mean, scorer, stderr
 from inspect_ai.solver import TaskState
 from pydantic import ValidationError
@@ -53,6 +53,7 @@ from evals_inspectai.common.scorers import (
     criteria_for,
     failed_score,
     grade_criteria,
+    grader_model,
     tool_called,
 )
 from evals_inspectai.common.simple_deep_agent_types import (
@@ -66,7 +67,6 @@ from evals_inspectai.e2e.results_extraction.contract import (
     RUBRIC_CRITERIA,
 )
 from evals_inspectai.e2e.results_extraction.criteria import (
-    GRADER_MODEL,
     SHARED_CRITERIA,
     answer_text,
 )
@@ -183,7 +183,7 @@ def rubric_criteria(model: str | Model | None = None) -> Scorer:
             return failed_score(RUBRIC_CRITERIA, reason)
 
         return await grade_criteria(
-            grader=get_model(model) if model else get_model(GRADER_MODEL),
+            grader=grader_model(model),
             keys=RUBRIC_CRITERIA,
             criteria=criteria_for(state, SHARED_CRITERIA),
             answer=answer_text(result),

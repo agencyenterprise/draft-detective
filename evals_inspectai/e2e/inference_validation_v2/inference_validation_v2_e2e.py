@@ -28,10 +28,6 @@ action repairs it). No ``tool_called("view_image")``: the workflow delegates
 the reading to sub-agents whose transcripts are not persisted, so the
 orchestrator's messages cannot show the call. The figure pair is built so
 detection only passes if a chart was read.
-
-Run (backend must be running)::
-
-    uv run inspect eval evals_inspectai/e2e/inference_validation_v2/inference_validation_v2_e2e.py --epochs 3
 """
 
 from pathlib import Path

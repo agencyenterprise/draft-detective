@@ -79,7 +79,10 @@ export function FileUploadDialog({
     projectId,
     fileRole: FileRole.Support,
     referenceId,
-    onAllComplete: handleAllComplete,
+    // When nothing uploaded, the progress view offers Done instead.
+    onSettled: ({ completed }) => {
+      if (completed.length > 0) handleAllComplete();
+    },
   });
 
   // Start fresh each time the dialog opens, during render rather than in an
