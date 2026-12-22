@@ -31,7 +31,6 @@ disagree. It needs only the structure, not the pixels, so it uses
 no LibreOffice render.
 """
 
-import asyncio
 import io
 import logging
 import math
@@ -51,7 +50,7 @@ from lib.services.converters.libreoffice_profile import run_soffice
 
 # PDFium is not thread-safe; every pypdfium2 use in the codebase serializes on
 # this lock (see lib/services/converters/pypdfium.py).
-from lib.services.converters.pypdfium import _PDFIUM_LOCK
+from lib.services.converters.pypdfium import run_holding_pdfium
 
 logger = logging.getLogger(__name__)
 
@@ -404,10 +403,9 @@ async def _render_drawings_to_images(
             )
             return None
 
-        async with _PDFIUM_LOCK:
-            image_paths = await asyncio.to_thread(
-                _render_pdf_pages, pdf_path, tmp_dir, extents
-            )
+        image_paths = await run_holding_pdfium(
+            _render_pdf_pages, pdf_path, tmp_dir, extents
+        )
 
         if len(image_paths) != expected:
             logger.warning(
