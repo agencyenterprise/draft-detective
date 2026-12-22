@@ -14,6 +14,7 @@ effectively free compared to the previous behavior.
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 
 import pypdfium2 as pdfium  # type: ignore[import-untyped]
 
@@ -52,10 +53,23 @@ def _extract_text(file_path: str) -> str:
         pdf.close()
 
 
+async def run_holding_pdfium[**P, T](
+    func: Callable[P, T], *args: P.args, **kwargs: P.kwargs
+) -> T:
+    """Run ``func`` in a thread while no other thread in this process uses PDFium.
+
+    Cancelling the caller doesn't stop the thread, so the lock is released when
+    the thread ends rather than when the caller stops waiting.
+    """
+    await _PDFIUM_LOCK.acquire()
+    worker = asyncio.ensure_future(asyncio.to_thread(func, *args, **kwargs))
+    worker.add_done_callback(lambda _: _PDFIUM_LOCK.release())
+    return await asyncio.shield(worker)
+
+
 class PypdfiumFileConverter(FileConverterProtocol):
     async def convert_to_markdown(self, file_path: str) -> str:
-        async with _PDFIUM_LOCK:
-            return await asyncio.to_thread(_extract_text, file_path)
+        return await run_holding_pdfium(_extract_text, file_path)
 
 
 pypdfium_converter = PypdfiumFileConverter()

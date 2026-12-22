@@ -88,6 +88,19 @@ def test_a_failed_run_raises_with_the_program_error(tmp_path):
         _run(str(broken), with_images=False, use_tags=False)
 
 
+def test_a_blank_reading_is_a_failure(tmp_path):
+    def write_nothing(command: list[str], **_: object) -> object:
+        output_dir = Path(command[command.index("--output-dir") + 1])
+        (output_dir / "a.md").write_text("\n\n")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    with (
+        patch(f"{MODULE}.subprocess.run", side_effect=write_nothing),
+        pytest.raises(RuntimeError, match="found nothing"),
+    ):
+        _run(PDF, with_images=False, use_tags=True)
+
+
 def test_keeps_the_tagged_reading_when_it_is_complete():
     by_layout = _Reading(markdown=f"# Title\n\n{FIRST}\n\n{SECOND}")
     by_tags = _Reading(markdown=f"## Title\n\n{FIRST}\n\n{SECOND}")

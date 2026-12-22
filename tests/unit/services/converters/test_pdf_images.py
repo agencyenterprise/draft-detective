@@ -24,6 +24,14 @@ def test_keeps_a_figure_and_the_text_around_it():
     assert drop_decorative_images(markdown) == markdown
 
 
+def test_keeps_a_colour_figure_whose_greys_are_alike():
+    figure = Image.new("RGB", (400, 300), "red")
+    figure.paste("blue", (100, 100, 300, 200))
+    markdown = _embedded(figure)
+
+    assert drop_decorative_images(markdown) == markdown
+
+
 def test_drops_tiny_pictures_without_moving_any_line():
     markdown = (
         f"Before\n{_embedded(_chart((400, 22)))}\nText {_embedded(_chart((9, 9)))}"

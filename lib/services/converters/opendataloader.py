@@ -33,7 +33,7 @@ from lib.services.converters.pdf_image_crops import (
 )
 from lib.services.converters.pdf_images import drop_decorative_images, flatten_on_white
 from lib.services.converters.pdf_text_check import count_lost_lines
-from lib.services.converters.pypdfium import _PDFIUM_LOCK, pypdfium_converter
+from lib.services.converters.pypdfium import pypdfium_converter, run_holding_pdfium
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +48,9 @@ _TIMEOUT_SECONDS = 180
 # the other one, which also marks some lines that aren't headings.
 _MIN_HEADINGS_SHARE = 0.8
 
-# Letters printed joined, which OpenDataLoader copies as one character: "brie\ufb02y".
 _ESCAPED_TAG_START_RE = re.compile(r"&lt;(?=[A-Za-z/!?])")
+
+# Letters printed joined, which OpenDataLoader copies as one character: "brie\ufb02y".
 _LIGATURES = str.maketrans(
     {
         "\ufb00": "ff",
@@ -83,8 +84,9 @@ class OpenDataLoaderFileConverter(FileConverterProtocol):
         """The PDF as markdown, or as pypdfium's plain text if OpenDataLoader fails.
 
         keep_data_uris embeds the PDF's pictures as data URIs, cropped as its
-        pages show them and without the decorative ones. Otherwise pictures are left out. Raises PdfiumError on
-        a file that pypdfium can't open, such as a truncated one.
+        pages show them and without the decorative ones. Otherwise pictures are
+        left out. Raises PdfiumError on a file that pypdfium can't open, such as
+        a truncated one.
         """
         pdf_text = await pypdfium_converter.convert_to_markdown(file_path)
         try:
@@ -101,10 +103,9 @@ class OpenDataLoaderFileConverter(FileConverterProtocol):
             return reading.markdown
         markdown = reading.markdown
         try:
-            async with _PDFIUM_LOCK:
-                markdown = await asyncio.to_thread(
-                    crop_pictures, markdown, reading.pictures, file_path
-                )
+            markdown = await run_holding_pdfium(
+                crop_pictures, markdown, reading.pictures, file_path
+            )
         except Exception:
             logger.exception("Could not crop the pictures of %s", file_path)
         return await asyncio.to_thread(flatten_on_white, markdown)
@@ -135,6 +136,9 @@ def _better_reading(by_layout: _Reading, by_tags: _Reading, pdf_text: str) -> _R
     Good tags give better tables and headings than the page layout does. Poor
     ones lose paragraphs or nearly all headings, and nothing in the PDF says
     which kind it has, so both readings are checked against its text.
+
+    Too few headings rule the tags out even when they lose fewer lines: a line or
+    two is within the check's error, and without headings no section is found.
     """
     lost_by_layout = count_lost_lines(by_layout.markdown, pdf_text)
     lost_by_tags = count_lost_lines(by_tags.markdown, pdf_text)
@@ -207,6 +211,8 @@ def _run(file_path: str, with_images: bool, use_tags: bool) -> _Reading:
                 f"{result.stderr[-1000:]}"
             )
         markdown = _as_printed(output.read_text(encoding="utf-8"))
+        if not markdown.strip():
+            raise RuntimeError("OpenDataLoader found nothing in the PDF")
         pictures: list[PicturePlace] = []
         if with_images:
             layout = output.with_suffix(".json").read_text(encoding="utf-8")

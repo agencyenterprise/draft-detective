@@ -6,7 +6,10 @@ out. Authors also place one chart twice, cropped to its legend and to its plot, 
 the two line up as one figure; exported whole, the chart appears twice.
 
 A cropped picture is replaced by a rendering of the area of the page it is seen in.
-Pictures shown whole stay as they were exported.
+Pictures shown whole stay as they were exported; ones the page hides are removed.
+
+Boxes are placed as the reader sees the page, after its rotation. OpenDataLoader
+gives them that way, but PDFium gives them before it.
 """
 
 import base64
@@ -61,6 +64,23 @@ class Box(NamedTuple):
             max(self.top, other.top),
         )
 
+    @property
+    def is_empty(self) -> bool:
+        return self.left >= self.right or self.bottom >= self.top
+
+    def turned(self, page: "Box", rotation: int) -> "Box":
+        """This box once ``page`` is turned clockwise by ``rotation`` degrees."""
+        left, bottom, right, top = self
+        if rotation == 90:
+            return Box(bottom, page.right - right, top, page.right - left)
+        if rotation == 180:
+            return Box(
+                page.right - right, page.top - top, page.right - left, page.top - bottom
+            )
+        if rotation == 270:
+            return Box(page.top - top, left, page.top - bottom, right)
+        return self
+
     def is_near(self, other: "Box", distance: float) -> bool:
         gap = self.overlap(other)
         return gap.left - gap.right <= distance and gap.bottom - gap.top <= distance
@@ -75,6 +95,8 @@ class PicturePlace(BaseModel):
 
 
 class _Crop(BaseModel):
+    """The part of a picture its page shows; an empty box if it shows none."""
+
     page: int
     visible: Box
     digest: str
@@ -106,6 +128,8 @@ def crop_pictures(markdown: str, places: list[PicturePlace], file_path: str) -> 
                 continue
             pieces.append(markdown[cursor : match.start()])
             cursor = match.end()
+            if crop.visible.is_empty:
+                continue
             previous = crops[index - 1] if index else None
             if previous is not None and _is_same_figure(previous, crop):
                 continue  # Rendered with the piece before it.
@@ -125,6 +149,8 @@ def _is_same_figure(one: _Crop, other: _Crop) -> bool:
     return (
         one.page == other.page
         and one.digest == other.digest
+        and not one.visible.is_empty
+        and not other.visible.is_empty
         and one.visible.is_near(other.visible, _MAX_PIECE_GAP)
     )
 
@@ -151,23 +177,23 @@ def _find_crops(
 def _find_crop(pdf: Any, place: PicturePlace) -> _Crop | None:
     page = pdf[place.page - 1]
     try:
-        if page.get_rotation():
-            return None
+        rotation = page.get_rotation()
+        unturned = Box(*page.get_bbox())
         for picture in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE]):
-            whole = Box(*picture.get_bounds())
+            whole = Box(*picture.get_bounds()).turned(unturned, rotation)
             if any(abs(a - b) > _SAME_PLACE for a, b in zip(whole, place.box)):
                 continue
-            visible = whole.overlap(Box(*page.get_bbox()))
+            visible = whole.overlap(unturned.turned(unturned, rotation))
             for clip in _clip_boxes(picture):
-                visible = visible.overlap(clip)
-            is_empty = visible.left >= visible.right or visible.bottom >= visible.top
-            if is_empty or all(abs(a - b) < _MIN_CROP for a, b in zip(whole, visible)):
+                visible = visible.overlap(clip.turned(unturned, rotation))
+            if all(abs(a - b) < _MIN_CROP for a, b in zip(whole, visible)):
                 return None
             return _Crop(
                 page=place.page,
                 visible=visible,
                 digest=place.digest,
-                pixels_per_point=picture.get_px_size()[0] / (whole.right - whole.left),
+                pixels_per_point=max(picture.get_px_size())
+                / max(whole.right - whole.left, whole.top - whole.bottom),
             )
         return None
     finally:
@@ -196,7 +222,8 @@ def _render(pdf: Any, crop: _Crop) -> str:
     """The visible area of the page as a data URI, at the picture's resolution."""
     page = pdf[crop.page - 1]
     try:
-        area, edges = crop.visible, Box(*page.get_bbox())
+        unturned = Box(*page.get_bbox())
+        area, edges = crop.visible, unturned.turned(unturned, page.get_rotation())
         points = (area.right - area.left) * (area.top - area.bottom)
         scale = min(
             max(crop.pixels_per_point, _MIN_PIXELS_PER_POINT),

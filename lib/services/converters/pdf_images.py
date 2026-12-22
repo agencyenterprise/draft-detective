@@ -27,8 +27,8 @@ _MIN_SIDE_PX = 100
 # Not decoded above this size, and kept: it holds a page-sized scan at 600 dpi.
 _MAX_DECODED_PIXELS = 40_000_000
 
-# How far apart the lightest and darkest grey (0 to 255) of a picture must be, as
-# printed on white. In the reports measured, box shadows reach 102 and the palest
+# How far apart the lowest and highest value (0 to 255) of a picture's red, green
+# or blue must be, as printed on white. In the reports measured, box shadows reach 102 and the palest
 # photo 124.
 _MIN_CONTRAST = 112
 
@@ -59,15 +59,22 @@ def _on_white(data: str) -> str:
                 or image.width * image.height > _MAX_DECODED_PIXELS
             ):
                 return data
-            layer = image.convert("RGBA")
-            flat = Image.new("RGB", layer.size, "white")
-            flat.paste(layer, mask=layer.getchannel("A"))
             buffer = io.BytesIO()
-            flat.save(buffer, format="PNG")
+            _printed(image).save(buffer, format="PNG")
             return base64.b64encode(buffer.getvalue()).decode()
     except Exception:
         logger.warning("Could not flatten a picture from a PDF", exc_info=True)
         return data
+
+
+def _printed(image: Image.Image) -> Image.Image:
+    """``image`` in RGB, on white where it is transparent."""
+    if not image.has_transparency_data:
+        return image.convert("RGB")
+    layer = image.convert("RGBA")
+    flat = Image.new("RGB", layer.size, "white")
+    flat.paste(layer, mask=layer.getchannel("A"))
+    return flat
 
 
 def _is_decorative(data: str) -> bool:
@@ -77,11 +84,8 @@ def _is_decorative(data: str) -> bool:
                 return True
             if image.width * image.height > _MAX_DECODED_PIXELS:
                 return False
-            greys = Image.new("L", image.size, "white")
-            mask = image.getchannel("A") if "A" in image.getbands() else None
-            greys.paste(image.convert("L"), mask=mask)
-            darkest, lightest = ImageStat.Stat(greys).extrema[0]
-            return lightest - darkest < _MIN_CONTRAST
+            channels = ImageStat.Stat(_printed(image)).extrema
+            return max(high - low for low, high in channels) < _MIN_CONTRAST
     except Exception:
         logger.warning("Could not read a picture embedded in a PDF", exc_info=True)
         return False

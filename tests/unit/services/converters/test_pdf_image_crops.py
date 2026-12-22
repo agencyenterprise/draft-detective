@@ -7,6 +7,7 @@ import base64
 import io
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from lib.services.converters.pdf_image_crops import (
@@ -20,7 +21,7 @@ SRC = "data:image/png;base64,AAAA"
 RED, BLUE = (255, 0, 0), (0, 0, 255)
 
 
-def _pdf(path: Path, content: str) -> str:
+def _pdf(path: Path, content: str, rotation: int = 0) -> str:
     pixels = bytes(RED) * 20 + bytes(BLUE) * 20
     streams = {
         4: (b"", content.encode()),
@@ -33,8 +34,8 @@ def _pdf(path: Path, content: str) -> str:
     objects = {
         1: b"<< /Type /Catalog /Pages 2 0 R >>",
         2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents 4 0 R"
-        b" /Resources << /XObject << /Im 5 0 R >> >> >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 4 0 R"
+        b" /Rotate %d /Resources << /XObject << /Im 5 0 R >> >> >>" % rotation,
         **{
             number: b"<< %s/Length %d >>\nstream\n%s\nendstream"
             % (entries, len(data), data)
@@ -136,3 +137,34 @@ def test_a_picture_with_no_known_place_is_left_as_it_was(tmp_path):
     pdf = _pdf(tmp_path / "a.pdf", _drawn(50, 50, clip=(50, 160, 100, 80)))
 
     assert crop_pictures(f"![]({SRC})", [], pdf) == f"![]({SRC})"
+
+
+@pytest.mark.parametrize(
+    ("rotation", "box", "size"),
+    [
+        (90, Box(30, 250, 230, 350), (80, 100)),
+        (180, Box(250, 70, 350, 270), (100, 80)),
+        (270, Box(70, 50, 270, 150), (80, 100)),
+    ],
+)
+def test_a_cropped_picture_on_a_rotated_page(tmp_path, rotation, box, size):
+    # The boxes are the ones OpenDataLoader gives for these pages.
+    drawn = _drawn(50, 30, clip=(50, 140, 100, 80))
+    pdf = _pdf(tmp_path / "a.pdf", drawn, rotation)
+    place = PicturePlace(page=1, box=box, digest=picture_digest(SRC))
+
+    [picture] = _pictures(crop_pictures(f"![]({SRC})", [place], pdf))
+
+    assert picture.width / picture.height == size[0] / size[1]
+    colours = picture.getcolors()
+    assert colours is not None and {colour for _, colour in colours} == {RED}
+
+
+def test_a_picture_the_page_hides_is_removed(tmp_path):
+    hidden = _drawn(50, 50, clip=(300, 50, 50, 50)) + _drawn(500, 50)
+    pdf = _pdf(tmp_path / "a.pdf", hidden)
+    markdown = f"Before\n![]({SRC})\nMiddle\n![]({SRC})\nAfter"
+
+    result = crop_pictures(markdown, [_place(50, 50), _place(500, 50)], pdf)
+
+    assert result == "Before\n\nMiddle\n\nAfter"
