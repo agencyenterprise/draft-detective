@@ -6,10 +6,9 @@ import { TabError, TabLoading } from '@/components/results/tab-status';
 import { Button } from '@/components/ui/button';
 import { WorkflowRunCost } from '@/components/workflows/workflow-run-cost';
 import { getErrorMessage } from '@/lib/api-error';
-import { generateReasoningMap, UserRole, type MapDetail } from '@/lib/generated-api';
-import { useUserMe } from '@/lib/hooks/use-user-me';
+import { generateReasoningMap, type MapDetail } from '@/lib/generated-api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, Network, RefreshCw, ShieldCheck, Square } from 'lucide-react';
+import { AlertTriangle, FlaskConical, Loader2, Network, RefreshCw, Square } from 'lucide-react';
 import { redirect, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { GraphLinkProvider, scrollToGraph, type GraphFocus } from './graph-link';
@@ -20,15 +19,16 @@ import { ProjectVersions } from './project-versions';
 import { activeMap, cancelMap, mapProgress, mapsKey, useMapDetail, useMaps, useUnfinishedMapCost } from './queries';
 import { ReferencesProvider } from './reference-pill';
 import { planCatalog } from './references';
+import { useMapAccess } from './use-map-access';
 
 export function ReasoningMapPanel() {
   const { overview } = useProjectView();
   const requested = useSearchParams().get('run');
-  const { data: user, isPending, error } = useUserMe();
+  const { canOpenMap, isPending, error } = useMapAccess();
 
   if (isPending) return <TabLoading label="Checking access…" />;
   if (error) return <TabError what="your profile" error={error} />;
-  if (user?.role !== UserRole.Admin) return redirect(`/projects/${overview.project.id}`);
+  if (!canOpenMap) return redirect(`/projects/${overview.project.id}`);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -36,8 +36,8 @@ export function ReasoningMapPanel() {
         role="note"
         className="flex shrink-0 items-center gap-2 border-b bg-blue-50 px-3 py-2 text-xs dark:bg-blue-950/30"
       >
-        <ShieldCheck className="size-4 shrink-0 text-blue-700 dark:text-blue-400" />
-        You’re seeing this tab because you’re an administrator. Users without admin access don’t see it.
+        <FlaskConical className="size-4 shrink-0 text-blue-700 dark:text-blue-400" />
+        Reasoning Map is an alpha feature. Only administrators and users with Alpha features turned on see this tab.
       </div>
       <ProjectMap key={[overview.project.id, overview.revision, requested].join('/')} initial={requested} />
     </div>
@@ -53,6 +53,7 @@ function ProjectMap({ initial }: { initial: string | null }) {
   const processed =
     overview.workflow_runs?.find((item) => item.run.type === 'document_processing')?.run.status === 'completed';
   const rail = useRailState();
+  const { canReadConversation } = useMapAccess();
   const [selected, setSelected] = useState(initial);
   const client = useQueryClient();
   const history = useMaps(projectId, revision);
@@ -110,7 +111,7 @@ function ProjectMap({ initial }: { initial: string | null }) {
             className="shrink-0 text-xs text-muted-foreground"
           />
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            {displayed && (
+            {canReadConversation && displayed && (
               <MapConversationSheet key={displayed.run.id} item={displayed} projectId={projectId} revision={revision} />
             )}
             {canGenerate && versions.length > 0 && (
