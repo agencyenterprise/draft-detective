@@ -4,6 +4,7 @@ The first test runs the real program: it proves the bundled Java starts and that
 the options are the ones this version of OpenDataLoader accepts.
 """
 
+import html
 import shutil
 import subprocess
 import time
@@ -189,3 +190,19 @@ def test_drops_the_tagged_reading_when_it_loses_headings(tagged_headings, kept):
 )
 def test_text_reads_as_printed_without_turning_into_html(escaped, printed):
     assert _as_printed(escaped) == printed
+
+
+def test_cleaning_the_text_never_goes_through_the_pictures_data():
+    picture = "![a](data:image/png;base64,AAAA)"
+
+    with patch(f"{MODULE}.html.unescape", side_effect=html.unescape) as unescape:
+        result = _as_printed(f"R&amp;D {picture} e\ufb00ect {picture} p &lt; 0.05")
+
+    assert result == f"R&D {picture} effect {picture} p < 0.05"
+    assert not any("AAAA" in call.args[0] for call in unescape.call_args_list)
+
+
+def test_text_that_mentions_a_data_uri_is_still_cleaned():
+    text = "Use (data:image/ for R&amp;D, an e\ufb00ect (as shown)"
+
+    assert _as_printed(text) == "Use (data:image/ for R&D, an effect (as shown)"

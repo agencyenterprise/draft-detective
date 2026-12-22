@@ -55,6 +55,7 @@ _MIN_HEADINGS_SHARE = 0.8
 _MAX_LOST_LINES = 2
 _MAX_LOST_SHARE = 0.01
 
+_IMAGE_DATA_RE = re.compile(r"(\(data:image/[\w.+-]+;base64,[A-Za-z0-9+/=]+\))")
 _ESCAPED_TAG_START_RE = re.compile(r"&lt;(?=[A-Za-z/!?])")
 
 # Letters printed joined, which OpenDataLoader copies as one character: "brie\ufb02y".
@@ -254,9 +255,16 @@ def _as_printed(markdown: str) -> str:
 
     Undoes ligatures and escaped &, < and >. A < that would open a tag stays
     escaped: a printed <name> would otherwise vanish as HTML when displayed.
+
+    Skips the pictures' data, which can be tens of megabytes: going through it
+    blocks every other thread for seconds, and the server kills a worker that
+    doesn't answer for five.
     """
-    kept = _ESCAPED_TAG_START_RE.sub("&amp;lt;", markdown)
-    return html.unescape(kept).translate(_LIGATURES)
+    pieces = _IMAGE_DATA_RE.split(markdown)
+    for index in range(0, len(pieces), 2):  # The odd ones are the pictures.
+        kept = _ESCAPED_TAG_START_RE.sub("&amp;lt;", pieces[index])
+        pieces[index] = html.unescape(kept).translate(_LIGATURES)
+    return "".join(pieces)
 
 
 def _picture_places(node: Any) -> list[PicturePlace]:
