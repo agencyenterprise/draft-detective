@@ -142,11 +142,15 @@ async def test_images_wait_their_turn_without_holding_the_shared_threads() -> No
         running -= 1
         return None
 
-    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(1))
-    with patch.object(image_shrinking, "_scaled_down", scaled_down):
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(2))
+    with (
+        patch.object(image_shrinking, "_scaled_down", scaled_down),
+        # A semaphore belongs to the event loop it is first waited on in.
+        patch.object(image_shrinking, "_SHRINK_SLOT", asyncio.Semaphore(1)),
+    ):
         shrinking = asyncio.gather(*(shrink_image_in_turn(b"", 1) for _ in range(4)))
         try:
-            # The one shared thread is free for other work while the images wait.
+            # One image holds a shared thread; the other is free while the rest wait.
             assert await asyncio.wait_for(asyncio.to_thread(started.wait, 2), 3)
         finally:
             release.set()

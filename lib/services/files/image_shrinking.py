@@ -7,7 +7,6 @@ the vision models scale a large image down before reading it anyway.
 import asyncio
 import io
 import logging
-from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageCms, ImageOps
 
@@ -22,9 +21,9 @@ _LONGEST_SIDES = (2048, 1536, 1024)
 _MAX_DECODED_PIXELS = 80_000_000
 
 # One image at a time, process-wide: an agent can view many in one step, and their
-# decoded copies together would take the worker down. A thread of its own, so the images
-# waiting their turn don't hold the threads the rest of the server shares.
-_SHRINKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="shrink-image")
+# decoded copies together would take the worker down. Taken before the thread is, so the
+# images waiting their turn don't hold the threads the rest of the server shares.
+_SHRINK_SLOT = asyncio.Semaphore(1)
 
 
 async def shrink_image_in_turn(
@@ -32,8 +31,8 @@ async def shrink_image_in_turn(
 ) -> tuple[bytes, str] | None:
     """``shrink_image`` off the event loop, after the images already waiting."""
 
-    loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(_SHRINKER, shrink_image, content, max_bytes)
+    async with _SHRINK_SLOT:
+        return await asyncio.to_thread(shrink_image, content, max_bytes)
 
 
 def shrink_image(content: bytes, max_bytes: int) -> tuple[bytes, str] | None:
