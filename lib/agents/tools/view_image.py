@@ -7,7 +7,6 @@ resolve it here — the tool returns the image bytes as a standard image
 content block, which the model reads directly from the tool result.
 """
 
-import asyncio
 import base64
 import logging
 import uuid
@@ -22,7 +21,7 @@ from langchain_core.tools import BaseTool
 
 from lib.models.file import File, FileRole
 from lib.services.files.image_extraction import IMAGE_REFERENCE_SCHEME
-from lib.services.files.image_shrinking import shrink_image
+from lib.services.files.image_shrinking import shrink_image_in_turn
 from lib.services.files.service import get_file_by_id
 from lib.workflows.context import ContextSchema
 
@@ -203,7 +202,7 @@ async def _content(file: File) -> list[dict[str, Any]] | str:
 
     mime_type = file.file_type
     if len(content) > MAX_SENT_IMAGE_BYTES:
-        shrunk = await asyncio.to_thread(shrink_image, content, MAX_SENT_IMAGE_BYTES)
+        shrunk = await shrink_image_in_turn(content, MAX_SENT_IMAGE_BYTES)
         if shrunk is None:
             return _TOO_LARGE
         content, mime_type = shrunk

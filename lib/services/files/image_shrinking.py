@@ -4,9 +4,10 @@ A print-resolution figure can take megabytes, more than a model request may carr
 the vision models scale a large image down before reading it anyway.
 """
 
+import asyncio
 import io
 import logging
-import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageCms, ImageOps
 
@@ -21,9 +22,18 @@ _LONGEST_SIDES = (2048, 1536, 1024)
 _MAX_DECODED_PIXELS = 80_000_000
 
 # One image at a time, process-wide: an agent can view many in one step, and their
-# decoded copies together would take the worker down. A threading primitive, so the
-# wait lands on a worker thread and holds across event loops.
-_SHRINK_SLOT = threading.BoundedSemaphore(1)
+# decoded copies together would take the worker down. A thread of its own, so the images
+# waiting their turn don't hold the threads the rest of the server shares.
+_SHRINKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="shrink-image")
+
+
+async def shrink_image_in_turn(
+    content: bytes, max_bytes: int
+) -> tuple[bytes, str] | None:
+    """``shrink_image`` off the event loop, after the images already waiting."""
+
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_SHRINKER, shrink_image, content, max_bytes)
 
 
 def shrink_image(content: bytes, max_bytes: int) -> tuple[bytes, str] | None:
@@ -31,16 +41,15 @@ def shrink_image(content: bytes, max_bytes: int) -> tuple[bytes, str] | None:
 
     PNG when that fits, since it keeps a chart's labels sharp, otherwise JPEG. An
     animation keeps its first frame. None when the image can't be read or made to fit.
-    Synchronous and slow: call it on a worker thread.
+    Synchronous and slow: a server calls ``shrink_image_in_turn``.
     """
 
-    with _SHRINK_SLOT:
-        try:
-            picture = _scaled_down(content)
-            return _encoded_within(picture, max_bytes) if picture else None
-        except Exception:
-            logger.warning("Could not shrink image", exc_info=True)
-            return None
+    try:
+        picture = _scaled_down(content)
+        return _encoded_within(picture, max_bytes) if picture else None
+    except Exception:
+        logger.warning("Could not shrink image", exc_info=True)
+        return None
 
 
 def _scaled_down(content: bytes) -> Image.Image | None:
@@ -61,6 +70,8 @@ def _scaled_down(content: bytes) -> Image.Image | None:
             # Pillow scales these without smoothing, which garbles a chart's labels.
             scaled = image.convert("RGBA" if image.has_transparency_data else "RGB")
         scaled.thumbnail((side, side), Image.Resampling.LANCZOS)
+        if scaled.mode.startswith("I"):
+            scaled = _in_8_bits(scaled)
         return _in_srgb(_on_white(ImageOps.exif_transpose(scaled)))
 
 
@@ -73,6 +84,15 @@ def _encoded_within(picture: Image.Image, max_bytes: int) -> tuple[bytes, str] |
             if buffer.tell() <= max_bytes:
                 return buffer.getvalue(), mime_type
     return None
+
+
+def _in_8_bits(image: Image.Image) -> Image.Image:
+    """A 16-bit grayscale image in 8 bits, which Pillow would otherwise clip to white."""
+
+    wide = image.convert("I")
+    # A transparent grey level is given in 16 bits, and would match the wrong one.
+    wide.info.pop("transparency", None)
+    return wide.point(lambda value: value * (1 / 256)).convert("L")
 
 
 def _on_white(image: Image.Image) -> Image.Image:

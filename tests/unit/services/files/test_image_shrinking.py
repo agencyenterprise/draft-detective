@@ -1,17 +1,18 @@
 """Large images are scaled down until a model request can carry them."""
 
+import asyncio
 import io
 import os
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from PIL import Image, ImageCms
 
 from lib.services.files import image_shrinking
-from lib.services.files.image_shrinking import shrink_image
+from lib.services.files.image_shrinking import shrink_image, shrink_image_in_turn
 
 
 def encoded(image: Image.Image, image_format: str = "PNG") -> bytes:
@@ -113,25 +114,42 @@ def test_an_unusable_profile_does_not_lose_the_image() -> None:
     assert opened(shrunk[0]).getpixel((5, 5)) == (255, 0, 0)
 
 
-def test_images_viewed_together_are_decoded_one_at_a_time() -> None:
+def test_a_16_bit_grey_image_keeps_its_shades() -> None:
+    row = b"\x00\x40" * 1500 + b"\x00\xc0" * 1500
+    scan = Image.frombytes("I;16", (3000, 20), row * 20)
+
+    shrunk = shrink_image(encoded(scan), 100_000)
+
+    assert shrunk is not None
+    picture = opened(shrunk[0])
+    assert picture.getpixel((5, 5)) == (0x40, 0x40, 0x40)
+    assert picture.getpixel((2000, 5)) == (0xC0, 0xC0, 0xC0)
+
+
+@pytest.mark.asyncio
+async def test_images_wait_their_turn_without_holding_the_shared_threads() -> None:
+    started = threading.Event()
+    release = threading.Event()
     running = 0
     most = 0
-    lock = threading.Lock()
 
     def scaled_down(content: bytes) -> Any:
         nonlocal running, most
-        with lock:
-            running += 1
-            most = max(most, running)
-        time.sleep(0.02)
-        with lock:
-            running -= 1
+        running += 1
+        most = max(most, running)
+        started.set()
+        release.wait(5)
+        running -= 1
         return None
 
-    with (
-        patch.object(image_shrinking, "_scaled_down", scaled_down),
-        ThreadPoolExecutor(4) as pool,
-    ):
-        list(pool.map(lambda _: shrink_image(b"", 1), range(4)))
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(1))
+    with patch.object(image_shrinking, "_scaled_down", scaled_down):
+        shrinking = asyncio.gather(*(shrink_image_in_turn(b"", 1) for _ in range(4)))
+        try:
+            # The one shared thread is free for other work while the images wait.
+            assert await asyncio.wait_for(asyncio.to_thread(started.wait, 2), 3)
+        finally:
+            release.set()
+            await shrinking
 
     assert most == 1
