@@ -55,7 +55,7 @@ _MIN_HEADINGS_SHARE = 0.8
 _MAX_LOST_LINES = 2
 _MAX_LOST_SHARE = 0.01
 
-_IMAGE_DATA_RE = re.compile(r"(\(data:image/[^)]*\))")
+_IMAGE_DATA_RE = re.compile(r"(\(data:image/[\w.+-]+;base64,[A-Za-z0-9+/=]+\))")
 _ESCAPED_TAG_START_RE = re.compile(r"&lt;(?=[A-Za-z/!?])")
 
 # Letters printed joined, which OpenDataLoader copies as one character: "brie\ufb02y".
