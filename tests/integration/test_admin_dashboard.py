@@ -25,7 +25,7 @@ from lib.models.issue import Issue, IssueStatus
 from lib.models.project import FeedbackVisibility, Project
 from lib.models.user import User, UserRole
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
-from lib.services.admin_dashboard import ignored_users, queries, service
+from lib.services.admin_dashboard import ignored_users, queries, service, user_queries
 from lib.services.admin_dashboard.service import (
     CACHE_TTL_SECONDS,
     get_admin_dashboard,
@@ -338,12 +338,14 @@ async def test_top_users_counts_only_live_assessment_runs(dashboard_data):
     window = DashboardWindow.for_days(1)
 
     async with get_async_db_session() as session:
-        rows = await queries.get_top_users(session, window, limit=1000)
+        rows = await user_queries.get_top_users(session, window)
 
     row = next(r for r in rows if r.user_id == dashboard_data.user.id)
 
     assert row.workflow_runs == 3
     assert row.projects == 1
+    assert row.word_conversations == 0
+    assert row.mcp_calls == 0
     assert row.email == dashboard_data.user.email
     assert row.last_active_at < window.end
 
@@ -601,7 +603,7 @@ async def test_ignoring_a_user_removes_their_rows_from_every_aggregate(dashboard
         all_activity = await queries.get_activity(session, window)
         activity = await queries.get_activity(session, window, ignored)
         workflows = await queries.get_workflow_usage(session, window, ignored)
-        top_users = await queries.get_top_users(session, window, 1000, ignored)
+        top_users = await user_queries.get_top_users(session, window, ignored)
 
     assert all_total - total == 1
     assert all_new.current - new.current == 1
@@ -646,8 +648,8 @@ async def test_nobody_ignored_leaves_every_figure_where_it_was(dashboard_data):
         await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
         plain = await queries.get_assessment_metrics(session, window)
         explicit = await queries.get_assessment_metrics(session, window, [])
-        plain_rows = await queries.get_top_users(session, window, 1000)
-        explicit_rows = await queries.get_top_users(session, window, 1000, [])
+        plain_rows = await user_queries.get_top_users(session, window)
+        explicit_rows = await user_queries.get_top_users(session, window, [])
 
     assert explicit == plain
     assert explicit_rows == plain_rows
