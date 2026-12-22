@@ -40,3 +40,10 @@ def test_text_inside_an_embedded_image_is_not_the_document():
     hidden = "".join(c for c in LINE if c.isalpha())
 
     assert count_lost_lines(f"![](data:image/png;base64,{hidden})", LINE) == 1
+
+
+def test_an_escaped_tag_in_the_text_is_not_a_loss():
+    pdf_text = "Set <a><b><c><d><e><f><g><h><i><j><k><l><m><n><o> in the form"
+    markdown = pdf_text.replace("<", "&lt;")
+
+    assert count_lost_lines(markdown, pdf_text) == 0

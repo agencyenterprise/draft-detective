@@ -1,5 +1,6 @@
 """Count the lines of a PDF's own text that a conversion left out."""
 
+import html
 import re
 from collections import Counter
 
@@ -22,7 +23,8 @@ def count_lost_lines(markdown: str, pdf_text: str) -> int:
     line counts as present when any of three pieces of it is found, since a
     footnote marker or a page break can interrupt it.
     """
-    converted = _letters(_HTML_TAG_RE.sub("", _IMAGE_RE.sub("", markdown)))
+    without_tags = _HTML_TAG_RE.sub("", _IMAGE_RE.sub("", markdown))
+    converted = _letters(html.unescape(without_tags))
     seen: Counter[str] = Counter()
     missing: list[str] = []
     for line in pdf_text.splitlines():

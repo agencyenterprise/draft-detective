@@ -12,6 +12,7 @@ import pytest
 from pypdfium2 import PdfiumError  # type: ignore[import-untyped]
 
 from lib.services.converters.opendataloader import (
+    _as_printed,
     _better_reading,
     _Reading,
     _run,
@@ -110,3 +111,19 @@ def test_drops_the_tagged_reading_when_it_loses_headings(tagged_headings, kept):
     chosen = _better_reading(by_layout, by_tags, PDF_TEXT)
 
     assert chosen == (by_tags if kept else by_layout)
+
+
+@pytest.mark.parametrize(
+    ("escaped", "printed"),
+    [
+        (
+            "R&amp;D spending, p &lt; 0.05 and n&gt;30",
+            "R&D spending, p < 0.05 and n>30",
+        ),
+        ("a brie\ufb02y noted e\ufb00ect", "a briefly noted effect"),
+        ("Replace &lt;name&gt; and &lt;/p&gt;.", "Replace &lt;name> and &lt;/p>."),
+        ("|One<br>two|", "|One<br>two|"),
+    ],
+)
+def test_text_reads_as_printed_without_turning_into_html(escaped, printed):
+    assert _as_printed(escaped) == printed

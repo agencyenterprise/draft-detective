@@ -49,6 +49,7 @@ _TIMEOUT_SECONDS = 180
 _MIN_HEADINGS_SHARE = 0.8
 
 # Letters printed joined, which OpenDataLoader copies as one character: "brie\ufb02y".
+_ESCAPED_TAG_START_RE = re.compile(r"&lt;(?=[A-Za-z/!?])")
 _LIGATURES = str.maketrans(
     {
         "\ufb00": "ff",
@@ -205,13 +206,22 @@ def _run(file_path: str, with_images: bool, use_tags: bool) -> _Reading:
                 f"OpenDataLoader exited with {result.returncode}: "
                 f"{result.stderr[-1000:]}"
             )
-        # Escaped &, < and >, like ligatures, would keep quotes from matching.
-        markdown = html.unescape(output.read_text(encoding="utf-8"))
+        markdown = _as_printed(output.read_text(encoding="utf-8"))
         pictures: list[PicturePlace] = []
         if with_images:
             layout = output.with_suffix(".json").read_text(encoding="utf-8")
             pictures = _picture_places(json.loads(layout))
-        return _Reading(markdown=markdown.translate(_LIGATURES), pictures=pictures)
+        return _Reading(markdown=markdown, pictures=pictures)
+
+
+def _as_printed(markdown: str) -> str:
+    """``markdown`` with the characters the PDF prints, so quotes match.
+
+    Undoes ligatures and escaped &, < and >. A < that would open a tag stays
+    escaped: a printed <name> would otherwise vanish as HTML when displayed.
+    """
+    kept = _ESCAPED_TAG_START_RE.sub("&amp;lt;", markdown)
+    return html.unescape(kept).translate(_LIGATURES)
 
 
 def _picture_places(node: Any) -> list[PicturePlace]:
