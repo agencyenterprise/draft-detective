@@ -5,24 +5,20 @@ off its allowlist) fails every workflow on it while the pods stay healthy. A
 models-list call would not catch that, so each model gets one tiny real request,
 through the same clients the agents use.
 
-A failure is raised as a ``RuntimeError`` in a background task and logged as an error,
-for the monitors to alert on. The server starts without waiting for the probe and keeps
-running whatever its result.
+Run by scripts/start_api.sh in the background, once per container, next to the server:
+a failure raises a ``RuntimeError`` for the monitors to alert on, and neither delays nor
+stops the API.
 
-Wired into FastAPI lifespan in lib/api/main.py.
+    uv run python -m lib.services.llm_probe.probe
 """
 
 import asyncio
-import fcntl
 import logging
-import os
-import tempfile
-from pathlib import Path
-from typing import IO
 
 from lib.agents.deep_agent_setup import build_llm
 from lib.config.llm_diagnostics import capture_http_error
 from lib.config.llm_models import LLMModel, init_embeddings
+from lib.config.logger import setup_logger
 from lib.services.llm_probe.keys import resolve_keys
 from lib.services.llm_probe.models import KeySource, ModelTarget
 from lib.services.llm_probe.targets import collect_targets
@@ -34,44 +30,6 @@ PING_TIMEOUT_SECONDS = 60
 REQUEST_TIMEOUT_SECONDS = 20
 MAX_RETRIES = 2
 PING_PROMPT = "Reply with OK."
-
-# The server's worker processes share a parent, so its pid names a lock they share and
-# another server on this machine doesn't. The worker that takes the lock probes, and
-# keeps it until it exits: a worker started later finds it taken. The system drops the
-# lock with the process.
-_LOCK_PATH = Path(tempfile.gettempdir()) / f"draft-detective-llm-probe-{os.getppid()}"
-_held_lock: IO[str] | None = None
-
-
-def start_llm_probe() -> asyncio.Task[None]:
-    """Probe in the background. Cancel the task to stop it early."""
-    task = asyncio.create_task(probe_llms_once_per_server(), name="llm-probe")
-    task.add_done_callback(_log_failure)
-    return task
-
-
-def _log_failure(task: asyncio.Task[None]) -> None:
-    """Log what the task raised: nothing awaits it, so it would pass unseen."""
-    if not task.cancelled() and (exc := task.exception()):
-        logger.error("%s", exc, exc_info=exc)
-
-
-async def probe_llms_once_per_server() -> None:
-    if _claim_probe():
-        await probe_llms(collect_targets())
-
-
-def _claim_probe() -> bool:
-    """Whether this worker process is the one that probes."""
-    global _held_lock
-    lock = _LOCK_PATH.open("w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        lock.close()
-        return False
-    _held_lock = lock
-    return True
 
 
 async def probe_llms(targets: list[ModelTarget]) -> None:
@@ -135,3 +93,8 @@ def _describe(exc: Exception) -> str:
     return ", ".join(
         [type(exc).__name__, *(f"{k}={v}" for k, v in details.items() if v is not None)]
     )
+
+
+if __name__ == "__main__":
+    setup_logger()
+    asyncio.run(probe_llms(collect_targets()))

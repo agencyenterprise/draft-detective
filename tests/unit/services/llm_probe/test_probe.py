@@ -1,9 +1,7 @@
-"""The startup probe raises on a model that fails, and never stops the server."""
+"""The startup probe raises an error that names every model that fails."""
 
 import asyncio
-import logging
 from collections.abc import Iterator
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2
@@ -37,13 +35,8 @@ def not_found() -> openai.NotFoundError:
 
 
 @pytest.fixture(autouse=True)
-def isolated_probe(tmp_path: Path) -> Iterator[None]:
-    """A deployment key, and a lock no other test or server holds."""
-    with (
-        patch.object(probe, "resolve_keys", return_value=[("OPENAI_API_KEY", "sk")]),
-        patch.object(probe, "_LOCK_PATH", tmp_path / "lock"),
-        patch.object(probe, "_held_lock", None),
-    ):
+def deployment_key() -> Iterator[None]:
+    with patch.object(probe, "resolve_keys", return_value=[("OPENAI_API_KEY", "sk")]):
         yield
 
 
@@ -125,41 +118,3 @@ async def test_the_chat_ping_uses_the_key_it_is_given() -> None:
     assert model.model_name == "openai:gpt-6.1-terra"
     assert api_key == "sk-workflow"
     llm.ainvoke.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_only_one_worker_of_a_server_probes() -> None:
-    run = AsyncMock()
-    with patch.object(probe, "probe_llms", run):
-        await probe.probe_llms_once_per_server()
-        await probe.probe_llms_once_per_server()
-    run.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_a_failure_is_logged_as_an_error_with_its_exception(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    failure = RuntimeError("LLM startup probe failed")
-    with patch.object(probe, "probe_llms", AsyncMock(side_effect=failure)):
-        task = probe.start_llm_probe()
-        await asyncio.wait([task])
-        await asyncio.sleep(0)  # the done callback runs on the next loop turn
-    [record] = [r for r in caplog.records if r.levelno == logging.ERROR]
-    assert record.exc_info and record.exc_info[1] is failure
-
-
-@pytest.mark.asyncio
-async def test_a_shutdown_during_the_probe_logs_no_error(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    async def hang(_: list[ModelTarget]) -> None:
-        await asyncio.sleep(10)
-
-    with patch.object(probe, "probe_llms", hang):
-        task = probe.start_llm_probe()
-        await asyncio.sleep(0)
-        task.cancel()
-        await asyncio.wait([task])
-        await asyncio.sleep(0)
-    assert not [r for r in caplog.records if r.levelno == logging.ERROR]

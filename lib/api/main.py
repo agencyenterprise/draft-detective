@@ -43,7 +43,6 @@ from lib.api.routers.microsoft import routes as microsoft_routes
 from lib.api.routers.tus_upload import tus_router
 from lib.api.tus_middleware import TusTerminationMiddleware
 from lib.config.logger import setup_logger
-from lib.services.llm_probe.probe import start_llm_probe
 from lib.services.workflow_runs.reaper import run_reaper_loop
 
 setup_logger()
@@ -53,13 +52,11 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Run the workflow reaper and probe the LLMs once; clean up on shutdown."""
+    """Run the workflow reaper; stop it and close the checkpointer pool on shutdown."""
     reaper_task = asyncio.create_task(run_reaper_loop(), name="workflow-reaper")
-    probe_task = start_llm_probe()
     try:
         yield
     finally:
-        probe_task.cancel()
         reaper_task.cancel()
         try:
             await reaper_task
