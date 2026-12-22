@@ -73,8 +73,11 @@ def _scaled_down(content: bytes) -> Image.Image | None:
 
     side = _LONGEST_SIDES[0]
     with Image.open(io.BytesIO(content)) as image:
-        # Lets a JPEG be decoded at a fraction of its size; does nothing to the rest.
-        image.draft(None, (2 * side, 2 * side))
+        # Lets a JPEG be decoded at a half, a quarter or an eighth of its size, no smaller
+        # than what is asked for; does nothing to the rest. Asked for in the image's own
+        # proportions: the short side of a square would keep a wide photo at full size.
+        scale = side / max(image.size)
+        image.draft(None, (int(image.width * scale), int(image.height * scale)))
         if _decoded_bytes(image) > _MAX_DECODED_BYTES:
             logger.warning("Not shrinking %dx%d image", image.width, image.height)
             return None

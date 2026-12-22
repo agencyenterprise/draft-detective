@@ -77,6 +77,20 @@ def test_a_photo_over_the_memory_limit_is_decoded_at_a_smaller_size() -> None:
     assert opened(shrunk[0]).size == (100, 75)
 
 
+def test_a_wide_photo_is_decoded_at_a_smaller_size_too() -> None:
+    """Its short side is under what a square of the size kept would ask for."""
+
+    photo = encoded(Image.new("RGB", (390, 130), "red"), "JPEG")
+    with (
+        patch.object(image_shrinking, "_LONGEST_SIDES", (100,)),
+        patch.object(image_shrinking, "_MAX_DECODED_BYTES", 390 * 130 * 4 - 1),
+    ):
+        shrunk = shrink_image(photo, 100_000)
+
+    assert shrunk is not None
+    assert opened(shrunk[0]).size == (100, 33)
+
+
 def test_the_memory_limit_counts_what_each_kind_of_image_takes() -> None:
     size = (100, 100)
     with patch.object(image_shrinking, "_MAX_DECODED_BYTES", 40_000):
