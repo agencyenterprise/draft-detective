@@ -10,19 +10,25 @@ class FileConverterProtocol(Protocol):
     async def convert_to_markdown(self, file_path: str) -> str: ...
 
 
+def default_converter(file_path: str) -> str:
+    """The converter that keeps the most structure for this type of file."""
+    if file_path.lower().endswith(".pdf"):
+        return "opendataloader"
+    return "markitdown"
+
+
 async def convert_to_markdown(
-    file_path: str, converter: str = "markitdown", keep_data_uris: bool = False
+    file_path: str, converter: str | None = None, keep_data_uris: bool = False
 ) -> str:
     """
-    Convert a file to markdown using the specified converter.
+    Convert a file to markdown, with ``default_converter`` unless one is given.
 
-    The 'pypdfium' converter is text-only (no tables/layout) but has a
-    near-flat memory profile — used for supporting files where downstream
-    agents only need textual content. 'markitdown' is the default and
-    preserves more structure; used for the main document.
+    'opendataloader' reads PDFs and 'markitdown' every other format, never PDFs. 'pypdfium'
+    is the exception, for a project's supporting PDFs: text only, but fast and
+    light enough for the hundreds a project can hold.
 
     keep_data_uris keeps embedded images as full base64 data URIs instead of
-    truncated stubs (markitdown only), for callers that extract the images
+    truncated stubs (markitdown) or nothing (opendataloader), for callers that extract the images
     afterwards. It never changes the output's line count.
     """
     if file_path.lower().endswith((".md", ".markdown")):
@@ -30,6 +36,7 @@ async def convert_to_markdown(
         async with aiofiles.open(file_path, encoding="utf-8") as f:
             return await f.read()
 
+    converter = converter or default_converter(file_path)
     logger.info(
         f"Converting file '{file_path}' to markdown using converter: '{converter}'"
     )
@@ -46,7 +53,14 @@ async def convert_to_markdown(
 
         return await pypdfium_converter.convert_to_markdown(file_path)
 
+    if converter == "opendataloader":
+        from lib.services.converters.opendataloader import opendataloader_converter  # noqa: PLC0415  circular: the converter imports this module
+
+        return await opendataloader_converter.convert_to_markdown(
+            file_path, keep_data_uris=keep_data_uris
+        )
+
     raise ValueError(
         f"Invalid file converter: '{converter}'. "
-        f"Supported converters: 'markitdown', 'pypdfium'."
+        f"Supported converters: 'markitdown', 'pypdfium', 'opendataloader'."
     )

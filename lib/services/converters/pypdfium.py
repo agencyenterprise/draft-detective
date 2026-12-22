@@ -1,11 +1,8 @@
 """PDF text extraction via pypdfium2.
 
-Used in place of markitdown for PDFs because markitdown's PdfConverter loads
-the entire document with pdfplumber, holding a per-character layout cache that
-scales to ~100× the file size and triggers OOMs on academic batches.
-pypdfium2 streams text from PDFium's existing text layer with a near-flat
-memory profile (~50 MB peak across our 4-PDF reference batch vs ~2.5 GB for
-markitdown).
+Used for a project's supporting PDFs, which can number hundreds, and for any PDF
+OpenDataLoader fails on. pypdfium2 streams text from PDFium's existing text layer
+with a near-flat memory profile (~50 MB peak across our 4-PDF reference batch).
 
 PDFium is not thread-safe — concurrent calls from multiple threads corrupt
 its internal global state. We serialize via a module-level asyncio.Lock so

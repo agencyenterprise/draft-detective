@@ -1,0 +1,234 @@
+"""PDF to markdown through OpenDataLoader, for every PDF but the supporting ones.
+
+It puts each paragraph on one line and marks the headings, which quote matching
+and section reading depend on; pypdfium keeps the PDF's line breaks and finds
+no headings, so it is only the fallback. docs/pdf-converter-comparison.md has the measurements.
+
+OpenDataLoader is a Java program. Both it and the Java it runs on (jdk4py) come
+as Python wheels, so ``uv sync`` installs everything. Each conversion is its own
+process, which gives its memory back when it ends.
+"""
+
+import asyncio
+import fcntl
+import html
+import json
+import logging
+import re
+import subprocess
+import tempfile
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import jdk4py
+from pydantic import BaseModel
+
+from lib.services.converters.base import FileConverterProtocol
+from lib.services.converters.pdf_image_crops import (
+    Box,
+    PicturePlace,
+    crop_pictures,
+    picture_digest,
+)
+from lib.services.converters.pdf_images import drop_decorative_images, flatten_on_white
+from lib.services.converters.pdf_text_check import count_lost_lines
+from lib.services.converters.pypdfium import _PDFIUM_LOCK, pypdfium_converter
+
+logger = logging.getLogger(__name__)
+
+# Java's heap; the whole process peaks about 100 MB above it. A 226-page report
+# converts within 512 MB.
+_MAX_HEAP = "768m"
+
+# For one reading of the PDF. A 226-page report takes about 4 seconds.
+_TIMEOUT_SECONDS = 180
+
+# The reading that follows the PDF's tags is kept with a few headings fewer than
+# the other one, which also marks some lines that aren't headings.
+_MIN_HEADINGS_SHARE = 0.8
+
+# Letters printed joined, which OpenDataLoader copies as one character: "brie\ufb02y".
+_LIGATURES = str.maketrans(
+    {
+        "\ufb00": "ff",
+        "\ufb01": "fi",
+        "\ufb02": "fl",
+        "\ufb03": "ffi",
+        "\ufb04": "ffl",
+        "\ufb05": "st",
+        "\ufb06": "st",
+    }
+)
+
+_HEADING_RE = re.compile(r"^#{1,6} ", re.MULTILINE)
+
+# One PDF at a time across the API's worker processes, which share one
+# container's memory: the semaphore queues the PDFs of this process without
+# holding threads, and the lock on this file queues the processes.
+_CONVERSION_SLOT = asyncio.Semaphore(1)
+_LOCK_PATH = Path(tempfile.gettempdir()) / "draft-detective-opendataloader.lock"
+
+
+class _Reading(BaseModel):
+    markdown: str
+    pictures: list[PicturePlace] = []
+
+
+class OpenDataLoaderFileConverter(FileConverterProtocol):
+    async def convert_to_markdown(
+        self, file_path: str, keep_data_uris: bool = False
+    ) -> str:
+        """The PDF as markdown, or as pypdfium's plain text if OpenDataLoader fails.
+
+        keep_data_uris embeds the PDF's pictures as data URIs, cropped as its
+        pages show them and without the decorative ones. Otherwise pictures are left out. Raises PdfiumError on
+        a file that pypdfium can't open, such as a truncated one.
+        """
+        pdf_text = await pypdfium_converter.convert_to_markdown(file_path)
+        try:
+            async with _CONVERSION_SLOT:
+                reading = await asyncio.to_thread(
+                    _convert_holding_the_lock, file_path, pdf_text, keep_data_uris
+                )
+        except Exception:
+            logger.exception(
+                "OpenDataLoader could not convert %s; using pypdfium", file_path
+            )
+            return pdf_text
+        if not reading.pictures:
+            return reading.markdown
+        markdown = reading.markdown
+        try:
+            async with _PDFIUM_LOCK:
+                markdown = await asyncio.to_thread(
+                    crop_pictures, markdown, reading.pictures, file_path
+                )
+        except Exception:
+            logger.exception("Could not crop the pictures of %s", file_path)
+        return await asyncio.to_thread(flatten_on_white, markdown)
+
+
+def _convert_holding_the_lock(
+    file_path: str, pdf_text: str, with_images: bool
+) -> _Reading:
+    with _LOCK_PATH.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        by_layout = _run_or_none(file_path, with_images, use_tags=False)
+        by_tags = _run_or_none(file_path, with_images, use_tags=True)
+        if by_layout is not None and by_tags is not None:
+            reading = _better_reading(by_layout, by_tags, pdf_text)
+        elif by_layout is not None:
+            reading = by_layout
+        elif by_tags is not None:
+            reading = by_tags
+        else:
+            raise RuntimeError("Both OpenDataLoader readings failed")
+        reading.markdown = drop_decorative_images(reading.markdown)
+        return reading
+
+
+def _better_reading(by_layout: _Reading, by_tags: _Reading, pdf_text: str) -> _Reading:
+    """The reading by the PDF's accessibility tags, unless the tags are poor.
+
+    Good tags give better tables and headings than the page layout does. Poor
+    ones lose paragraphs or nearly all headings, and nothing in the PDF says
+    which kind it has, so both readings are checked against its text.
+    """
+    lost_by_layout = count_lost_lines(by_layout.markdown, pdf_text)
+    lost_by_tags = count_lost_lines(by_tags.markdown, pdf_text)
+    headings_by_layout = len(_HEADING_RE.findall(by_layout.markdown))
+    headings_by_tags = len(_HEADING_RE.findall(by_tags.markdown))
+    use_tags = (
+        lost_by_tags <= lost_by_layout
+        and headings_by_tags >= _MIN_HEADINGS_SHARE * headings_by_layout
+    )
+    logger.info(
+        "OpenDataLoader: kept the reading by %s (lines lost: layout %d, tags %d; "
+        "headings: layout %d, tags %d)",
+        "tags" if use_tags else "layout",
+        lost_by_layout,
+        lost_by_tags,
+        headings_by_layout,
+        headings_by_tags,
+    )
+    return by_tags if use_tags else by_layout
+
+
+def _run_or_none(file_path: str, with_images: bool, use_tags: bool) -> _Reading | None:
+    """One reading of the PDF; None if it fails, since the other may still work."""
+    try:
+        return _run(file_path, with_images, use_tags)
+    except Exception:
+        logger.warning(
+            "OpenDataLoader's reading by %s failed for %s",
+            "tags" if use_tags else "layout",
+            file_path,
+            exc_info=True,
+        )
+        return None
+
+
+def _run(file_path: str, with_images: bool, use_tags: bool) -> _Reading:
+    # The package's own convert() needs `java` on the PATH and can't cap its
+    # memory, so its program is started directly.
+    jar = resources.files("opendataloader_pdf") / "jar" / "opendataloader-pdf-cli.jar"
+    with (
+        resources.as_file(jar) as jar_path,
+        tempfile.TemporaryDirectory(prefix="opendataloader-") as output_dir,
+    ):
+        command = [
+            str(jdk4py.JAVA),
+            f"-Xmx{_MAX_HEAP}",
+            "-Djava.awt.headless=true",
+            f"-Djava.io.tmpdir={output_dir}",
+            "-jar",
+            str(jar_path),
+            str(Path(file_path).absolute()),
+            *("--output-dir", output_dir),
+            *("--format", "markdown,json" if with_images else "markdown"),
+            *("--table-method", "cluster"),
+            *("--image-output", "embedded" if with_images else "off"),
+        ]
+        if use_tags:
+            command.append("--use-struct-tree")
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=_TIMEOUT_SECONDS,
+        )
+        output = next(Path(output_dir).glob("*.md"), None)
+        if result.returncode != 0 or output is None:
+            raise RuntimeError(
+                f"OpenDataLoader exited with {result.returncode}: "
+                f"{result.stderr[-1000:]}"
+            )
+        # Escaped &, < and >, like ligatures, would keep quotes from matching.
+        markdown = html.unescape(output.read_text(encoding="utf-8"))
+        pictures: list[PicturePlace] = []
+        if with_images:
+            layout = output.with_suffix(".json").read_text(encoding="utf-8")
+            pictures = _picture_places(json.loads(layout))
+        return _Reading(markdown=markdown.translate(_LIGATURES), pictures=pictures)
+
+
+def _picture_places(node: Any) -> list[PicturePlace]:
+    """Every picture in OpenDataLoader's JSON tree, in reading order."""
+    if isinstance(node, list):
+        return [place for child in node for place in _picture_places(child)]
+    if not isinstance(node, dict):
+        return []
+    if node.get("type") == "image" and node.get("data"):
+        return [
+            PicturePlace(
+                page=node["page number"],
+                box=Box(*node["bounding box"]),
+                digest=picture_digest(node["data"]),
+            )
+        ]
+    return [place for child in node.values() for place in _picture_places(child)]
+
+
+opendataloader_converter = OpenDataLoaderFileConverter()

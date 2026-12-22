@@ -231,10 +231,14 @@ async def test_cache_skips_write_when_conversion_yields_empty_markdown():
 @pytest.mark.parametrize(
     ("path", "role", "expected"),
     [
-        ("/uploads/a.pdf", FileRole.MAIN, "markitdown"),
-        ("/uploads/a.pdf", FileRole.REVIEWER_MEMO, "markitdown"),
-        ("/uploads/a.pdf", FileRole.RESPONSE_MEMO, "markitdown"),
+        ("/uploads/a.pdf", FileRole.MAIN, "opendataloader"),
+        ("/uploads/a.PDF", FileRole.MAIN, "opendataloader"),
+        ("/uploads/a.html", FileRole.MAIN, "markitdown"),
+        ("/uploads/a.pdf", FileRole.REVIEW_INPUT, "opendataloader"),
+        ("/uploads/a.pdf", FileRole.REVIEWER_MEMO, "opendataloader"),
+        ("/uploads/a.pdf", FileRole.RESPONSE_MEMO, "opendataloader"),
         ("/uploads/a.pdf", FileRole.SUPPORT, "pypdfium"),
+        ("/uploads/a.pdf", FileRole.SUPPORTING_CANDIDATE, "pypdfium"),
         ("/uploads/a.docx", FileRole.SUPPORT, "markitdown"),
     ],
 )
