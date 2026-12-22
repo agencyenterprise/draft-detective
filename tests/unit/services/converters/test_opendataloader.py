@@ -4,13 +4,16 @@ The first test runs the real program: it proves the bundled Java starts and that
 the options are the ones this version of OpenDataLoader accepts.
 """
 
+import shutil
 import subprocess
+import time
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from pypdfium2 import PdfiumError  # type: ignore[import-untyped]
 
+from lib.services.converters.base import convert_to_markdown
 from lib.services.converters.opendataloader import (
     _as_printed,
     _better_reading,
@@ -60,15 +63,18 @@ async def test_falls_back_to_pypdfium_when_it_fails(failure):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failing_tags", [True, False])
 async def test_uses_the_other_reading_when_one_fails(failing_tags):
-    def run(_path: str, _with_images: bool, use_tags: bool) -> _Reading:
+    pdf_text = await pypdfium_converter.convert_to_markdown(PDF)
+    complete = f"# The reading that worked\n\n{pdf_text}"
+
+    def run(_path: str, _images: bool, use_tags: bool, _timeout: float) -> _Reading:
         if use_tags == failing_tags:
             raise RuntimeError("OpenDataLoader exited with 1")
-        return _Reading(markdown="# The reading that worked")
+        return _Reading(markdown=complete)
 
     with patch(f"{MODULE}._run", side_effect=run):
         result = await opendataloader_converter.convert_to_markdown(PDF)
 
-    assert result == "# The reading that worked"
+    assert result == complete
 
 
 @pytest.mark.asyncio
@@ -86,6 +92,49 @@ def test_a_failed_run_raises_with_the_program_error(tmp_path):
 
     with pytest.raises(RuntimeError, match="OpenDataLoader exited with"):
         _run(str(broken), with_images=False, use_tags=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failing_tags", [None, True, False])
+async def test_uses_the_plain_text_when_the_reading_lost_paragraphs(failing_tags):
+    def run(_path: str, _images: bool, use_tags: bool, _timeout: float) -> _Reading:
+        if use_tags == failing_tags:
+            raise RuntimeError("OpenDataLoader exited with 1")
+        return _Reading(markdown="# We Need to Control AI Agents Now")
+
+    with patch(f"{MODULE}._run", side_effect=run):
+        result = await opendataloader_converter.convert_to_markdown(PDF)
+
+    assert result == await pypdfium_converter.convert_to_markdown(PDF)
+
+
+@pytest.mark.asyncio
+async def test_both_readings_share_one_time_limit():
+    calls: list[bool] = []
+
+    def run(_path: str, _images: bool, use_tags: bool, timeout: float) -> _Reading:
+        calls.append(use_tags)
+        time.sleep(timeout)
+        raise subprocess.TimeoutExpired("java", timeout)
+
+    with (
+        patch(f"{MODULE}._TIMEOUT_SECONDS", 0.05),
+        patch(f"{MODULE}._run", side_effect=run),
+    ):
+        result = await opendataloader_converter.convert_to_markdown(PDF)
+
+    assert calls == [False]
+    assert result == await pypdfium_converter.convert_to_markdown(PDF)
+
+
+@pytest.mark.asyncio
+async def test_converts_a_pdf_stored_without_an_extension(tmp_path):
+    stored = tmp_path / "0a1b2c"
+    shutil.copyfile(PDF, stored)
+
+    markdown = await convert_to_markdown(str(stored))
+
+    assert "# We Need to Control AI Agents Now" in markdown.splitlines()
 
 
 def test_a_blank_reading_is_a_failure(tmp_path):

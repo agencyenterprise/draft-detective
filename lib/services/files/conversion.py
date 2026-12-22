@@ -17,7 +17,7 @@ from langchain_core.messages.utils import count_tokens_approximately
 from lib.models.file import FileRole
 from lib.services.converters.archive_limits import check_archive_expansion
 from lib.services.converters.base import convert_to_markdown as convert_to_markdown_fn
-from lib.services.converters.base import default_converter
+from lib.services.converters.base import default_converter, is_pdf
 from lib.services.converters.docx_preprocessor import docx_preprocessor
 from lib.services.docx.drawing_rasterization import rasterize_docx_drawings
 from lib.services.docx.image_display_sizes import (
@@ -42,14 +42,14 @@ _SUPPORTING_ROLES = frozenset({FileRole.SUPPORT, FileRole.SUPPORTING_CANDIDATE})
 
 
 def _converter_for(file_path: str, role: FileRole) -> str:
-    """Pick the converter backend based on file role and extension.
+    """Pick the converter backend based on file role and type.
 
     Every PDF goes through OpenDataLoader, for its whole paragraphs, headings and
     tables, except the supporting ones. Those go through pypdfium2: text only,
     but fast and with a near-flat memory profile, which is what a batch of
     hundreds needs. Every other format goes through markitdown.
     """
-    if role in _SUPPORTING_ROLES and file_path.lower().endswith(".pdf"):
+    if role in _SUPPORTING_ROLES and is_pdf(file_path):
         return "pypdfium"
     return default_converter(file_path)
 

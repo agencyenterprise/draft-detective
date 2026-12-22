@@ -4,7 +4,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from lib.services.converters.base import convert_to_markdown, default_converter
+from lib.services.converters.base import (
+    convert_to_markdown,
+    default_converter,
+    is_pdf,
+)
 
 
 @pytest.mark.asyncio
@@ -72,3 +76,19 @@ def test_default_converter(path, expected):
 async def test_unknown_converter_is_rejected():
     with pytest.raises(ValueError, match="Invalid file converter"):
         await convert_to_markdown("/tmp/doc.docx", converter="pandoc")
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [(b"%PDF-1.7\n", True), (b"\r\n%PDF-1.4\n", True), (b"About %PDF- files", False)],
+)
+def test_a_file_without_an_extension_is_recognised_by_its_content(
+    tmp_path, content, expected
+):
+    stored = tmp_path / "0a1b2c"
+    stored.write_bytes(content)
+
+    assert is_pdf(str(stored)) is expected
+    assert default_converter(str(stored)) == (
+        "opendataloader" if expected else "markitdown"
+    )

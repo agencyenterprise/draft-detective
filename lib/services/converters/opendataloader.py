@@ -17,6 +17,7 @@ import logging
 import re
 import subprocess
 import tempfile
+import time
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -41,12 +42,18 @@ logger = logging.getLogger(__name__)
 # converts within 512 MB.
 _MAX_HEAP = "768m"
 
-# For one reading of the PDF. A 226-page report takes about 4 seconds.
-_TIMEOUT_SECONDS = 180
+# For both readings of a PDF, while the others wait. A 226-page report takes about
+# 8 seconds.
+_TIMEOUT_SECONDS = 120
 
 # The reading that follows the PDF's tags is kept with a few headings fewer than
 # the other one, which also marks some lines that aren't headings.
 _MIN_HEADINGS_SHARE = 0.8
+
+# More missing lines than both of these, and the plain text is used instead. In the
+# 14 reports measured, the reading kept misses one line at most.
+_MAX_LOST_LINES = 2
+_MAX_LOST_SHARE = 0.01
 
 _ESCAPED_TAG_START_RE = re.compile(r"&lt;(?=[A-Za-z/!?])")
 
@@ -116,8 +123,9 @@ def _convert_holding_the_lock(
 ) -> _Reading:
     with _LOCK_PATH.open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        by_layout = _run_or_none(file_path, with_images, use_tags=False)
-        by_tags = _run_or_none(file_path, with_images, use_tags=True)
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        by_layout = _run_or_none(file_path, with_images, False, deadline)
+        by_tags = _run_or_none(file_path, with_images, True, deadline)
         if by_layout is not None and by_tags is not None:
             reading = _better_reading(by_layout, by_tags, pdf_text)
         elif by_layout is not None:
@@ -126,6 +134,7 @@ def _convert_holding_the_lock(
             reading = by_tags
         else:
             raise RuntimeError("Both OpenDataLoader readings failed")
+        _check_is_complete(reading, pdf_text)
         reading.markdown = drop_decorative_images(reading.markdown)
         return reading
 
@@ -160,10 +169,22 @@ def _better_reading(by_layout: _Reading, by_tags: _Reading, pdf_text: str) -> _R
     return by_tags if use_tags else by_layout
 
 
-def _run_or_none(file_path: str, with_images: bool, use_tags: bool) -> _Reading | None:
+def _check_is_complete(reading: _Reading, pdf_text: str) -> None:
+    lost = count_lost_lines(reading.markdown, pdf_text)
+    total = count_lost_lines("", pdf_text)
+    if lost > max(_MAX_LOST_LINES, _MAX_LOST_SHARE * total):
+        raise RuntimeError(f"OpenDataLoader lost {lost} of {total} lines of text")
+
+
+def _run_or_none(
+    file_path: str, with_images: bool, use_tags: bool, deadline: float
+) -> _Reading | None:
     """One reading of the PDF; None if it fails, since the other may still work."""
     try:
-        return _run(file_path, with_images, use_tags)
+        timeout = deadline - time.monotonic()
+        if timeout <= 0:
+            raise TimeoutError("No time left after the other reading")
+        return _run(file_path, with_images, use_tags, timeout)
     except Exception:
         logger.warning(
             "OpenDataLoader's reading by %s failed for %s",
@@ -174,7 +195,12 @@ def _run_or_none(file_path: str, with_images: bool, use_tags: bool) -> _Reading 
         return None
 
 
-def _run(file_path: str, with_images: bool, use_tags: bool) -> _Reading:
+def _run(
+    file_path: str,
+    with_images: bool,
+    use_tags: bool,
+    timeout: float = _TIMEOUT_SECONDS,
+) -> _Reading:
     # The package's own convert() needs `java` on the PATH and can't cap its
     # memory, so its program is started directly.
     jar = resources.files("opendataloader_pdf") / "jar" / "opendataloader-pdf-cli.jar"
@@ -182,6 +208,9 @@ def _run(file_path: str, with_images: bool, use_tags: bool) -> _Reading:
         resources.as_file(jar) as jar_path,
         tempfile.TemporaryDirectory(prefix="opendataloader-") as output_dir,
     ):
+        # The program only opens files named .pdf, and not every upload is.
+        source = Path(output_dir) / "document.pdf"
+        source.symlink_to(Path(file_path).absolute())
         command = [
             str(jdk4py.JAVA),
             f"-Xmx{_MAX_HEAP}",
@@ -189,7 +218,7 @@ def _run(file_path: str, with_images: bool, use_tags: bool) -> _Reading:
             f"-Djava.io.tmpdir={output_dir}",
             "-jar",
             str(jar_path),
-            str(Path(file_path).absolute()),
+            str(source),
             *("--output-dir", output_dir),
             *("--format", "markdown,json" if with_images else "markdown"),
             *("--table-method", "cluster"),
@@ -202,7 +231,7 @@ def _run(file_path: str, with_images: bool, use_tags: bool) -> _Reading:
             capture_output=True,
             text=True,
             errors="replace",
-            timeout=_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
         output = next(Path(output_dir).glob("*.md"), None)
         if result.returncode != 0 or output is None:

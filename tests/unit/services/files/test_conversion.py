@@ -246,6 +246,13 @@ def test_converter_for(path, role, expected):
     assert _converter_for(path, role) == expected
 
 
+def test_a_supporting_pdf_without_an_extension_goes_through_pypdfium(tmp_path):
+    stored = tmp_path / "0a1b2c"
+    stored.write_bytes(b"%PDF-1.7\n")
+
+    assert _converter_for(str(stored), FileRole.SUPPORT) == "pypdfium"
+
+
 @pytest.mark.asyncio
 async def test_supporting_pdf_goes_through_pypdfium_without_extraction():
     doc = _file_document(file_path="/uploads/ref.pdf", file_type="application/pdf")
