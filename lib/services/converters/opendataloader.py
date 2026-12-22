@@ -2,7 +2,7 @@
 
 It puts each paragraph on one line and marks the headings, which quote matching
 and section reading depend on; pypdfium keeps the PDF's line breaks and finds
-no headings, so it is only the fallback. docs/pdf-converter-comparison.md has the measurements.
+no headings, so it is only the fallback.
 
 OpenDataLoader is a Java program. Both it and the Java it runs on (jdk4py) come
 as Python wheels, so ``uv sync`` installs everything. Each conversion is its own
