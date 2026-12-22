@@ -189,3 +189,11 @@ def test_drops_the_tagged_reading_when_it_loses_headings(tagged_headings, kept):
 )
 def test_text_reads_as_printed_without_turning_into_html(escaped, printed):
     assert _as_printed(escaped) == printed
+
+
+def test_cleaning_the_text_leaves_the_pictures_data_alone():
+    picture = "![a](data:image/png;base64,&amp;AAAA)"
+
+    result = _as_printed(f"R&amp;D {picture} e\ufb00ect {picture} p &lt; 0.05")
+
+    assert result == f"R&D {picture} effect {picture} p < 0.05"
