@@ -2,9 +2,15 @@
 
 import io
 import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageCms
 
+from lib.services.files import image_shrinking
 from lib.services.files.image_shrinking import shrink_image
 
 
@@ -53,3 +59,79 @@ def test_transparency_becomes_white_as_on_the_page() -> None:
 def test_what_cannot_be_read_or_made_to_fit_is_none() -> None:
     assert shrink_image(b"not an image", 1_000_000) is None
     assert shrink_image(encoded(noise(200, 200)), 10) is None
+
+
+def test_a_photo_with_more_pixels_than_the_limit_is_decoded_at_a_smaller_size() -> None:
+    photo = Image.new("RGB", (1600, 1200), "red")
+    with (
+        patch.object(image_shrinking, "_LONGEST_SIDES", (100,)),
+        patch.object(image_shrinking, "_MAX_DECODED_PIXELS", 500_000),
+    ):
+        shrunk = shrink_image(encoded(photo, "JPEG"), 100_000)
+        assert shrink_image(encoded(photo), 100_000) is None, "a PNG can't be"
+
+    assert shrunk is not None
+    assert opened(shrunk[0]).size == (100, 75)
+
+
+def test_a_rotated_photo_is_turned_upright() -> None:
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buffer = io.BytesIO()
+    Image.new("RGB", (400, 200)).save(buffer, format="JPEG", exif=exif)
+
+    shrunk = shrink_image(buffer.getvalue(), 100_000)
+
+    assert shrunk is not None
+    assert opened(shrunk[0]).size == (200, 400)
+
+
+def test_colours_are_converted_from_the_images_own_profile() -> None:
+    """A profile in which the stored values mean something else than in sRGB."""
+
+    lab = ImageCms.ImageCmsProfile(ImageCms.createProfile("LAB"))
+    stored = Image.new("LAB", (20, 20), (128, 128, 128))
+    buffer = io.BytesIO()
+    stored.save(buffer, format="TIFF", icc_profile=lab.tobytes())
+
+    shrunk = shrink_image(buffer.getvalue(), 100_000)
+
+    assert shrunk is not None
+    pixel = opened(shrunk[0]).convert("RGB").getpixel((5, 5))
+    assert isinstance(pixel, tuple)
+    # L* of 50 is a mid grey, 119 in sRGB; read as plain values it would be 128.
+    assert all(abs(channel - 119) <= 3 for channel in pixel)
+
+
+def test_an_unusable_profile_does_not_lose_the_image() -> None:
+    buffer = io.BytesIO()
+    Image.new("RGB", (20, 20), "red").save(buffer, format="PNG", icc_profile=b"junk")
+
+    shrunk = shrink_image(buffer.getvalue(), 100_000)
+
+    assert shrunk is not None
+    assert opened(shrunk[0]).getpixel((5, 5)) == (255, 0, 0)
+
+
+def test_images_viewed_together_are_decoded_one_at_a_time() -> None:
+    running = 0
+    most = 0
+    lock = threading.Lock()
+
+    def scaled_down(content: bytes) -> Any:
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.02)
+        with lock:
+            running -= 1
+        return None
+
+    with (
+        patch.object(image_shrinking, "_scaled_down", scaled_down),
+        ThreadPoolExecutor(4) as pool,
+    ):
+        list(pool.map(lambda _: shrink_image(b"", 1), range(4)))
+
+    assert most == 1

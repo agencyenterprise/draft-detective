@@ -69,9 +69,9 @@ def test_images_within_the_budget_are_left_alone() -> None:
     )
 
 
-def test_the_largest_image_view_image_returns_can_always_be_shown() -> None:
+def test_three_of_the_largest_images_view_image_returns_fit_together() -> None:
     encoded = len(base64.b64encode(b"x" * MAX_SENT_IMAGE_BYTES))
-    assert encoded <= MAX_REQUEST_IMAGE_CHARS
+    assert 3 * encoded <= MAX_REQUEST_IMAGE_CHARS
 
 
 def test_an_image_left_out_of_the_request_is_not_noted_as_seen() -> None:

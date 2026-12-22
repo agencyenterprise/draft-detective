@@ -37,9 +37,9 @@ VIEWABLE_MIME_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 
 # The largest image handed to the model as it is; a larger one is scaled down first.
-# Its base64 (4 MiB) has to fit in the images one request may carry
-# (``image_budget.MAX_REQUEST_IMAGE_CHARS``), or the model could never see it.
-MAX_SENT_IMAGE_BYTES = 3 * 1024 * 1024
+# Its base64 (2 MiB) is a third of the images one request may carry
+# (``image_budget.MAX_REQUEST_IMAGE_CHARS``), so an agent can compare a few figures.
+MAX_SENT_IMAGE_BYTES = 3 * 1024 * 1024 // 2
 
 _TOO_LARGE = (
     "This image is too large to display. Judge it from its alt text "

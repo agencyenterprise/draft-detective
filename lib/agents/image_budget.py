@@ -19,7 +19,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResp
 from langchain_core.messages import AnyMessage, BaseMessage, ToolMessage
 
 # Base64 characters, which is what the request carries. Leaves 4 MiB of a 10 MiB
-# request for the text, and is above the largest image ``view_image`` returns.
+# request for the text, and holds three of the largest images ``view_image`` returns.
 MAX_REQUEST_IMAGE_CHARS = 6 * 1024 * 1024
 
 LEFT_OUT_NOTE = (

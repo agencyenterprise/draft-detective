@@ -6,17 +6,24 @@ the vision models scale a large image down before reading it anyway.
 
 import io
 import logging
+import threading
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 logger = logging.getLogger(__name__)
 
 # The longest side to keep, tried in order until the result is small enough.
 _LONGEST_SIDES = (2048, 1536, 1024)
 
-# Shrinking decodes the whole image: this keeps a decompression bomb from taking the
-# worker down with it, and leaves room for a 600 dpi letter-size scan (~34 MP).
-_MAX_PIXELS = 40_000_000
+# The most pixels decoded for one image, at up to nine bytes each while it is scaled
+# down. A JPEG counts at the reduced size it is decoded at, so a camera photo passes
+# whatever its resolution.
+_MAX_DECODED_PIXELS = 80_000_000
+
+# One image at a time, process-wide: an agent can view many in one step, and their
+# decoded copies together would take the worker down. A threading primitive, so the
+# wait lands on a worker thread and holds across event loops.
+_SHRINK_SLOT = threading.BoundedSemaphore(1)
 
 
 def shrink_image(content: bytes, max_bytes: int) -> tuple[bytes, str] | None:
@@ -27,32 +34,76 @@ def shrink_image(content: bytes, max_bytes: int) -> tuple[bytes, str] | None:
     Synchronous and slow: call it on a worker thread.
     """
 
-    try:
-        with Image.open(io.BytesIO(content)) as image:
-            if image.width * image.height > _MAX_PIXELS:
-                logger.warning("Not shrinking %dx%d image", image.width, image.height)
-                return None
-            picture = _on_white(ImageOps.exif_transpose(image))
-        for side in _LONGEST_SIDES:
-            picture.thumbnail((side, side), Image.Resampling.LANCZOS)
-            for image_format, mime_type in (
-                ("PNG", "image/png"),
-                ("JPEG", "image/jpeg"),
-            ):
-                buffer = io.BytesIO()
-                picture.save(buffer, format=image_format, quality=90)
-                if buffer.tell() <= max_bytes:
-                    return buffer.getvalue(), mime_type
-    except Exception:
-        logger.warning("Could not shrink image", exc_info=True)
+    with _SHRINK_SLOT:
+        try:
+            picture = _scaled_down(content)
+            return _encoded_within(picture, max_bytes) if picture else None
+        except Exception:
+            logger.warning("Could not shrink image", exc_info=True)
+            return None
+
+
+def _scaled_down(content: bytes) -> Image.Image | None:
+    """The image at the largest size kept, as a reader sees it: upright, in sRGB, on white.
+
+    Scaled down before anything else, so only the scaling holds full-size copies.
+    """
+
+    side = _LONGEST_SIDES[0]
+    with Image.open(io.BytesIO(content)) as image:
+        # Lets a JPEG be decoded at a fraction of its size; does nothing to the rest.
+        image.draft(None, (2 * side, 2 * side))
+        if image.width * image.height > _MAX_DECODED_PIXELS:
+            logger.warning("Not shrinking %dx%d image", image.width, image.height)
+            return None
+        scaled: Image.Image = image
+        if image.mode in ("1", "P"):
+            # Pillow scales these without smoothing, which garbles a chart's labels.
+            scaled = image.convert("RGBA" if image.has_transparency_data else "RGB")
+        scaled.thumbnail((side, side), Image.Resampling.LANCZOS)
+        return _in_srgb(_on_white(ImageOps.exif_transpose(scaled)))
+
+
+def _encoded_within(picture: Image.Image, max_bytes: int) -> tuple[bytes, str] | None:
+    for side in _LONGEST_SIDES:
+        picture.thumbnail((side, side), Image.Resampling.LANCZOS)
+        for image_format, mime_type in (("PNG", "image/png"), ("JPEG", "image/jpeg")):
+            buffer = io.BytesIO()
+            picture.save(buffer, format=image_format, quality=90)
+            if buffer.tell() <= max_bytes:
+                return buffer.getvalue(), mime_type
     return None
 
 
 def _on_white(image: Image.Image) -> Image.Image:
-    """The image in RGB, its transparent parts white, as on the page."""
+    """The image with its transparent parts white, as on the page."""
 
     if not image.has_transparency_data:
-        return image.convert("RGB")
+        return image
     layer = image.convert("RGBA")
     page = Image.new("RGBA", layer.size, "white")
-    return Image.alpha_composite(page, layer).convert("RGB")
+    flat = Image.alpha_composite(page, layer).convert("RGB")
+    flat.info["icc_profile"] = image.info.get("icc_profile")
+    return flat
+
+
+def _in_srgb(image: Image.Image) -> Image.Image:
+    """The image in RGB, its colours converted from the profile it carries.
+
+    Converted rather than passed along with the profile, which a model may ignore.
+    """
+
+    profile = image.info.pop("icc_profile", None)
+    if profile:
+        try:
+            converted = ImageCms.profileToProfile(
+                image,
+                ImageCms.ImageCmsProfile(io.BytesIO(profile)),
+                ImageCms.createProfile("sRGB"),
+                outputMode="RGB",
+            )
+            if converted is not None:
+                return converted
+        except (ImageCms.PyCMSError, OSError):
+            logger.info("Ignoring an image's unusable colour profile")
+    return image.convert("RGB")
