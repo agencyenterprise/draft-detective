@@ -44,6 +44,9 @@ async def probe_llms(targets: list[ModelTarget]) -> None:
         if target.provider == "openai"
         for source, key in resolve_keys(target)
     ]
+    if not pings:
+        logger.info("LLM startup probe skipped: no API key configured")
+        return
     failures = [failure for failure in await asyncio.gather(*pings) if failure]
     if failures:
         raise RuntimeError(

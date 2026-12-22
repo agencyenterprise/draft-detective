@@ -1,6 +1,7 @@
 """The startup probe raises an error that names every model that fails."""
 
 import asyncio
+import logging
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -99,7 +100,10 @@ async def test_each_distinct_key_is_pinged() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_deployment_without_keys_pings_nothing_and_passes() -> None:
+async def test_a_deployment_without_keys_pings_nothing_and_says_so(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=probe.logger.name)
     ping = AsyncMock()
     with (
         patch.object(probe, "resolve_keys", return_value=[]),
@@ -107,6 +111,8 @@ async def test_a_deployment_without_keys_pings_nothing_and_passes() -> None:
     ):
         await probe.probe_llms([TERRA])
     ping.assert_not_called()
+    assert "skipped" in caplog.text
+    assert "succeeded" not in caplog.text
 
 
 @pytest.mark.asyncio

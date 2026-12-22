@@ -12,7 +12,8 @@ uv run python -m lib.services.annotations.sync ||
   echo "Annotation sync failed; starting the API without it." >&2
 
 # Pings every model the app uses, once per container, and prints a RuntimeError when the
-# LLM endpoint doesn't serve one. In the background, so it never delays or stops the API.
-uv run python -m lib.services.llm_probe.probe &
+# LLM endpoint doesn't serve one. In the background, so it never stops the API or
+# holds it back, and with `nice`, so the API gets the CPU first while both load.
+nice uv run python -m lib.services.llm_probe.probe &
 
 exec uv run uvicorn lib.api.main:app --host 0.0.0.0 --port "${PORT:-8000}" --workers "${WORKERS:-4}"
