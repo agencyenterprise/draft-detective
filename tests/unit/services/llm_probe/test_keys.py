@@ -4,9 +4,9 @@ from unittest.mock import patch
 
 import pytest
 
-from lib.services.llm_health import keys
-from lib.services.llm_health.keys import resolve_keys
-from lib.services.llm_health.models import Caller, ModelKind, ModelTarget
+from lib.services.llm_probe import keys
+from lib.services.llm_probe.keys import resolve_keys
+from lib.services.llm_probe.models import Caller, ModelKind, ModelTarget
 
 
 def target(callers: list[Caller], kind: ModelKind = "chat") -> ModelTarget:

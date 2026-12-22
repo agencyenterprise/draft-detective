@@ -1,7 +1,7 @@
 """Which configured API key each caller of a model authenticates with."""
 
 from lib.config.env import config, get_model_api_key
-from lib.services.llm_health.models import Caller, KeySource, ModelTarget
+from lib.services.llm_probe.models import Caller, KeySource, ModelTarget
 
 
 def resolve_keys(target: ModelTarget) -> list[tuple[KeySource, str]]:

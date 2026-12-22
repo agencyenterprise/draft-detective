@@ -1,4 +1,4 @@
-"""The health check pings every model ID the deployment's agents and chats use."""
+"""The startup probe pings every model ID the deployment's agents and chats use."""
 
 import importlib
 import inspect
@@ -12,7 +12,7 @@ from lib.agents.deep_agent_setup import DEFAULT_MODEL
 from lib.agents.live_report_agent import LIVE_REPORT_DEFAULT_MODEL
 from lib.config.llm_models import EMBEDDING_MODEL_LARGE, LLMModel
 from lib.services.chat.title import TITLE_MODEL
-from lib.services.llm_health.targets import agent_classes, collect_targets
+from lib.services.llm_probe.targets import agent_classes, collect_targets
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
@@ -54,14 +54,14 @@ def test_every_concrete_agent_names_a_model_that_is_collected() -> None:
 
 
 def test_the_registry_import_alone_loads_every_agent() -> None:
-    """The route imports only the targets module: every agent module must be loaded
+    """The probe relies on only the targets module: every agent module must be loaded
     by it (through the workflow registry), not by whatever else ran first."""
     _import_every_agent_module()
     every_agent = {f"{c.__module__}.{c.__qualname__}" for c in agent_classes()}
 
     script = (
         "import json\n"
-        "from lib.services.llm_health.targets import agent_classes\n"
+        "from lib.services.llm_probe.targets import agent_classes\n"
         "print(json.dumps(sorted(f'{c.__module__}.{c.__qualname__}'"
         " for c in agent_classes())))\n"
     )

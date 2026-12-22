@@ -3,8 +3,8 @@
 Workflow agents name their model as a class attribute, so the agents are found by
 walking ``BaseAgent``'s subclasses. That only sees the classes whose modules are
 imported, hence the registry import: it loads every workflow, and with it every
-agent a workflow runs. The chat surfaces and embeddings are not agents, so they are
-listed by hand.
+agent a workflow runs. The chat surfaces, the reasoning map and embeddings are not
+``BaseAgent``s, so they are listed by hand.
 
 A workflow run may also name its own model (``ALLOW_WORKFLOW_MODEL_OVERRIDE``, for
 evals); any model is accepted there, so those cannot be listed and are left out.
@@ -16,10 +16,10 @@ import lib.workflows.registry  # noqa: F401  imports every workflow's agents
 from lib.agents.chat_agent import CHAT_MODELS
 from lib.agents.deep_agent_setup import DEFAULT_MODEL
 from lib.agents.live_report_agent import LIVE_REPORT_DEFAULT_MODEL
-from lib.config.llm_models import EMBEDDING_MODEL_LARGE, LLMModel
+from lib.config.llm_models import EMBEDDING_MODEL_LARGE, LLMModel, gpt_6_1_sol_model
 from lib.models.agent import BaseAgent
 from lib.services.chat.title import TITLE_MODEL
-from lib.services.llm_health.models import Caller, ModelTarget
+from lib.services.llm_probe.models import Caller, ModelTarget
 
 
 def agent_classes() -> Iterator[type[BaseAgent]]:
@@ -37,6 +37,7 @@ def _chat_models() -> Iterator[tuple[LLMModel, Caller]]:
         model = getattr(cls, "model", None)
         if isinstance(model, LLMModel):
             yield model, "workflow"
+    yield gpt_6_1_sol_model, "workflow"  # the reasoning map
     for option in CHAT_MODELS:
         yield option.model, "chat"
     yield DEFAULT_MODEL, "chat"
