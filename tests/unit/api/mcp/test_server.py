@@ -127,7 +127,7 @@ async def test_a_tool_call_is_recorded_and_listing_tools_is_not(
         await authed_mcp_client.list_tools()
         await authed_mcp_client.call_tool("list_workflow_types", {})
 
-    record.assert_awaited_once_with("list_workflow_types")
+    record.assert_awaited_once_with(mcp, "list_workflow_types")
 
 
 # --- Tool Annotations ---

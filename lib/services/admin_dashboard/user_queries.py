@@ -14,12 +14,11 @@ from sqlalchemy import Subquery, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from lib.models.conversation import Conversation
 from lib.models.mcp_tool_call import MCPToolCall
-from lib.models.microsoft_word_chat_thread import MicrosoftWordChatThread
 from lib.models.project import Project
 from lib.models.user import User, UserRole
 from lib.models.workflow_run import WorkflowRun
+from lib.services.admin_dashboard.chat_queries import word_conversations_by_user
 from lib.services.admin_dashboard.models import ActiveUserItem
 from lib.services.admin_dashboard.queries import (
     _in_current,
@@ -46,27 +45,6 @@ def _assessments_by_user(window: DashboardWindow) -> Subquery:
     )
 
 
-def _word_conversations_by_user(window: DashboardWindow) -> Subquery:
-    """Conversations with a message in the window, whenever they were started.
-
-    The window ends now, so a conversation's latest message is in it exactly when
-    any of its messages is.
-    """
-    last_turn_at = col(MicrosoftWordChatThread.last_turn_at)
-    return (
-        select(
-            col(Conversation.user_id).label("user_id"),
-            func.count().label("conversations"),
-            func.max(last_turn_at).label("last_at"),
-        )
-        .select_from(MicrosoftWordChatThread)
-        .join(Conversation, col(Conversation.id) == col(MicrosoftWordChatThread.id))
-        .where(_in_current(window, last_turn_at))
-        .group_by(col(Conversation.user_id))
-        .subquery("word")
-    )
-
-
 def _mcp_calls_by_user(window: DashboardWindow) -> Subquery:
     created_at = col(MCPToolCall.created_at)
     return (
@@ -84,12 +62,15 @@ def _mcp_calls_by_user(window: DashboardWindow) -> Subquery:
 async def get_top_users(
     session: AsyncSession,
     window: DashboardWindow,
-    limit: int,
     ignored_user_ids: Collection[uuid.UUID] = (),
 ) -> list[ActiveUserItem]:
-    """Users active through any source: by assessments, then Word, then MCP."""
+    """Users active through any source: by assessments, then Word, then MCP.
+
+    All of them: assessments rank first, so any cut would drop exactly the people
+    who only use the Word add-in or MCP.
+    """
     assessments = _assessments_by_user(window)
-    word = _word_conversations_by_user(window)
+    word = await word_conversations_by_user(session, window)
     mcp = _mcp_calls_by_user(window)
 
     runs = func.coalesce(assessments.c.runs, 0)
@@ -126,7 +107,6 @@ async def get_top_users(
         .order_by(
             runs.desc(), conversations.desc(), calls.desc(), last_active_at.desc()
         )
-        .limit(limit)
     )
 
     return [
