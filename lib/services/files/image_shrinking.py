@@ -5,8 +5,11 @@ the vision models scale a large image down before reading it anyway.
 """
 
 import asyncio
+import fcntl
 import io
 import logging
+import tempfile
+from pathlib import Path
 
 from PIL import Image, ImageCms, ImageOps
 
@@ -15,15 +18,18 @@ logger = logging.getLogger(__name__)
 # The longest side to keep, tried in order until the result is small enough.
 _LONGEST_SIDES = (2048, 1536, 1024)
 
-# The most pixels decoded for one image, at up to nine bytes each while it is scaled
-# down. A JPEG counts at the reduced size it is decoded at, so a camera photo passes
-# whatever its resolution.
-_MAX_DECODED_PIXELS = 80_000_000
+# The most memory the pixels of one image may take while it is scaled down; with the
+# encoding, a worker grows by up to about 270 MB. Enough for a 600 dpi letter-size scan
+# in colour (~34 MP, 135 MB). A JPEG counts at the reduced size it is decoded at, so a
+# camera photo passes.
+_MAX_DECODED_BYTES = 200_000_000
 
-# One image at a time, process-wide: an agent can view many in one step, and their
-# decoded copies together would take the worker down. Taken before the thread is, so the
-# images waiting their turn don't hold the threads the rest of the server shares.
+# One image at a time. The API's worker processes share one container's memory, and
+# idle they take most of it, so the turn is shared too: the semaphore queues the images
+# of this process, holding none of the threads the rest of the server uses, and the lock
+# on this file queues the processes. The system drops the lock if its process dies.
 _SHRINK_SLOT = asyncio.Semaphore(1)
+_LOCK_PATH = Path(tempfile.gettempdir()) / "draft-detective-shrink-image.lock"
 
 
 async def shrink_image_in_turn(
@@ -32,7 +38,15 @@ async def shrink_image_in_turn(
     """``shrink_image`` off the event loop, after the images already waiting."""
 
     async with _SHRINK_SLOT:
-        return await asyncio.to_thread(shrink_image, content, max_bytes)
+        return await asyncio.to_thread(_shrink_holding_the_lock, content, max_bytes)
+
+
+def _shrink_holding_the_lock(
+    content: bytes, max_bytes: int
+) -> tuple[bytes, str] | None:
+    with _LOCK_PATH.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return shrink_image(content, max_bytes)
 
 
 def shrink_image(content: bytes, max_bytes: int) -> tuple[bytes, str] | None:
@@ -61,7 +75,7 @@ def _scaled_down(content: bytes) -> Image.Image | None:
     with Image.open(io.BytesIO(content)) as image:
         # Lets a JPEG be decoded at a fraction of its size; does nothing to the rest.
         image.draft(None, (2 * side, 2 * side))
-        if image.width * image.height > _MAX_DECODED_PIXELS:
+        if _decoded_bytes(image) > _MAX_DECODED_BYTES:
             logger.warning("Not shrinking %dx%d image", image.width, image.height)
             return None
         scaled: Image.Image = image
@@ -72,6 +86,17 @@ def _scaled_down(content: bytes) -> Image.Image | None:
         if scaled.mode.startswith("I"):
             scaled = _in_8_bits(scaled)
         return _in_srgb(_on_white(ImageOps.exif_transpose(scaled)))
+
+
+def _decoded_bytes(image: Image.Image) -> int:
+    """What scaling the image down holds at its peak: Pillow's pixels, and any copy."""
+
+    if image.mode in ("1", "P"):
+        per_pixel = 9 if image.has_transparency_data else 5
+    else:
+        # What isn't listed has transparency, and is copied once to scale it.
+        per_pixel = {"L": 1, "I;16": 2, "RGB": 4, "CMYK": 4}.get(image.mode, 8)
+    return image.width * image.height * per_pixel
 
 
 def _encoded_within(picture: Image.Image, max_bytes: int) -> tuple[bytes, str] | None:

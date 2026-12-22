@@ -1,10 +1,12 @@
 """Large images are scaled down until a model request can carry them."""
 
 import asyncio
+import fcntl
 import io
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -62,17 +64,25 @@ def test_what_cannot_be_read_or_made_to_fit_is_none() -> None:
     assert shrink_image(encoded(noise(200, 200)), 10) is None
 
 
-def test_a_photo_with_more_pixels_than_the_limit_is_decoded_at_a_smaller_size() -> None:
+def test_a_photo_over_the_memory_limit_is_decoded_at_a_smaller_size() -> None:
     photo = Image.new("RGB", (1600, 1200), "red")
     with (
         patch.object(image_shrinking, "_LONGEST_SIDES", (100,)),
-        patch.object(image_shrinking, "_MAX_DECODED_PIXELS", 500_000),
+        patch.object(image_shrinking, "_MAX_DECODED_BYTES", 500_000),
     ):
         shrunk = shrink_image(encoded(photo, "JPEG"), 100_000)
         assert shrink_image(encoded(photo), 100_000) is None, "a PNG can't be"
 
     assert shrunk is not None
     assert opened(shrunk[0]).size == (100, 75)
+
+
+def test_the_memory_limit_counts_what_each_kind_of_image_takes() -> None:
+    size = (100, 100)
+    with patch.object(image_shrinking, "_MAX_DECODED_BYTES", 40_000):
+        assert shrink_image(encoded(Image.new("L", size)), 100_000) is not None
+        assert shrink_image(encoded(Image.new("RGB", size)), 100_000) is not None
+        assert shrink_image(encoded(Image.new("RGBA", size)), 100_000) is None
 
 
 def test_a_rotated_photo_is_turned_upright() -> None:
@@ -127,7 +137,9 @@ def test_a_16_bit_grey_image_keeps_its_shades() -> None:
 
 
 @pytest.mark.asyncio
-async def test_images_wait_their_turn_without_holding_the_shared_threads() -> None:
+async def test_images_wait_their_turn_without_holding_the_shared_threads(
+    tmp_path: Path,
+) -> None:
     started = threading.Event()
     release = threading.Event()
     running = 0
@@ -147,6 +159,7 @@ async def test_images_wait_their_turn_without_holding_the_shared_threads() -> No
         patch.object(image_shrinking, "_scaled_down", scaled_down),
         # A semaphore belongs to the event loop it is first waited on in.
         patch.object(image_shrinking, "_SHRINK_SLOT", asyncio.Semaphore(1)),
+        patch.object(image_shrinking, "_LOCK_PATH", tmp_path / "lock"),
     ):
         shrinking = asyncio.gather(*(shrink_image_in_turn(b"", 1) for _ in range(4)))
         try:
@@ -157,3 +170,22 @@ async def test_images_wait_their_turn_without_holding_the_shared_threads() -> No
             await shrinking
 
     assert most == 1
+
+
+@pytest.mark.asyncio
+async def test_an_image_waits_for_the_one_another_worker_is_shrinking(
+    tmp_path: Path,
+) -> None:
+    content = encoded(Image.new("RGB", (20, 20), "red"))
+    path = tmp_path / "lock"
+    with (
+        patch.object(image_shrinking, "_SHRINK_SLOT", asyncio.Semaphore(1)),
+        patch.object(image_shrinking, "_LOCK_PATH", path),
+    ):
+        # A lock belongs to the open file, so this one stands for another process's.
+        with path.open("w") as another_worker:
+            fcntl.flock(another_worker, fcntl.LOCK_EX)
+            waiting = asyncio.create_task(shrink_image_in_turn(content, 100_000))
+            done, _ = await asyncio.wait({waiting}, timeout=0.2)
+            assert not done
+        assert await asyncio.wait_for(waiting, 5) is not None
