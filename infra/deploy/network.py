@@ -93,10 +93,11 @@ def check_zones(
         raise ValueError(f"Not available zones here: {unknown}")
     if unsupported := [zone for zone in zones if zone_ids[zone] in unsupported_ids]:
         raise ValueError(
-            f"CloudFront VPC origins don't support {unsupported}. Pick other zones "
-            f"from {sorted(zone_ids)} with: pulumi config set --path "
-            "'availabilityZones[0]' <zone> (and [1]). On a running stack this "
-            "replaces the subnets, the database's included."
+            f"CloudFront VPC origins don't support {unsupported}. For a new stack, "
+            f"pick two of {sorted(zone_ids)} with: pulumi config set --path "
+            "'availabilityZones[0]' <zone> (and [1]). A running stack's subnets "
+            "can't move to other zones in place: rebuild the stack (back up the "
+            "database and uploads first), or stay on the previous infra/ version."
         )
     return zones
 

@@ -272,7 +272,7 @@ Set with `pulumi config set <key> <value>`. Everything has a default.
 | `cloudFront` | `true` | HTTPS through CloudFront. `false` leaves the load balancer on plain HTTP (see HTTPS). |
 | `allowedCidrs` | `["0.0.0.0/0"]` | Who may reach the load balancer, when `cloudFront` is `false`. |
 | `vpcCidr` | `10.40.0.0/16` | The VPC's address range. |
-| `availabilityZones` | the region's first two | The subnets' two zones, by name. Set it when a default zone can't host a VPC origin. Changing it on a running stack replaces the subnets and the database. |
+| `availabilityZones` | the region's first two | The subnets' two zones, by name. Set it before the first deploy when a default zone can't host a VPC origin. A running stack's subnets can't move: changing it then fails, and the stack has to be rebuilt. |
 | `logRetentionDays` | `30` | CloudWatch log retention. |
 | `requiredTags` | `[]` | Tag keys `aws:defaultTags` must carry (see Tags). |
 | `appEnv` | `{}` | Extra non-secret environment variables for the API. |
