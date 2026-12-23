@@ -117,6 +117,14 @@ def test_debug_shows_the_apps_debug_lines_and_health_checks(access_logger, app_l
     assert not logging.getLogger("httpx").isEnabledFor(logging.DEBUG)
 
 
+def test_unset_leaves_uvicorns_level_alone(access_logger, app_logger):
+    access_logger.setLevel(logging.WARNING)  # uvicorn --log-level warning
+    app_logger.setLevel(logging.NOTSET)
+    _apply_log_level(None)
+    assert access_logger.level == logging.WARNING
+    assert app_logger.level == logging.NOTSET
+
+
 def test_warning_quiets_the_app_and_the_request_log(access_logger, app_logger):
     _apply_log_level("WARNING")
     assert not logging.getLogger("lib.workflows.runner").isEnabledFor(logging.INFO)

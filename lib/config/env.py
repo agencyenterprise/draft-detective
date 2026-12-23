@@ -7,7 +7,17 @@ from pydantic import BaseModel, Field
 
 load_dotenv()
 
-LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+_LOG_LEVEL_ALIASES = {"WARN": "WARNING", "FATAL": "CRITICAL"}
+
+
+def _log_level(value: str | None) -> LogLevel | None:
+    """LOG_LEVEL in capitals, with Python's aliases; unset or empty is None.
+
+    The model rejects any other name.
+    """
+    name = (value or "").strip().upper()
+    return cast(LogLevel, _LOG_LEVEL_ALIASES.get(name, name)) if name else None
 
 
 class Config(BaseModel):
@@ -18,9 +28,12 @@ class Config(BaseModel):
         default=False,
         description="Whether to use the rich handler for logging (recommended for development only)",
     )
-    LOG_LEVEL: LogLevel = Field(
-        default="INFO",
-        description="Lowest level the app's own code and the request log write",
+    LOG_LEVEL: LogLevel | None = Field(
+        default=None,
+        description=(
+            "Lowest level the app's own code and the request log write. Unset, the "
+            "app logs at INFO and the request log follows uvicorn's --log-level"
+        ),
     )
 
     # Langfuse Configuration
@@ -133,7 +146,7 @@ class Config(BaseModel):
 config = Config(
     OPENAI_API_KEY=os.getenv("OPENAI_API_KEY"),
     LOG_RICH_HANDLER=os.getenv("LOG_RICH_HANDLER", "false").lower() == "true",
-    LOG_LEVEL=cast(LogLevel, os.getenv("LOG_LEVEL", "INFO").upper()),
+    LOG_LEVEL=_log_level(os.getenv("LOG_LEVEL")),
     LANGFUSE_HOST=os.getenv("LANGFUSE_HOST"),
     LANGFUSE_SECRET_KEY=os.getenv("LANGFUSE_SECRET_KEY"),
     LANGFUSE_PUBLIC_KEY=os.getenv("LANGFUSE_PUBLIC_KEY"),

@@ -82,13 +82,16 @@ def _route_uvicorn_through_root() -> None:
         access.addFilter(_AccessLineFilter())
 
 
-def _apply_log_level(level_name: str) -> None:
+def _apply_log_level(level_name: str | None) -> None:
     """Set the lowest level the app's own code and the request log write (LOG_LEVEL).
 
     Libraries stay at the root's INFO: at DEBUG they would bury the app's lines.
     At DEBUG the request log includes health checks. The daily log files keep
-    INFO and above whatever the level.
+    INFO and above whatever the level. Unset, nothing changes: the app follows
+    the root's INFO and the request log uvicorn's --log-level.
     """
+    if level_name is None:
+        return
     level = logging.getLevelNamesMapping()[level_name]
     logging.getLogger("lib").setLevel(level)
     logging.getLogger("uvicorn.access").setLevel(level)
@@ -105,6 +108,7 @@ def setup_logger() -> None:
     """
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.INFO)
+    _apply_log_level(env_config.LOG_LEVEL)
 
     if env_config.LOG_RICH_HANDLER:
         _attach_rich_handler(root_logger)
@@ -115,7 +119,6 @@ def setup_logger() -> None:
 
     _attach_file_handler(root_logger)
     _route_uvicorn_through_root()
-    _apply_log_level(env_config.LOG_LEVEL)
     logger.info(
         "File logging enabled, writing to %s/logs",
         env_config.FILE_UPLOADS_MOUNT_PATH,
