@@ -10,7 +10,6 @@ process, which gives its memory back when it ends.
 """
 
 import asyncio
-import fcntl
 import html
 import json
 import logging
@@ -73,11 +72,11 @@ _LIGATURES = str.maketrans(
 
 _HEADING_RE = re.compile(r"^#{1,6} ", re.MULTILINE)
 
-# One PDF at a time across the API's worker processes, which share one
-# container's memory: the semaphore queues the PDFs of this process without
-# holding threads, and the lock on this file queues the processes.
+# One PDF at a time in each of the API's worker processes, queued without holding
+# threads. The container then converts as many at once as it runs workers
+# (WORKERS, 4 by default), each taking about 2 CPU cores and up to 0.9 GB. On 4
+# cores, 2 at once already use all the CPU, and more just make each one slower.
 _CONVERSION_SLOT = asyncio.Semaphore(1)
-_LOCK_PATH = Path(tempfile.gettempdir()) / "draft-detective-opendataloader.lock"
 
 
 class _Reading(BaseModel):
@@ -98,10 +97,9 @@ class OpenDataLoaderFileConverter(FileConverterProtocol):
         """
         pdf_text = await pypdfium_converter.convert_to_markdown(file_path)
         try:
-            async with _CONVERSION_SLOT:
-                reading = await asyncio.to_thread(
-                    _convert_holding_the_lock, file_path, pdf_text, keep_data_uris
-                )
+            reading = await _convert_holding_the_slot(
+                file_path, pdf_text, keep_data_uris
+            )
         except Exception:
             logger.exception(
                 "OpenDataLoader could not convert %s; using pypdfium", file_path
@@ -119,25 +117,38 @@ class OpenDataLoaderFileConverter(FileConverterProtocol):
         return await asyncio.to_thread(flatten_on_white, markdown)
 
 
-def _convert_holding_the_lock(
+async def _convert_holding_the_slot(
     file_path: str, pdf_text: str, with_images: bool
 ) -> _Reading:
-    with _LOCK_PATH.open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        deadline = time.monotonic() + _TIMEOUT_SECONDS
-        by_layout = _run_or_none(file_path, with_images, False, deadline)
-        by_tags = _run_or_none(file_path, with_images, True, deadline)
-        if by_layout is not None and by_tags is not None:
-            reading = _better_reading(by_layout, by_tags, pdf_text)
-        elif by_layout is not None:
-            reading = by_layout
-        elif by_tags is not None:
-            reading = by_tags
-        else:
-            raise RuntimeError("Both OpenDataLoader readings failed")
-        _check_is_complete(reading, pdf_text)
-        reading.markdown = drop_decorative_images(reading.markdown)
-        return reading
+    """Convert in a thread, holding this worker's slot until the thread ends.
+
+    Cancelling the caller doesn't stop the thread or its Java program, so the slot
+    is released when the thread ends rather than when the caller stops waiting:
+    otherwise the next PDF would start beside the one still running.
+    """
+    await _CONVERSION_SLOT.acquire()
+    worker = asyncio.ensure_future(
+        asyncio.to_thread(_convert, file_path, pdf_text, with_images)
+    )
+    worker.add_done_callback(lambda _: _CONVERSION_SLOT.release())
+    return await asyncio.shield(worker)
+
+
+def _convert(file_path: str, pdf_text: str, with_images: bool) -> _Reading:
+    deadline = time.monotonic() + _TIMEOUT_SECONDS
+    by_layout = _run_or_none(file_path, with_images, False, deadline)
+    by_tags = _run_or_none(file_path, with_images, True, deadline)
+    if by_layout is not None and by_tags is not None:
+        reading = _better_reading(by_layout, by_tags, pdf_text)
+    elif by_layout is not None:
+        reading = by_layout
+    elif by_tags is not None:
+        reading = by_tags
+    else:
+        raise RuntimeError("Both OpenDataLoader readings failed")
+    _check_is_complete(reading, pdf_text)
+    reading.markdown = drop_decorative_images(reading.markdown)
+    return reading
 
 
 def _better_reading(by_layout: _Reading, by_tags: _Reading, pdf_text: str) -> _Reading:
