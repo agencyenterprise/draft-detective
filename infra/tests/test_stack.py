@@ -18,6 +18,7 @@ from deploy.settings import StackSettings, load_settings
 from deploy.stack import create_stack
 
 PARTITION = "aws-us-gov"
+CLOUDFRONT_CIDRS = ["198.51.100.0/24", "203.0.113.0/24"]
 APP_SECRET_KEYS = ["OPENAI_API_KEY", "AUTH_GOOGLE_ID"]
 TAGS = {"CostCenter": "example"}
 
@@ -57,7 +58,8 @@ class RecordingMocks(pulumi.runtime.Mocks):
                 "id": "all-viewer"
             },
             "aws:ec2/getManagedPrefixList:getManagedPrefixList": {
-                "id": "pl-cloudfront"
+                "id": "pl-cloudfront",
+                "entries": [{"cidr": c} for c in CLOUDFRONT_CIDRS],
             },
             "aws:ecr/getAuthorizationToken:getAuthorizationToken": {
                 "userName": "AWS",
@@ -311,12 +313,13 @@ def test_servers_outlast_the_load_balancers_idle_timeout(resources: list) -> Non
     assert int(web["KEEP_ALIVE_TIMEOUT"]) > alb["idleTimeout"] * 1000
 
 
-def test_api_trusts_forwarded_addresses_only_from_inside_the_vpc(
+def test_api_trusts_forwarded_addresses_from_the_vpc_and_cloudfront(
     resources: list,
 ) -> None:
     (vpc,) = _of_type(resources, "aws:ec2/vpc:Vpc")
     api = {e["name"]: e["value"] for e in _containers(resources)["api"]["environment"]}
-    assert api["FORWARDED_ALLOW_IPS"] == vpc["cidrBlock"]
+    trusted = api["FORWARDED_ALLOW_IPS"].split(",")
+    assert trusted == [vpc["cidrBlock"], *CLOUDFRONT_CIDRS]
 
 
 def test_app_is_told_its_https_addresses(resources: list) -> None:

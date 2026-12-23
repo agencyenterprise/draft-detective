@@ -11,7 +11,7 @@ from deploy.database import create_database
 from deploy.images import create_images
 from deploy.loadbalancer import create_load_balancer
 from deploy.network import create_network
-from deploy.security import create_security_groups
+from deploy.security import create_security_groups, trusted_proxies
 from deploy.service import create_service
 from deploy.settings import StackSettings
 from deploy.storage import create_uploads
@@ -60,6 +60,7 @@ def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
         region=aws.get_region().region,
         frontend_url=public.frontend_url,
         api_url=public.api_url,
+        trusted_proxies=trusted_proxies(settings.vpc_cidr, settings.cloud_front),
     )
     service = create_service(inputs, cluster.cluster, uploads, load_balancer)
 

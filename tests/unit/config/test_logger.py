@@ -5,10 +5,10 @@ from collections.abc import Iterator
 
 import pytest
 
-from lib.config.logger import _HealthChecksAtDebug, _route_uvicorn_through_root
+from lib.config.logger import _AccessLineFilter, _route_uvicorn_through_root
 
 
-def _request(path: str) -> logging.LogRecord:
+def _request(path: str, method: str = "GET") -> logging.LogRecord:
     """A request line as uvicorn's access logger records it."""
     return logging.LogRecord(
         "uvicorn.access",
@@ -16,7 +16,7 @@ def _request(path: str) -> logging.LogRecord:
         __file__,
         0,
         '%s - "%s %s HTTP/%s" %d',
-        ("10.40.61.20:31316", "GET", path, "1.1", 200),
+        ("10.40.61.20:31316", method, path, "1.1", 200),
         None,
     )
 
@@ -38,21 +38,21 @@ def access_logger() -> Iterator[logging.Logger]:
 def test_health_checks_are_hidden_at_info(access_logger):
     access_logger.setLevel(logging.INFO)
     record = _request("/api/health")
-    assert not _HealthChecksAtDebug().filter(record)
+    assert not _AccessLineFilter().filter(record)
     assert record.levelname == "DEBUG"
 
 
 def test_health_checks_show_at_debug(access_logger):
     access_logger.setLevel(logging.DEBUG)
     record = _request("/api/health")
-    assert _HealthChecksAtDebug().filter(record)
+    assert _AccessLineFilter().filter(record)
     assert record.levelno == logging.DEBUG
 
 
 def test_other_requests_stay_at_info(access_logger):
     access_logger.setLevel(logging.INFO)
     record = _request("/api/projects")
-    assert _HealthChecksAtDebug().filter(record)
+    assert _AccessLineFilter().filter(record)
     assert record.levelno == logging.INFO
 
 
@@ -63,4 +63,29 @@ def test_uvicorn_lines_reach_the_root_handlers_once(access_logger):
     _route_uvicorn_through_root()
     assert access_logger.handlers == []
     assert access_logger.propagate
-    assert sum(isinstance(f, _HealthChecksAtDebug) for f in access_logger.filters) == 1
+    assert sum(isinstance(f, _AccessLineFilter) for f in access_logger.filters) == 1
+
+
+def test_only_get_and_head_count_as_health_checks(access_logger):
+    access_logger.setLevel(logging.INFO)
+    assert not _AccessLineFilter().filter(_request("/api/health", "HEAD"))
+    record = _request("/api/health", "POST")
+    assert _AccessLineFilter().filter(record)
+    assert record.levelno == logging.INFO
+
+
+def test_credentials_in_the_query_are_masked(access_logger):
+    record = _request("/api/project/p1/file?share_token=s3cret&page=2&code=abc")
+    assert _AccessLineFilter().filter(record)
+    assert record.getMessage() == (
+        '10.40.61.20:31316 - "GET /api/project/p1/file'
+        '?share_token=[redacted]&page=2&code=[redacted] HTTP/1.1" 200'
+    )
+
+
+def test_a_disabled_access_log_stays_disabled(access_logger):
+    access_logger.handlers.clear()  # what uvicorn's --no-access-log does
+    access_logger.propagate = False
+    _route_uvicorn_through_root()
+    assert not access_logger.hasHandlers()
+    assert not access_logger.filters
