@@ -221,6 +221,9 @@ the secret header the stack's distributions add.
 - **Creating or changing a VPC origin takes up to 15 minutes.** A change that
   replaces the load balancer (such as switching `cloudFront` on an existing
   stack) leaves the site unreachable until CloudFront finishes moving over.
+- **VPC origins exist in most commercial regions, not all**, and not in a few
+  availability zones, which the stack skips. Check AWS's "Supported AWS
+  Regions for VPC origins" before picking a region.
 - **CloudFront doesn't exist in AWS GovCloud.** There, set `cloudFront` to
   `false` and add a domain (see Adapting it).
 - **With `cloudFront` set to `false` the stack is plain HTTP**, the load
