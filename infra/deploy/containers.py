@@ -67,6 +67,10 @@ class ContainerInputs(BaseModel):
                 "FILE_UPLOADS_MOUNT_PATH": UPLOADS_PATH,
                 "WORKERS": str(self.settings.api_workers),
                 "UVICORN_TIMEOUT_KEEP_ALIVE": str(KEEP_ALIVE_SECONDS),
+                # Read the user's address from X-Forwarded-For past every hop
+                # inside the VPC (the load balancer, CloudFront's VPC origin),
+                # so request logs show it rather than the load balancer's.
+                "FORWARDED_ALLOW_IPS": self.settings.vpc_cidr,
                 "FRONTEND_URL": self.frontend_url,
                 "MCP_BASE_URL": pulumi.Output.concat(self.api_url, "/mcp"),
                 **self.settings.app_env,

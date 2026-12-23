@@ -17,6 +17,9 @@ from lib.config.log_files import DailyProcessFileHandler
 
 logger = logging.getLogger(__name__)
 
+_HEALTH_PATH = "/api/health"
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
 
 class _MaxLevelFilter(logging.Filter):
     """Filter that only allows records below a certain level."""
@@ -27,6 +30,37 @@ class _MaxLevelFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         return record.levelno < self.max_level
+
+
+class _HealthChecksAtDebug(logging.Filter):
+    """Log health-check requests at DEBUG, so they show only when DEBUG is on.
+
+    The load balancer and Docker ask for /api/health several times a minute, which
+    otherwise makes up most of the request log of an idle API.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # uvicorn's request line: (client, method, path, HTTP version, status)
+        args = record.args
+        if not (isinstance(args, tuple) and len(args) > 2 and args[2] == _HEALTH_PATH):
+            return True
+        record.levelno, record.levelname = logging.DEBUG, "DEBUG"
+        return logging.getLogger(record.name).isEnabledFor(logging.DEBUG)
+
+
+def _route_uvicorn_through_root() -> None:
+    """Give uvicorn's lines the app's format and handlers instead of its own.
+
+    Run from the uvicorn CLI, uvicorn sets up these loggers with handlers of its
+    own; dropping them lets the lines propagate to the root logger's handlers.
+    """
+    for name in _UVICORN_LOGGERS:
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers.clear()
+        uvicorn_logger.propagate = True
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _HealthChecksAtDebug) for f in access.filters):
+        access.addFilter(_HealthChecksAtDebug())
 
 
 def setup_logger() -> None:
@@ -49,6 +83,7 @@ def setup_logger() -> None:
         logger.info("Using simple stdout/stderr handlers for logging")
 
     _attach_file_handler(root_logger)
+    _route_uvicorn_through_root()
     logger.info(
         "File logging enabled, writing to %s/logs",
         env_config.FILE_UPLOADS_MOUNT_PATH,

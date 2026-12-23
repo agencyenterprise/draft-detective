@@ -311,6 +311,14 @@ def test_servers_outlast_the_load_balancers_idle_timeout(resources: list) -> Non
     assert int(web["KEEP_ALIVE_TIMEOUT"]) > alb["idleTimeout"] * 1000
 
 
+def test_api_trusts_forwarded_addresses_only_from_inside_the_vpc(
+    resources: list,
+) -> None:
+    (vpc,) = _of_type(resources, "aws:ec2/vpc:Vpc")
+    api = {e["name"]: e["value"] for e in _containers(resources)["api"]["environment"]}
+    assert api["FORWARDED_ALLOW_IPS"] == vpc["cidrBlock"]
+
+
 def test_app_is_told_its_https_addresses(resources: list) -> None:
     containers = _containers(resources)
     env = {e["name"]: e["value"] for e in containers["api"]["environment"]}
