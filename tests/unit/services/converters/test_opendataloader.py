@@ -4,9 +4,11 @@ The first test runs the real program: it proves the bundled Java starts and that
 the options are the ones this version of OpenDataLoader accepts.
 """
 
+import asyncio
 import html
 import shutil
 import subprocess
+import threading
 import time
 from pathlib import Path
 from unittest.mock import patch
@@ -18,6 +20,7 @@ from lib.services.converters.base import convert_to_markdown
 from lib.services.converters.opendataloader import (
     _as_printed,
     _better_reading,
+    _convert_holding_the_slot,
     _Reading,
     _run,
     opendataloader_converter,
@@ -206,3 +209,25 @@ def test_text_that_mentions_a_data_uri_is_still_cleaned():
     text = "Use (data:image/ for R&amp;D, an e\ufb00ect (as shown)"
 
     assert _as_printed(text) == "Use (data:image/ for R&D, an effect (as shown)"
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_conversion_keeps_its_slot_until_its_thread_ends():
+    finish = threading.Event()
+    reading = _Reading(markdown="done")
+    slot = asyncio.Semaphore(1)
+    with (
+        patch(f"{MODULE}._CONVERSION_SLOT", slot),
+        patch(f"{MODULE}._convert", lambda *_: finish.wait(5) and reading),
+    ):
+        caller = asyncio.create_task(_convert_holding_the_slot(PDF, "", False))
+        await asyncio.sleep(0.05)
+        caller.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await caller
+        assert slot.locked()  # the thread, and its Java program, still run
+
+        finish.set()
+        async with asyncio.timeout(2):
+            async with slot:
+                pass

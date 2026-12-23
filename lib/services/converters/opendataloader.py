@@ -97,10 +97,9 @@ class OpenDataLoaderFileConverter(FileConverterProtocol):
         """
         pdf_text = await pypdfium_converter.convert_to_markdown(file_path)
         try:
-            async with _CONVERSION_SLOT:
-                reading = await asyncio.to_thread(
-                    _convert, file_path, pdf_text, keep_data_uris
-                )
+            reading = await _convert_holding_the_slot(
+                file_path, pdf_text, keep_data_uris
+            )
         except Exception:
             logger.exception(
                 "OpenDataLoader could not convert %s; using pypdfium", file_path
@@ -116,6 +115,23 @@ class OpenDataLoaderFileConverter(FileConverterProtocol):
         except Exception:
             logger.exception("Could not crop the pictures of %s", file_path)
         return await asyncio.to_thread(flatten_on_white, markdown)
+
+
+async def _convert_holding_the_slot(
+    file_path: str, pdf_text: str, with_images: bool
+) -> _Reading:
+    """Convert in a thread, holding this worker's slot until the thread ends.
+
+    Cancelling the caller doesn't stop the thread or its Java program, so the slot
+    is released when the thread ends rather than when the caller stops waiting:
+    otherwise the next PDF would start beside the one still running.
+    """
+    await _CONVERSION_SLOT.acquire()
+    worker = asyncio.ensure_future(
+        asyncio.to_thread(_convert, file_path, pdf_text, with_images)
+    )
+    worker.add_done_callback(lambda _: _CONVERSION_SLOT.release())
+    return await asyncio.shield(worker)
 
 
 def _convert(file_path: str, pdf_text: str, with_images: bool) -> _Reading:
