@@ -65,8 +65,10 @@ def _allow_public(
     behind_cloudfront: bool,
 ) -> None:
     if behind_cloudfront:
-        # CloudFront's address list counts as ~55 rules of the group's 60, so it
-        # gets one rule for both listener ports. Only :80 and :8000 listen.
+        # CloudFront's origin-facing address list, which its VPC origins also use
+        # (AWS's docs: "Restrict access with VPC origins"). It counts as ~55 rules
+        # of the group's 60, so it gets one rule for both listener ports. Only
+        # :80 and :8000 listen.
         prefix_list = aws.ec2.get_managed_prefix_list_output(
             name=CLOUDFRONT_PREFIX_LIST
         )

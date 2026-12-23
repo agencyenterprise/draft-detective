@@ -9,6 +9,13 @@ headers, cookies and query string, Host included, so redirects the apps build
 point back at CloudFront and not at the load balancer, which refuses them.
 CloudFront adds the secret header the load balancer checks (see loadbalancer.py).
 
+CloudFront reaches the load balancer, which is internal, through VPC origins:
+network interfaces CloudFront places in the private subnets, so requests and
+their tokens and documents travel AWS's network, never the public internet. A
+VPC origin targets one port, so each app has its own. Creating or changing one
+takes up to 15 minutes. VPC origins don't work in a few availability zones: the
+network refuses them (VPC_ORIGIN_UNSUPPORTED_ZONES).
+
 CloudFront gives up on a request when the origin sends nothing for 60 seconds
 (the most it allows without a quota increase); streamed responses are fine.
 CloudFront doesn't exist in GovCloud: there the stack needs a domain and an ACM
@@ -41,21 +48,43 @@ class Cdn(BaseModel):
         return pulumi.Output.concat("https://", self.api.domain_name)
 
 
+# Zone IDs where CloudFront can't place a VPC origin, from AWS's "Supported AWS
+# Regions for VPC origins". IDs, not names: names map to different zones in each
+# account.
+VPC_ORIGIN_UNSUPPORTED_ZONES = ["use1-az3", "usw1-az2", "apne1-az3", "cac1-az3"]
+
 # Every status CloudFront's error caching applies to.
 _ERROR_CODES = (400, 403, 404, 405, 414, 416, 500, 501, 502, 503, 504)
 
 
+def _vpc_origin(
+    name: str, load_balancer: LoadBalancer, port: int
+) -> aws.cloudfront.VpcOrigin:
+    # Plain HTTP inside the VPC: the load balancer has no certificate, and the
+    # hop never leaves AWS's network.
+    return aws.cloudfront.VpcOrigin(
+        name,
+        vpc_origin_endpoint_config=aws.cloudfront.VpcOriginVpcOriginEndpointConfigArgs(
+            name=name,
+            arn=load_balancer.alb.arn,
+            http_port=port,
+            https_port=443,
+            origin_protocol_policy="http-only",
+            origin_ssl_protocols=aws.cloudfront.VpcOriginVpcOriginEndpointConfigOriginSslProtocolsArgs(
+                items=["TLSv1.2"], quantity=1
+            ),
+        ),
+    )
+
+
 def _origin(
-    load_balancer: LoadBalancer, port: int, secret: pulumi.Output[str]
+    name: str, load_balancer: LoadBalancer, port: int, secret: pulumi.Output[str]
 ) -> aws.cloudfront.DistributionOriginArgs:
     return aws.cloudfront.DistributionOriginArgs(
         origin_id="load-balancer",
         domain_name=load_balancer.alb.dns_name,
-        custom_origin_config=aws.cloudfront.DistributionOriginCustomOriginConfigArgs(
-            http_port=port,
-            https_port=443,
-            origin_protocol_policy="http-only",
-            origin_ssl_protocols=["TLSv1.2"],
+        vpc_origin_config=aws.cloudfront.DistributionOriginVpcOriginConfigArgs(
+            vpc_origin_id=_vpc_origin(name, load_balancer, port).id,
             origin_read_timeout=ORIGIN_READ_TIMEOUT_SECONDS,
         ),
         custom_headers=[
@@ -116,12 +145,12 @@ def create_cdn(name: str, load_balancer: LoadBalancer) -> Cdn:
     return Cdn(
         frontend=_distribution(
             f"{name}-web",
-            _origin(load_balancer, FRONTEND_PORT, secret),
+            _origin(f"{name}-web", load_balancer, FRONTEND_PORT, secret),
             f"Draft Detective {name} frontend",
         ),
         api=_distribution(
             f"{name}-api",
-            _origin(load_balancer, API_PORT, secret),
+            _origin(f"{name}-api", load_balancer, API_PORT, secret),
             f"Draft Detective {name} API",
         ),
     )

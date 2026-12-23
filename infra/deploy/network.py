@@ -1,5 +1,6 @@
-"""The VPC: two public subnets for the load balancer and the NAT gateway, two
-private ones for the instance, the database and the uploads file system.
+"""The VPC: two public subnets for the NAT gateway (and the load balancer when
+it isn't behind CloudFront), two private ones for the instance, the database,
+the uploads file system and, behind CloudFront, the load balancer.
 
 The load balancer and RDS both require subnets in two availability zones. The
 instance lives in one of them. A single NAT gateway gives the private subnets
@@ -78,7 +79,39 @@ def _route_table(
         )
 
 
-def create_network(name: str, vpc_cidr: str) -> Network:
+def check_zones(
+    zones: list[str], zone_ids: dict[str, str], unsupported_ids: list[str]
+) -> list[str]:
+    """Refuse zones that don't exist or that the load balancer can't use.
+
+    Zones are never swapped silently: a subnet's zone can't change in place, so
+    picking new ones would replace the subnets under a running stack.
+    """
+    if len(zones) != AZ_COUNT:
+        raise ValueError(f"availabilityZones needs {AZ_COUNT} zones, got {zones}")
+    if unknown := [zone for zone in zones if zone not in zone_ids]:
+        raise ValueError(f"Not available zones here: {unknown}")
+    if unsupported := [zone for zone in zones if zone_ids[zone] in unsupported_ids]:
+        raise ValueError(
+            f"CloudFront VPC origins don't support {unsupported}. For a new stack, "
+            f"pick two of {sorted(zone_ids)} with: pulumi config set --path "
+            "'availabilityZones[0]' <zone> (and [1]). A running stack's subnets "
+            "can't move to other zones in place: rebuild the stack (back up the "
+            "database and uploads first), or stay on the previous infra/ version."
+        )
+    return zones
+
+
+def _zones(chosen: list[str], unsupported_ids: list[str]) -> list[str]:
+    available = aws.get_availability_zones(state="available")
+    zone_ids = dict(zip(available.names, available.zone_ids, strict=True))
+    zones = chosen or list(available.names[:AZ_COUNT])
+    return check_zones(zones, zone_ids, unsupported_ids)
+
+
+def create_network(
+    name: str, vpc_cidr: str, zones: list[str], unsupported_zone_ids: list[str]
+) -> Network:
     vpc = aws.ec2.Vpc(
         name,
         cidr_block=vpc_cidr,
@@ -86,7 +119,7 @@ def create_network(name: str, vpc_cidr: str) -> Network:
         enable_dns_support=True,
         tags={"Name": name},
     )
-    zones = aws.get_availability_zones(state="available").names[:AZ_COUNT]
+    zones = _zones(zones, unsupported_zone_ids)
     cidrs = _subnet_cidrs(vpc_cidr)
     public = [
         _subnet(f"{name}-public-{i}", vpc, cidrs[i], az, public=True)

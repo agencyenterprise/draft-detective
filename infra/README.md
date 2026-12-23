@@ -17,9 +17,11 @@ How a request travels:
 1. **CloudFront** answers on HTTPS. There are two addresses, one per app,
    because the frontend and the API both serve paths under `/api`. Nothing is
    cached.
-2. **The load balancer** admits only CloudFront, and only requests that carry
-   the secret header the stack's distributions add. Port 80 goes to the frontend, 8000
-   to the API.
+2. **The load balancer** is internal: it sits in the private subnets with no
+   public address, and CloudFront reaches it through VPC origins, so requests
+   never cross the public internet after CloudFront. It answers only requests
+   that carry the secret header the stack's distributions add. Port 80 goes to
+   the frontend, 8000 to the API.
 3. **One ECS task on one EC2 instance** runs three containers: `migrate` applies
    the database migrations and exits, then `api` starts; `frontend` calls the API
    from its server side over the task's own network (`http://api:8000`). Browsers
@@ -49,9 +51,9 @@ What it creates, by module in `deploy/`:
 | Module | Resources |
 |---|---|
 | `network.py` | VPC across two availability zones, public and private subnets, one NAT gateway |
-| `cdn.py` | Two CloudFront distributions, the frontend's and the API's: HTTPS on `*.cloudfront.net`, no caching |
+| `cdn.py` | Two CloudFront distributions, the frontend's and the API's: HTTPS on `*.cloudfront.net`, no caching; VPC origins to the internal load balancer |
 | `security.py` | Security groups: CloudFront to load balancer, load balancer to instance, instance to database and EFS |
-| `loadbalancer.py` | Application load balancer, HTTP: `:80` frontend, `:8000` API; refuses requests without CloudFront's secret header |
+| `loadbalancer.py` | Application load balancer, HTTP: `:80` frontend, `:8000` API; internal behind CloudFront; refuses requests without CloudFront's secret header |
 | `compute.py`, `iam.py` | ECS cluster, one EC2 instance in an Auto Scaling group of exactly one, roles |
 | `containers.py`, `service.py` | The task (migrate, api, frontend containers) and the service that runs it |
 | `database.py` | RDS Postgres 16 (pgvector is built in) |
@@ -204,17 +206,29 @@ API**.
 
 CloudFront gives each app an `https://<id>.cloudfront.net` address on AWS's
 certificate, so the stack needs no domain. Two of them, because the frontend
-and the API both serve paths under `/api`. Nothing is cached. The load balancer
-behind it admits only CloudFront's addresses, and only requests that carry the
-secret header the stack's distributions add.
+and the API both serve paths under `/api`. Nothing is cached.
+
+HTTPS ends at CloudFront. From there, requests reach the load balancer through
+CloudFront VPC origins: network interfaces CloudFront places in the private
+subnets. The load balancer is internal, with no public address, so the plain
+HTTP hop behind CloudFront stays on AWS's network, and nothing on the internet
+can reach the load balancer directly. It also answers only requests that carry
+the secret header the stack's distributions add.
 
 - **CloudFront drops a request after 60 seconds of silence** from the app (the
   most it allows without a quota increase). Streamed responses are fine; a
   request that waits a long time for its first byte is not.
+- **Creating or changing a VPC origin takes up to 15 minutes.** A change that
+  replaces the load balancer (such as switching `cloudFront` on an existing
+  stack) leaves the site unreachable until CloudFront finishes moving over.
+- **VPC origins exist in most commercial regions, not all**, and not in a few
+  availability zones. The stack refuses those zones with a message; pick two
+  others with `availabilityZones`. Check AWS's "Supported AWS Regions for VPC
+  origins" before picking a region.
 - **CloudFront doesn't exist in AWS GovCloud.** There, set `cloudFront` to
   `false` and add a domain (see Adapting it).
-- **With `cloudFront` set to `false` the stack is plain HTTP**, open to
-  `allowedCidrs`, and the API won't start: the MCP sign-in refuses an `http://`
+- **With `cloudFront` set to `false` the stack is plain HTTP**, the load
+  balancer moves to the public subnets, open to `allowedCidrs`, and the API won't start: the MCP sign-in refuses an `http://`
   address unless it is `localhost` (`Issuer URL must be HTTPS`). Pointing
   `appEnv.MCP_BASE_URL` at `http://localhost:8000/mcp` lets it start, with MCP
   unusable.
@@ -258,6 +272,7 @@ Set with `pulumi config set <key> <value>`. Everything has a default.
 | `cloudFront` | `true` | HTTPS through CloudFront. `false` leaves the load balancer on plain HTTP (see HTTPS). |
 | `allowedCidrs` | `["0.0.0.0/0"]` | Who may reach the load balancer, when `cloudFront` is `false`. |
 | `vpcCidr` | `10.40.0.0/16` | The VPC's address range. |
+| `availabilityZones` | the region's first two | The subnets' two zones, by name. Set it before the first deploy when a default zone can't host a VPC origin. A running stack's subnets can't move: changing it then fails, and the stack has to be rebuilt. |
 | `logRetentionDays` | `30` | CloudWatch log retention. |
 | `requiredTags` | `[]` | Tag keys `aws:defaultTags` must carry (see Tags). |
 | `appEnv` | `{}` | Extra non-secret environment variables for the API. |
@@ -295,8 +310,8 @@ uv run pytest      # builds the stack against Pulumi's mocks: no AWS, no CLI
 uv run mypy .
 ```
 
-The tests check what is reachable from where (only CloudFront reaches the load
-balancer, and only with its secret header), that secret values never enter the
+The tests check what is reachable from where (the load balancer is internal,
+only CloudFront reaches it, and only with its secret header), that secret values never enter the
 task definition, that the app gets its HTTPS addresses, and that IAM ARNs follow
 the account's partition (GovCloud's is `aws-us-gov`).
 

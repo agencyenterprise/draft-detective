@@ -12,7 +12,8 @@ import pulumi
 import pytest
 from pydantic import ValidationError
 
-from deploy.network import _subnet_cidrs
+from deploy.cdn import VPC_ORIGIN_UNSUPPORTED_ZONES
+from deploy.network import _subnet_cidrs, check_zones
 from deploy.settings import StackSettings, load_settings
 from deploy.stack import create_stack
 
@@ -46,7 +47,8 @@ class RecordingMocks(pulumi.runtime.Mocks):
     def call(self, args: pulumi.runtime.MockCallArgs) -> tuple[dict, list]:
         results: dict[str, dict[str, Any]] = {
             "aws:index/getAvailabilityZones:getAvailabilityZones": {
-                "names": ["zone-a", "zone-b", "zone-c"]
+                "names": ["zone-a", "zone-b", "zone-c"],
+                "zoneIds": ["za1", "za2", "za3"],
             },
             "aws:index/getPartition:getPartition": {"partition": PARTITION},
             "aws:index/getRegion:getRegion": {"region": "us-gov-west-1"},
@@ -230,6 +232,51 @@ def test_load_balancer_admits_only_cloudfront(resources: list) -> None:
     ]
     assert [r.get("prefixListId") for r in rules] == ["pl-cloudfront"]
     assert not any(r.get("cidrIpv4") for r in rules)
+
+
+def test_load_balancer_is_internal_behind_cloudfront(resources: list) -> None:
+    (alb,) = _of_type(resources, "aws:lb/loadBalancer:LoadBalancer")
+    assert alb["internal"] is True
+    assert alb["subnets"] == ["dd-test-private-0-id", "dd-test-private-1-id"]
+
+
+def test_cloudfront_reaches_the_load_balancer_inside_the_vpc(resources: list) -> None:
+    ports = {
+        name: inputs["vpcOriginEndpointConfig"]["httpPort"]
+        for kind, name, inputs in resources
+        if kind == "aws:cloudfront/vpcOrigin:VpcOrigin"
+    }
+    assert ports == {"dd-test-web": 80, "dd-test-api": 8000}
+    origins = {
+        name: inputs["origins"]
+        for kind, name, inputs in resources
+        if kind == "aws:cloudfront/distribution:Distribution"
+    }
+    # Each distribution reaches its own app's port: web to :80, api to :8000.
+    for name, (origin,) in origins.items():
+        assert "customOriginConfig" not in origin
+        assert origin["vpcOriginConfig"]["vpcOriginId"] == f"{name}-id"
+    assert set(origins) == set(ports)
+
+
+ZONE_IDS = {"zone-a": "use1-az1", "zone-b": "use1-az3", "zone-c": "use1-az4"}
+
+
+def test_zones_vpc_origins_cant_use_are_refused() -> None:
+    with pytest.raises(ValueError, match="don't support"):
+        check_zones(["zone-a", "zone-b"], ZONE_IDS, VPC_ORIGIN_UNSUPPORTED_ZONES)
+    assert check_zones(
+        ["zone-a", "zone-c"], ZONE_IDS, VPC_ORIGIN_UNSUPPORTED_ZONES
+    ) == ["zone-a", "zone-c"]
+    # Without CloudFront the load balancer is public: any zone will do.
+    assert check_zones(["zone-a", "zone-b"], ZONE_IDS, []) == ["zone-a", "zone-b"]
+
+
+def test_zones_must_exist_and_be_two() -> None:
+    with pytest.raises(ValueError, match="needs 2"):
+        check_zones(["zone-a"], ZONE_IDS, [])
+    with pytest.raises(ValueError, match="Not available"):
+        check_zones(["zone-a", "zone-x"], ZONE_IDS, [])
 
 
 def test_requests_without_cloudfronts_header_are_refused(resources: list) -> None:
