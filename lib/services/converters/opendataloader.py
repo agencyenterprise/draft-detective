@@ -10,7 +10,6 @@ process, which gives its memory back when it ends.
 """
 
 import asyncio
-import fcntl
 import html
 import json
 import logging
@@ -18,8 +17,6 @@ import re
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -27,8 +24,8 @@ from typing import Any
 import jdk4py
 from pydantic import BaseModel
 
-from lib.config.env import config
 from lib.services.converters.base import FileConverterProtocol
+from lib.services.converters.conversion_slots import PROCESS_SLOTS, conversion_slot
 from lib.services.converters.pdf_image_crops import (
     Box,
     PicturePlace,
@@ -76,15 +73,6 @@ _LIGATURES = str.maketrans(
 
 _HEADING_RE = re.compile(r"^#{1,6} ", re.MULTILINE)
 
-# PARALLEL_PDF_CONVERSIONS PDFs at a time across the API's worker processes,
-# which share one container's CPU and memory: the semaphore queues the PDFs of
-# this process without holding threads, and one lock file per slot queues the
-# processes. A conversion uses about 2 CPU cores and 0.5 to 0.9 GB while it runs,
-# so on 4 cores a second one adds 60% throughput and a third almost nothing.
-_CONVERSION_SLOTS = asyncio.Semaphore(config.PARALLEL_PDF_CONVERSIONS)
-_LOCK_DIR = Path(tempfile.gettempdir())
-_SLOT_POLL_SECONDS = 0.25
-
 
 class _Reading(BaseModel):
     markdown: str
@@ -104,7 +92,7 @@ class OpenDataLoaderFileConverter(FileConverterProtocol):
         """
         pdf_text = await pypdfium_converter.convert_to_markdown(file_path)
         try:
-            async with _CONVERSION_SLOTS:
+            async with PROCESS_SLOTS:
                 reading = await asyncio.to_thread(
                     _convert_holding_the_lock, file_path, pdf_text, keep_data_uris
                 )
@@ -125,31 +113,10 @@ class OpenDataLoaderFileConverter(FileConverterProtocol):
         return await asyncio.to_thread(flatten_on_white, markdown)
 
 
-@contextmanager
-def _conversion_slot() -> Iterator[None]:
-    """Hold one of the container's conversion slots, waiting until one is free."""
-    while True:
-        for index in range(config.PARALLEL_PDF_CONVERSIONS):
-            lock = (_LOCK_DIR / f"draft-detective-opendataloader-{index}.lock").open(
-                "w"
-            )
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                lock.close()
-                continue
-            try:
-                yield
-            finally:
-                lock.close()  # closing the file releases its lock
-            return
-        time.sleep(_SLOT_POLL_SECONDS)
-
-
 def _convert_holding_the_lock(
     file_path: str, pdf_text: str, with_images: bool
 ) -> _Reading:
-    with _conversion_slot():
+    with conversion_slot():
         deadline = time.monotonic() + _TIMEOUT_SECONDS
         by_layout = _run_or_none(file_path, with_images, False, deadline)
         by_tags = _run_or_none(file_path, with_images, True, deadline)

@@ -5,6 +5,9 @@ metadata:
 data:
   FILE_UPLOADS_MOUNT_PATH: "/app/uploads"
   LANGFUSE_HOST: "https://cloud.langfuse.com"
+  # Each PDF conversion takes up to 0.9 GB and 2 CPUs: the API's 2Gi, 2-CPU limits
+  # (api.yaml) fit one. Raise both limits before converting two at once.
+  PARALLEL_PDF_CONVERSIONS: "1"
 
 ---
 apiVersion: v1
