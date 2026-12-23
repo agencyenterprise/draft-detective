@@ -23,10 +23,9 @@ from sqlmodel import col
 
 from lib.models.feedback import Feedback, FeedbackType
 from lib.models.project import FeedbackVisibility, Project
-from lib.models.user import User, UserRole
+from lib.models.user import User
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
 from lib.services.admin_dashboard.models import (
-    ActiveUserItem,
     ActivityGranularity,
     ActivityPoint,
     DashboardFeedbackSummary,
@@ -494,49 +493,3 @@ async def get_workflow_usage(
             )
         )
     return items
-
-
-async def get_top_users(
-    session: AsyncSession,
-    window: DashboardWindow,
-    limit: int,
-    ignored_user_ids: Collection[uuid.UUID] = (),
-) -> list[ActiveUserItem]:
-    """The busiest users in the window, by assessment runs."""
-    run_count = func.count().label("runs")
-    stmt = (
-        select(
-            col(User.id),
-            col(User.name),
-            col(User.email),
-            col(User.role),
-            run_count,
-            func.count(distinct(col(Project.id))).label("projects"),
-            func.max(col(WorkflowRun.created_at)).label("last_active_at"),
-        )
-        .select_from(WorkflowRun)
-        .join(Project, col(WorkflowRun.project_id) == col(Project.id))
-        .join(User, col(Project.user_id) == col(User.id))
-        .where(
-            _in_current(window, col(WorkflowRun.created_at)),
-            _is_assessment(),
-            _user_not_ignored(col(User.id), ignored_user_ids),
-        )
-        .group_by(col(User.id), col(User.name), col(User.email), col(User.role))
-        .order_by(run_count.desc())
-        .limit(limit)
-    )
-
-    rows = (await session.execute(stmt)).all()
-    return [
-        ActiveUserItem(
-            user_id=row[0],
-            name=row[1],
-            email=row[2],
-            role=UserRole(row[3]),
-            workflow_runs=row[4],
-            projects=row[5],
-            last_active_at=row[6],
-        )
-        for row in rows
-    ]

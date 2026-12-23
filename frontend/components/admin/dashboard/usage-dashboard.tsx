@@ -220,8 +220,11 @@ export function UsageDashboard() {
           <TabsContent value="users">
             <Card>
               <CardHeader>
-                <CardTitle>Most active users</CardTitle>
-                <CardDescription>Top {data.top_users.length} by assessments run in this period</CardDescription>
+                <CardTitle>Active users</CardTitle>
+                <CardDescription>
+                  People who ran an assessment, wrote in the Word add-in&apos;s chat or used Draft Detective through MCP
+                  in this period, most assessments first. Assessments and projects include those started through MCP.
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <TopUsersTable users={data.top_users} />

@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.16.0] - 2026-12-21
+
+### Added
+- Added a project workflow for generating and reviewing versioned Reasoning Maps.
+- Added an admin-only project tab with map, graph and JSON views, version history, run details and a conversation viewer.
+
+### Changed
+- Live Reports now selects and approves a specific Reasoning Map version for downstream planning.
+- Matching project and report requests can share a run or reuse a completed result.
+- Regeneration and corrections create new map versions without changing the version approved by a report.
+- Live Reports now appears in the experimental admin menu.
+
+
 ## [v2.15.0] - 2026-12-18
 
 ### Added

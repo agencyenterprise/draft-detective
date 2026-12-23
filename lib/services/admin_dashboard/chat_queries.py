@@ -24,14 +24,18 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     DateTime,
+    Integer,
     Select,
     String,
+    Subquery,
     Text,
     and_,
     cast,
     column,
     distinct,
+    false,
     func,
+    null,
     or_,
     select,
     table,
@@ -39,7 +43,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.elements import ColumnElement, Label
 from sqlmodel import col
 
 from lib.models.conversation import Conversation, ConversationKind
@@ -205,6 +209,41 @@ async def _messages_by_kind(
         row[0]: (row[1], row[2], row[3])
         for row in (await session.execute(messages_stmt))
     }
+
+
+async def word_conversations_by_user(
+    session: AsyncSession, window: DashboardWindow
+) -> Subquery:
+    """Per user, the Word conversations with a message in the window.
+
+    Counted from the messages, not the thread's ``last_turn_at``: that is also
+    set on a thread nobody has written in, and moves past the window's end when
+    a message arrives while the dashboard is being computed.
+    """
+    user_id: Label[uuid.UUID | None] = col(Conversation.user_id).label("user_id")
+    if not await _has_checkpoints(session):
+        nobody = select(
+            user_id,
+            cast(null(), Integer).label("conversations"),
+            cast(null(), DateTime(timezone=True)).label("last_at"),
+        ).where(false())
+        return nobody.subquery("word")
+
+    sent_at = _sent_at()
+    return (
+        _messages_from(window, ())
+        .add_columns(
+            user_id,
+            func.count(distinct(col(Conversation.id))).label("conversations"),
+            func.max(sent_at).label("last_at"),
+        )
+        .where(
+            col(Conversation.kind) == ConversationKind.WORD.value,
+            _in_current(window, sent_at),
+        )
+        .group_by(col(Conversation.user_id))
+        .subquery("word")
+    )
 
 
 async def get_chat_activity(
