@@ -7,7 +7,9 @@ the options are the ones this version of OpenDataLoader accepts.
 import html
 import shutil
 import subprocess
+import threading
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,6 +20,7 @@ from lib.services.converters.base import convert_to_markdown
 from lib.services.converters.opendataloader import (
     _as_printed,
     _better_reading,
+    _conversion_slot,
     _Reading,
     _run,
     opendataloader_converter,
@@ -206,3 +209,38 @@ def test_text_that_mentions_a_data_uri_is_still_cleaned():
     text = "Use (data:image/ for R&amp;D, an e\ufb00ect (as shown)"
 
     assert _as_printed(text) == "Use (data:image/ for R&D, an effect (as shown)"
+
+
+def _waits_for_a_slot(timeout: float) -> bool:
+    """Whether a further conversion is held back for `timeout` seconds."""
+    entered = threading.Event()
+
+    def convert() -> None:
+        with _conversion_slot():
+            entered.set()
+
+    threading.Thread(target=convert, daemon=True).start()
+    return not entered.wait(timeout)
+
+
+def test_runs_as_many_conversions_at_once_as_there_are_slots(tmp_path):
+    with (
+        patch(f"{MODULE}._LOCK_DIR", tmp_path),
+        patch(f"{MODULE}.config.PARALLEL_PDF_CONVERSIONS", 2),
+        patch(f"{MODULE}._SLOT_POLL_SECONDS", 0.01),
+        ExitStack() as held,
+    ):
+        held.enter_context(_conversion_slot())
+        held.enter_context(_conversion_slot())
+        assert _waits_for_a_slot(0.3)
+
+
+def test_a_waiting_conversion_starts_when_a_slot_frees(tmp_path):
+    with (
+        patch(f"{MODULE}._LOCK_DIR", tmp_path),
+        patch(f"{MODULE}.config.PARALLEL_PDF_CONVERSIONS", 1),
+        patch(f"{MODULE}._SLOT_POLL_SECONDS", 0.01),
+    ):
+        with _conversion_slot():
+            assert _waits_for_a_slot(0.3)
+        assert not _waits_for_a_slot(2)
