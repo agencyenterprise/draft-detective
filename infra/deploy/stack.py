@@ -22,7 +22,8 @@ def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
     network = create_network(
         name,
         settings.vpc_cidr,
-        VPC_ORIGIN_UNSUPPORTED_ZONES if settings.cloud_front else None,
+        settings.availability_zones,
+        VPC_ORIGIN_UNSUPPORTED_ZONES if settings.cloud_front else [],
     )
     groups = create_security_groups(
         name, network.vpc.id, settings.allowed_cidrs, settings.cloud_front

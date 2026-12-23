@@ -40,6 +40,8 @@ _GRAVITON = re.compile(r"^[a-z]+\d+[a-z]*g[a-z]*\.")
 class StackSettings(BaseModel):
     name: str = Field(description="Prefix for resource names")
     vpc_cidr: str = "10.40.0.0/16"
+    # The two zones for the subnets, by name. Empty: the region's first two.
+    availability_zones: list[str] = Field(default_factory=list)
     # HTTPS through CloudFront; the load balancer then takes only CloudFront.
     cloud_front: bool = True
     # Who may reach the load balancer when it isn't behind CloudFront.

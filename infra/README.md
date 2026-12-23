@@ -222,8 +222,9 @@ the secret header the stack's distributions add.
   replaces the load balancer (such as switching `cloudFront` on an existing
   stack) leaves the site unreachable until CloudFront finishes moving over.
 - **VPC origins exist in most commercial regions, not all**, and not in a few
-  availability zones, which the stack skips. Check AWS's "Supported AWS
-  Regions for VPC origins" before picking a region.
+  availability zones. The stack refuses those zones with a message; pick two
+  others with `availabilityZones`. Check AWS's "Supported AWS Regions for VPC
+  origins" before picking a region.
 - **CloudFront doesn't exist in AWS GovCloud.** There, set `cloudFront` to
   `false` and add a domain (see Adapting it).
 - **With `cloudFront` set to `false` the stack is plain HTTP**, the load
@@ -271,6 +272,7 @@ Set with `pulumi config set <key> <value>`. Everything has a default.
 | `cloudFront` | `true` | HTTPS through CloudFront. `false` leaves the load balancer on plain HTTP (see HTTPS). |
 | `allowedCidrs` | `["0.0.0.0/0"]` | Who may reach the load balancer, when `cloudFront` is `false`. |
 | `vpcCidr` | `10.40.0.0/16` | The VPC's address range. |
+| `availabilityZones` | the region's first two | The subnets' two zones, by name. Set it when a default zone can't host a VPC origin. Changing it on a running stack replaces the subnets and the database. |
 | `logRetentionDays` | `30` | CloudWatch log retention. |
 | `requiredTags` | `[]` | Tag keys `aws:defaultTags` must carry (see Tags). |
 | `appEnv` | `{}` | Extra non-secret environment variables for the API. |

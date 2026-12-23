@@ -79,8 +79,37 @@ def _route_table(
         )
 
 
+def check_zones(
+    zones: list[str], zone_ids: dict[str, str], unsupported_ids: list[str]
+) -> list[str]:
+    """Refuse zones that don't exist or that the load balancer can't use.
+
+    Zones are never swapped silently: a subnet's zone can't change in place, so
+    picking new ones would replace the subnets under a running stack.
+    """
+    if len(zones) != AZ_COUNT:
+        raise ValueError(f"availabilityZones needs {AZ_COUNT} zones, got {zones}")
+    if unknown := [zone for zone in zones if zone not in zone_ids]:
+        raise ValueError(f"Not available zones here: {unknown}")
+    if unsupported := [zone for zone in zones if zone_ids[zone] in unsupported_ids]:
+        raise ValueError(
+            f"CloudFront VPC origins don't support {unsupported}. Pick other zones "
+            f"from {sorted(zone_ids)} with: pulumi config set --path "
+            "'availabilityZones[0]' <zone> (and [1]). On a running stack this "
+            "replaces the subnets, the database's included."
+        )
+    return zones
+
+
+def _zones(chosen: list[str], unsupported_ids: list[str]) -> list[str]:
+    available = aws.get_availability_zones(state="available")
+    zone_ids = dict(zip(available.names, available.zone_ids, strict=True))
+    zones = chosen or list(available.names[:AZ_COUNT])
+    return check_zones(zones, zone_ids, unsupported_ids)
+
+
 def create_network(
-    name: str, vpc_cidr: str, excluded_zone_ids: list[str] | None = None
+    name: str, vpc_cidr: str, zones: list[str], unsupported_zone_ids: list[str]
 ) -> Network:
     vpc = aws.ec2.Vpc(
         name,
@@ -89,9 +118,7 @@ def create_network(
         enable_dns_support=True,
         tags={"Name": name},
     )
-    zones = aws.get_availability_zones(
-        state="available", exclude_zone_ids=excluded_zone_ids
-    ).names[:AZ_COUNT]
+    zones = _zones(zones, unsupported_zone_ids)
     cidrs = _subnet_cidrs(vpc_cidr)
     public = [
         _subnet(f"{name}-public-{i}", vpc, cidrs[i], az, public=True)

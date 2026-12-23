@@ -13,8 +13,8 @@ CloudFront reaches the load balancer, which is internal, through VPC origins:
 network interfaces CloudFront places in the private subnets, so requests and
 their tokens and documents travel AWS's network, never the public internet. A
 VPC origin targets one port, so each app has its own. Creating or changing one
-takes up to 15 minutes. VPC origins don't work in a few availability zones, so
-the network skips them (VPC_ORIGIN_UNSUPPORTED_ZONES).
+takes up to 15 minutes. VPC origins don't work in a few availability zones: the
+network refuses them (VPC_ORIGIN_UNSUPPORTED_ZONES).
 
 CloudFront gives up on a request when the origin sends nothing for 60 seconds
 (the most it allows without a quota increase); streamed responses are fine.

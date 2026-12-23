@@ -12,7 +12,8 @@ import pulumi
 import pytest
 from pydantic import ValidationError
 
-from deploy.network import _subnet_cidrs
+from deploy.cdn import VPC_ORIGIN_UNSUPPORTED_ZONES
+from deploy.network import _subnet_cidrs, check_zones
 from deploy.settings import StackSettings, load_settings
 from deploy.stack import create_stack
 
@@ -24,7 +25,6 @@ TAGS = {"CostCenter": "example"}
 class RecordingMocks(pulumi.runtime.Mocks):
     def __init__(self) -> None:
         self.resources: list[tuple[str, str, dict[str, Any]]] = []
-        self.calls: list[tuple[str, dict[str, Any]]] = []
 
     def new_resource(self, args: pulumi.runtime.MockResourceArgs) -> tuple[str, dict]:
         self.resources.append((args.typ, args.name, dict(args.inputs)))
@@ -45,10 +45,10 @@ class RecordingMocks(pulumi.runtime.Mocks):
         return f"{args.name}-id", outputs
 
     def call(self, args: pulumi.runtime.MockCallArgs) -> tuple[dict, list]:
-        self.calls.append((args.token, dict(args.args)))
         results: dict[str, dict[str, Any]] = {
             "aws:index/getAvailabilityZones:getAvailabilityZones": {
-                "names": ["zone-a", "zone-b", "zone-c"]
+                "names": ["zone-a", "zone-b", "zone-c"],
+                "zoneIds": ["za1", "za2", "za3"],
             },
             "aws:index/getPartition:getPartition": {"partition": PARTITION},
             "aws:index/getRegion:getRegion": {"region": "us-gov-west-1"},
@@ -259,13 +259,24 @@ def test_cloudfront_reaches_the_load_balancer_inside_the_vpc(resources: list) ->
     assert set(origins) == set(ports)
 
 
-def test_subnets_avoid_zones_without_vpc_origins(resources: list) -> None:
-    (zones_call,) = [
-        call_args
-        for token, call_args in MOCKS.calls
-        if token == "aws:index/getAvailabilityZones:getAvailabilityZones"
-    ]
-    assert "use1-az3" in zones_call["excludeZoneIds"]
+ZONE_IDS = {"zone-a": "use1-az1", "zone-b": "use1-az3", "zone-c": "use1-az4"}
+
+
+def test_zones_vpc_origins_cant_use_are_refused() -> None:
+    with pytest.raises(ValueError, match="don't support"):
+        check_zones(["zone-a", "zone-b"], ZONE_IDS, VPC_ORIGIN_UNSUPPORTED_ZONES)
+    assert check_zones(
+        ["zone-a", "zone-c"], ZONE_IDS, VPC_ORIGIN_UNSUPPORTED_ZONES
+    ) == ["zone-a", "zone-c"]
+    # Without CloudFront the load balancer is public: any zone will do.
+    assert check_zones(["zone-a", "zone-b"], ZONE_IDS, []) == ["zone-a", "zone-b"]
+
+
+def test_zones_must_exist_and_be_two() -> None:
+    with pytest.raises(ValueError, match="needs 2"):
+        check_zones(["zone-a"], ZONE_IDS, [])
+    with pytest.raises(ValueError, match="Not available"):
+        check_zones(["zone-a", "zone-x"], ZONE_IDS, [])
 
 
 def test_requests_without_cloudfronts_header_are_refused(resources: list) -> None:
