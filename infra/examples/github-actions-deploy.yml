@@ -33,7 +33,7 @@ jobs:
           role-to-assume: arn:aws:iam::<account id>:role/<deploy role>
           aws-region: ${{ env.AWS_REGION }}
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2 # publishes no major-version tag
       - uses: pulumi/actions@v7 # installs the Pulumi CLI only
 
       - name: Fetch the stack's config
