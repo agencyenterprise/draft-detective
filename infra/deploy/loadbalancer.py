@@ -1,12 +1,16 @@
 """The load balancer, plain HTTP, usually behind CloudFront (see cdn.py).
 
 Without a domain the frontend and the API can't share a host: both serve paths
-under /api (k8s/README.md explains). So each gets its own listener port, :80 for
-the frontend and :8000 for the API.
+under /api (the frontend's sign-in routes, the API's endpoints). So each gets its
+own listener port, :80 for the frontend and :8000 for the API.
 
-Behind CloudFront, the listeners forward only requests that carry the secret
-header CloudFront adds, and answer 403 to anything else: the security group
-admits every CloudFront distribution, not just ours.
+Behind CloudFront the load balancer is internal: it sits in the private subnets
+with no public address, and CloudFront reaches it through VPC origins (see
+cdn.py), so traffic between them never crosses the public internet. Its listeners
+forward only requests that carry the secret header our distributions add, and
+answer 403 to anything else: the security group admits every CloudFront
+distribution's traffic, not just ours. Without CloudFront it is internet-facing,
+in the public subnets, open to allowedCidrs.
 """
 
 import pulumi
@@ -120,10 +124,14 @@ def create_load_balancer(
     alb = aws.lb.LoadBalancer(
         name,
         load_balancer_type="application",
+        internal=behind_cloudfront,
         subnets=subnet_ids,
         security_groups=[security_group_id],
         idle_timeout=IDLE_TIMEOUT_SECONDS,
         drop_invalid_header_fields=True,
+        # A target group serves one load balancer, so a replacement (such as a
+        # change between internal and internet-facing) must free them first.
+        opts=pulumi.ResourceOptions(delete_before_replace=True),
     )
     frontend_target = _target_group(f"{name}-web", vpc_id)
     api_target = _target_group(f"{name}-api", vpc_id)

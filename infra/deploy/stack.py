@@ -27,10 +27,11 @@ def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
 
     database = create_database(settings, private, groups.database.id)
     uploads = create_uploads(settings, private, groups.file_system.id)
+    # Behind CloudFront the load balancer is internal, in the private subnets.
     load_balancer = create_load_balancer(
         name,
         network.vpc.id,
-        network.public_subnet_ids,
+        private if settings.cloud_front else network.public_subnet_ids,
         groups.load_balancer.id,
         behind_cloudfront=settings.cloud_front,
     )

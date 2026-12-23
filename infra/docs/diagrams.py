@@ -133,30 +133,37 @@ def legend(x: int, y: int) -> str:
 
 def architecture() -> str:
     s = head(
-        1240, 860, "Draft Detective on AWS: the architecture one Pulumi stack deploys"
+        1240, 940, "Draft Detective on AWS: the architecture one Pulumi stack deploys"
     )
     s.append(heading("Draft Detective on AWS", "What one Pulumi stack creates"))
 
     # Containers, outermost first
     s.append(
         group(
-            200, 195, 200, 320, "CloudFront", PURPLE, "#f7f3ff", sub="HTTPS, no caching"
+            200,
+            195,
+            200,
+            320,
+            "CloudFront",
+            PURPLE,
+            "#f7f3ff",
+            sub="HTTPS, no caching, VPC origins",
         )
     )
-    s.append(group(430, 90, 790, 610, "AWS region", GRAY, "none", dashed=True))
+    s.append(group(430, 90, 790, 700, "AWS region", GRAY, "none", dashed=True))
     s.append(
         group(
             450,
             125,
             560,
-            555,
+            645,
             "VPC  ·  10.40.0.0/16  ·  2 availability zones",
             PURPLE,
             "#fbf9ff",
         )
     )
-    s.append(group(468, 175, 174, 490, "Public subnets", GREEN, "#f5f9ee"))
-    s.append(group(658, 175, 334, 490, "Private subnets", TEAL, "#eff9f9"))
+    s.append(group(468, 175, 524, 490, "Private subnets", TEAL, "#eff9f9"))
+    s.append(group(468, 680, 524, 80, "Public subnets", GREEN, "#f5f9ee"))
     s.append(
         group(
             676,
@@ -184,11 +191,11 @@ def architecture() -> str:
             150,
             124,
             "Load balancer",
-            [":80 → frontend", ":8000 → API", "admits CloudFront only"],
+            [":80 → frontend", ":8000 → API", "internal: no public IP"],
             PURPLE,
         )
     )
-    s.append(card(480, 575, 150, 66, "NAT gateway", ["outbound traffic"], PURPLE))
+    s.append(card(750, 688, 150, 62, "NAT gateway", ["outbound traffic"], PURPLE))
     s.append(card(708, 292, 234, 56, "migrate", ["migrations, then exits"], ORANGE))
     s.append(card(708, 362, 234, 56, "frontend", ["Next.js"], ORANGE))
     s.append(card(708, 464, 234, 56, "api", ["FastAPI"], ORANGE))
@@ -201,8 +208,8 @@ def architecture() -> str:
     s.append(card(1040, 460, 164, 66, "CloudWatch Logs", ["container output"], PINK))
     s.append(
         card(
-            474,
-            740,
+            744,
+            820,
             162,
             84,
             "Outside services",
@@ -223,15 +230,15 @@ def architecture() -> str:
     )
     s.append(path("M748 520 V573"))
     s.append(path("M902 520 V573"))
-    s.append(path("M720 520 V556 H555 V573"))
-    s.append(path("M555 641 V738"))
+    s.append(path("M825 520 V686"))
+    s.append(path("M825 750 V818"))
 
     # At start, and logs
     s.append(path("M1040 263 H960", dashed=True, label="images", at=(1000, 256)))
     s.append(path("M1040 375 H960", dashed=True, label="env vars", at=(1000, 368)))
     s.append(path("M960 493 H1038", dashed=True, label="logs", at=(1000, 486)))
 
-    s.append(legend(760, 790))
+    s.append(legend(160, 870))
     s.append("</svg>")
     return "\n".join(s)
 

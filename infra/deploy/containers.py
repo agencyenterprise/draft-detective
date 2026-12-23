@@ -2,7 +2,7 @@
 
 Three containers share the task, on the instance's Docker bridge network:
 
-- migrate: runs `alembic upgrade head` and exits (the k8s init container's job).
+- migrate: runs `alembic upgrade head` and exits, before the api starts.
 - api: starts once migrate succeeds; uploads on EFS at /app/uploads.
 - frontend: reaches the API's server-side routes at http://api:8000 via a link.
 

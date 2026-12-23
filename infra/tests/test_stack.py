@@ -232,6 +232,33 @@ def test_load_balancer_admits_only_cloudfront(resources: list) -> None:
     assert not any(r.get("cidrIpv4") for r in rules)
 
 
+def test_load_balancer_is_internal_behind_cloudfront(resources: list) -> None:
+    (alb,) = _of_type(resources, "aws:lb/loadBalancer:LoadBalancer")
+    assert alb["internal"] is True
+    assert alb["subnets"] == ["dd-test-private-0-id", "dd-test-private-1-id"]
+
+
+def test_cloudfront_reaches_the_load_balancer_inside_the_vpc(resources: list) -> None:
+    vpc_origins = {
+        name: inputs["vpcOriginEndpointConfig"]
+        for kind, name, inputs in resources
+        if kind == "aws:cloudfront/vpcOrigin:VpcOrigin"
+    }
+    assert {name: c["httpPort"] for name, c in vpc_origins.items()} == {
+        "dd-test-web": 80,
+        "dd-test-api": 8000,
+    }
+    assert all(
+        c["arn"] == f"arn:{PARTITION}:mock:::dd-test" for c in vpc_origins.values()
+    )
+    for dist in _of_type(resources, "aws:cloudfront/distribution:Distribution"):
+        (origin,) = dist["origins"]
+        assert "customOriginConfig" not in origin
+        assert origin["vpcOriginConfig"]["vpcOriginId"] in {
+            f"{name}-id" for name in vpc_origins
+        }
+
+
 def test_requests_without_cloudfronts_header_are_refused(resources: list) -> None:
     listeners = _of_type(resources, "aws:lb/listener:Listener")
     assert all(
