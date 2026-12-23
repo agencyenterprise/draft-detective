@@ -6,6 +6,7 @@ Always writes logs to daily files under FILE_UPLOADS_MOUNT_PATH/logs, one per pr
 """
 
 import logging
+import re
 import sys
 import warnings
 from pathlib import Path
@@ -17,6 +18,15 @@ from lib.config.log_files import DailyProcessFileHandler
 
 logger = logging.getLogger(__name__)
 
+_HEALTH_PATH = "/api/health"
+_HEALTH_METHODS = ("GET", "HEAD")
+# Credentials a URL carries: a share link's token, in its path on the public
+# share route or as a query parameter elsewhere, and a sign-in code.
+_SECRETS_IN_URL = re.compile(
+    r"(/api/public/share/|[?&](?:share_token|code|token|access_token)=)[^/?&#]*"
+)
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
 
 class _MaxLevelFilter(logging.Filter):
     """Filter that only allows records below a certain level."""
@@ -27,6 +37,49 @@ class _MaxLevelFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         return record.levelno < self.max_level
+
+
+class _AccessLineFilter(logging.Filter):
+    """Tidy uvicorn's request lines before any handler writes them.
+
+    Credentials in a URL's query are masked, since these lines reach the daily
+    log files admins download. Health checks drop to DEBUG, so they show only
+    when DEBUG is on: the load balancer and Docker ask for /api/health several
+    times a minute, which otherwise makes up most of an idle API's log.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # uvicorn's request line: (client, method, path, HTTP version, status)
+        if not (isinstance(record.args, tuple) and len(record.args) == 5):
+            return True
+        client, method, path, version, status = record.args
+        if isinstance(path, str):
+            path = _SECRETS_IN_URL.sub(r"\1[redacted]", path)
+            record.args = (client, method, path, version, status)
+        if method not in _HEALTH_METHODS or path != _HEALTH_PATH:
+            return True
+        record.levelno, record.levelname = logging.DEBUG, "DEBUG"
+        return logging.getLogger(record.name).isEnabledFor(logging.DEBUG)
+
+
+def _route_uvicorn_through_root() -> None:
+    """Give uvicorn's lines the app's format and handlers instead of its own.
+
+    Run from the uvicorn CLI, uvicorn sets up these loggers with handlers of its
+    own; dropping them lets the lines propagate to the root logger's handlers.
+    uvicorn's --no-access-log leaves the access logger with neither handlers nor
+    propagation, and it stays that way.
+    """
+    access = logging.getLogger("uvicorn.access")
+    access_on = bool(access.handlers) or access.propagate
+    for name in _UVICORN_LOGGERS:
+        if name == access.name and not access_on:
+            continue
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers.clear()
+        uvicorn_logger.propagate = True
+    if access_on and not any(isinstance(f, _AccessLineFilter) for f in access.filters):
+        access.addFilter(_AccessLineFilter())
 
 
 def setup_logger() -> None:
@@ -49,6 +102,7 @@ def setup_logger() -> None:
         logger.info("Using simple stdout/stderr handlers for logging")
 
     _attach_file_handler(root_logger)
+    _route_uvicorn_through_root()
     logger.info(
         "File logging enabled, writing to %s/logs",
         env_config.FILE_UPLOADS_MOUNT_PATH,

@@ -16,6 +16,21 @@ EPHEMERAL_PORTS = (32768, 65535)
 CLOUDFRONT_PREFIX_LIST = "com.amazonaws.global.cloudfront.origin-facing"
 
 
+def trusted_proxies(vpc_cidr: str, behind_cloudfront: bool) -> pulumi.Output[str]:
+    """The addresses the API trusts to report a client's address (X-Forwarded-For).
+
+    The load balancer is inside the VPC. CloudFront, VPC origins included, reaches
+    it from CloudFront's origin-facing addresses, which the load balancer appends
+    to the header after the viewer's own.
+    """
+    if not behind_cloudfront:
+        return pulumi.Output.from_input(vpc_cidr)
+    prefix_list = aws.ec2.get_managed_prefix_list_output(name=CLOUDFRONT_PREFIX_LIST)
+    return prefix_list.entries.apply(
+        lambda entries: ",".join([vpc_cidr, *(entry.cidr for entry in entries)])
+    )
+
+
 class SecurityGroups(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 

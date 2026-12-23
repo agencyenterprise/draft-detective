@@ -60,6 +60,7 @@ class ContainerInputs(BaseModel):
     region: str
     frontend_url: pulumi.Output[str]
     api_url: pulumi.Output[str]
+    trusted_proxies: pulumi.Output[str]
 
     def api_env(self) -> list[dict[str, pulumi.Input[str]]]:
         return _env(
@@ -67,6 +68,10 @@ class ContainerInputs(BaseModel):
                 "FILE_UPLOADS_MOUNT_PATH": UPLOADS_PATH,
                 "WORKERS": str(self.settings.api_workers),
                 "UVICORN_TIMEOUT_KEEP_ALIVE": str(KEEP_ALIVE_SECONDS),
+                # Read the user's address from X-Forwarded-For past the load
+                # balancer and CloudFront, so request logs show it rather than
+                # the load balancer's.
+                "FORWARDED_ALLOW_IPS": self.trusted_proxies,
                 "FRONTEND_URL": self.frontend_url,
                 "MCP_BASE_URL": pulumi.Output.concat(self.api_url, "/mcp"),
                 **self.settings.app_env,
