@@ -5,7 +5,11 @@ from collections.abc import Iterator
 
 import pytest
 
-from lib.config.logger import _AccessLineFilter, _route_uvicorn_through_root
+from lib.config.logger import (
+    _AccessLineFilter,
+    _apply_log_level,
+    _route_uvicorn_through_root,
+)
 
 
 def _request(path: str, method: str = "GET") -> logging.LogRecord:
@@ -96,3 +100,24 @@ def test_a_disabled_access_log_stays_disabled(access_logger):
     _route_uvicorn_through_root()
     assert not access_logger.hasHandlers()
     assert not access_logger.filters
+
+
+@pytest.fixture
+def app_logger() -> Iterator[logging.Logger]:
+    app = logging.getLogger("lib")
+    saved = app.level
+    yield app
+    app.setLevel(saved)
+
+
+def test_debug_shows_the_apps_debug_lines_and_health_checks(access_logger, app_logger):
+    _apply_log_level("DEBUG")
+    assert logging.getLogger("lib.workflows.runner").isEnabledFor(logging.DEBUG)
+    assert _AccessLineFilter().filter(_request("/api/health"))
+    assert not logging.getLogger("httpx").isEnabledFor(logging.DEBUG)
+
+
+def test_warning_quiets_the_app_and_the_request_log(access_logger, app_logger):
+    _apply_log_level("WARNING")
+    assert not logging.getLogger("lib.workflows.runner").isEnabledFor(logging.INFO)
+    assert not access_logger.isEnabledFor(logging.INFO)

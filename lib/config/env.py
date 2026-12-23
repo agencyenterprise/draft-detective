@@ -1,10 +1,13 @@
 import json
 import os
+from typing import Literal, cast
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
 load_dotenv()
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 
 class Config(BaseModel):
@@ -14,6 +17,10 @@ class Config(BaseModel):
     LOG_RICH_HANDLER: bool = Field(
         default=False,
         description="Whether to use the rich handler for logging (recommended for development only)",
+    )
+    LOG_LEVEL: LogLevel = Field(
+        default="INFO",
+        description="Lowest level the app's own code and the request log write",
     )
 
     # Langfuse Configuration
@@ -126,6 +133,7 @@ class Config(BaseModel):
 config = Config(
     OPENAI_API_KEY=os.getenv("OPENAI_API_KEY"),
     LOG_RICH_HANDLER=os.getenv("LOG_RICH_HANDLER", "false").lower() == "true",
+    LOG_LEVEL=cast(LogLevel, os.getenv("LOG_LEVEL", "INFO").upper()),
     LANGFUSE_HOST=os.getenv("LANGFUSE_HOST"),
     LANGFUSE_SECRET_KEY=os.getenv("LANGFUSE_SECRET_KEY"),
     LANGFUSE_PUBLIC_KEY=os.getenv("LANGFUSE_PUBLIC_KEY"),

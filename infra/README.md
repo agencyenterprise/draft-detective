@@ -288,6 +288,9 @@ aws ssm start-session --target <instance id>   # a shell on the instance, no SSH
 pulumi destroy                  # remove everything (refused while protectData is true)
 ```
 
+The API logs at INFO. For more, set `appEnv.LOG_LEVEL` to `DEBUG` and deploy:
+the app's own debug lines and health checks then show too.
+
 A deploy starts the new task beside the old one and switches the load balancer
 once it's healthy, so the site stays up. Workflow runs on the old task still
 stop: it gets two minutes after SIGTERM. Deploy when no long run is in flight.
