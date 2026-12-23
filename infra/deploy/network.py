@@ -32,9 +32,21 @@ class Network(BaseModel):
         return [subnet.id for subnet in self.private_subnets]
 
 
+# The smallest subnet a load balancer accepts.
+_SMALLEST_SUBNET_PREFIX = 27
+
+
 def _subnet_cidrs(vpc_cidr: str) -> list[str]:
-    """Split the VPC into /20s: the first two public, the next two private."""
-    blocks = ipaddress.ip_network(vpc_cidr).subnets(new_prefix=20)
+    """Split the VPC into four subnets, /20s where it is big enough: the first two
+    public, the next two private."""
+    vpc = ipaddress.ip_network(vpc_cidr)
+    prefix = max(20, vpc.prefixlen + 2)
+    if prefix > _SMALLEST_SUBNET_PREFIX:
+        raise ValueError(
+            f"vpcCidr {vpc_cidr} is too small for four subnets of at least "
+            f"/{_SMALLEST_SUBNET_PREFIX}: use /{_SMALLEST_SUBNET_PREFIX - 2} or larger"
+        )
+    blocks = vpc.subnets(new_prefix=prefix)
     return [str(next(blocks)) for _ in range(AZ_COUNT * 2)]
 
 

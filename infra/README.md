@@ -195,6 +195,11 @@ keys (see Secrets). Register these return addresses in it:
   `<frontendUrl>/api/auth/callback/microsoft-entra-id`, for the web app.
 - `<apiUrl>/mcp/auth/callback`, for MCP clients (see `DEVELOPMENT.md`).
 
+With Microsoft Entra ID, MCP sign-in also asks for the scope
+`api://<client-id>/mcp-access`: give the app registration `api://<client-id>`
+as its Application ID URI, and a scope named `mcp-access` under **Expose an
+API**.
+
 ## HTTPS
 
 CloudFront gives each app an `https://<id>.cloudfront.net` address on AWS's

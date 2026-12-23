@@ -41,6 +41,10 @@ class Cdn(BaseModel):
         return pulumi.Output.concat("https://", self.api.domain_name)
 
 
+# Every status CloudFront's error caching applies to.
+_ERROR_CODES = (400, 403, 404, 405, 414, 416, 500, 501, 502, 503, 504)
+
+
 def _origin(
     load_balancer: LoadBalancer, port: int, secret: pulumi.Output[str]
 ) -> aws.cloudfront.DistributionOriginArgs:
@@ -94,6 +98,14 @@ def _distribution(
         viewer_certificate=aws.cloudfront.DistributionViewerCertificateArgs(
             cloudfront_default_certificate=True
         ),
+        # CloudFront caches error responses for 10 s whatever the cache policy:
+        # one user's 403 could be served to the next. Cache none.
+        custom_error_responses=[
+            aws.cloudfront.DistributionCustomErrorResponseArgs(
+                error_code=code, error_caching_min_ttl=0
+            )
+            for code in _ERROR_CODES
+        ],
     )
 
 

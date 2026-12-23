@@ -12,6 +12,7 @@ import pulumi
 import pytest
 from pydantic import ValidationError
 
+from deploy.network import _subnet_cidrs
 from deploy.settings import StackSettings, load_settings
 from deploy.stack import create_stack
 
@@ -284,3 +285,25 @@ def test_architecture_follows_the_instance_type(
 ) -> None:
     settings = StackSettings(name="dd-test", instance_type=instance_type)
     assert settings.architecture == architecture
+
+
+def test_cloudfront_caches_no_error_response(resources: list) -> None:
+    for distribution in _of_type(resources, "aws:cloudfront/distribution:Distribution"):
+        responses = distribution["customErrorResponses"]
+        assert {r["errorCode"] for r in responses} >= {403, 404, 500, 502, 503, 504}
+        assert all(r["errorCachingMinTtl"] == 0 for r in responses)
+
+
+def test_subnets_fit_a_small_vpc() -> None:
+    assert _subnet_cidrs("10.40.0.0/16")[:2] == ["10.40.0.0/20", "10.40.16.0/20"]
+    assert _subnet_cidrs("10.40.0.0/19") == [
+        "10.40.0.0/21",
+        "10.40.8.0/21",
+        "10.40.16.0/21",
+        "10.40.24.0/21",
+    ]
+
+
+def test_a_vpc_too_small_for_its_subnets_is_refused() -> None:
+    with pytest.raises(ValueError, match="too small"):
+        _subnet_cidrs("10.40.0.0/26")

@@ -38,16 +38,17 @@ else
     aws s3api create-bucket --bucket "$bucket" --region "$region" \
       --create-bucket-configuration "LocationConstraint=$region" >/dev/null
   fi
-  aws s3api put-bucket-versioning --bucket "$bucket" --region "$region" \
-    --versioning-configuration Status=Enabled
-  aws s3api put-bucket-encryption --bucket "$bucket" --region "$region" \
-    --server-side-encryption-configuration \
-    '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"aws:kms"}}]}'
-  aws s3api put-public-access-block --bucket "$bucket" --region "$region" \
-    --public-access-block-configuration \
-    BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
   echo "Created state bucket: $bucket"
 fi
+# Every run, so a run cut short before these finishes them on the next one.
+aws s3api put-bucket-versioning --bucket "$bucket" --region "$region" \
+  --versioning-configuration Status=Enabled
+aws s3api put-bucket-encryption --bucket "$bucket" --region "$region" \
+  --server-side-encryption-configuration \
+  '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"aws:kms"}}]}'
+aws s3api put-public-access-block --bucket "$bucket" --region "$region" \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 if [ ${#s3_tags[@]} -gt 0 ]; then
   aws s3api put-bucket-tagging --bucket "$bucket" --region "$region" \
     --tagging "TagSet=[$(IFS=,; echo "${s3_tags[*]}")]"
