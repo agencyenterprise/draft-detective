@@ -119,6 +119,8 @@ known-third-party = ["alembic"]
 explicit_package_bases = true
 exclude = [
     "alembic/versions/",
+    # A separate uv project with its own environment and mypy run (infra/README.md).
+    "infra/",
 ]
 
 [[tool.mypy.overrides]]

@@ -1,0 +1,36 @@
+# An example stack config. Pulumi reads a stack's config from Pulumi.<stack>.yaml,
+# which `pulumi stack init` creates (with its secrets provider) and which git
+# ignores: copy the keys you need from here into it, or set them with
+# `pulumi config set`. Every key under draft-detective: has a default (README.md,
+# Config); only aws:region and appSecretKeys usually need setting.
+config:
+  aws:region: us-east-1
+
+  # Tags on every resource. Optional; an account that splits its bill by tag
+  # adds its keys here and lists them in requiredTags so no deploy goes untagged.
+  aws:defaultTags:
+    tags:
+      CostCenter: my-team
+  draft-detective:requiredTags:
+    - CostCenter
+
+  # The names of the keys in the stack's app-keys secret that the containers
+  # get. Values are set in Secrets Manager, never here (README.md, Secrets).
+  draft-detective:appSecretKeys:
+    - AUTH_GOOGLE_ID
+    - AUTH_GOOGLE_SECRET
+
+  # Non-secret settings for the API and build arguments for the frontend image.
+  draft-detective:appEnv: {}
+  draft-detective:frontendBuildArgs:
+    NEXT_PUBLIC_REQUIRE_OPENAI_API_KEY_CONFIG: "true"
+
+  # Size and protection.
+  draft-detective:instanceType: m7g.xlarge
+  draft-detective:dbInstanceClass: db.t4g.small
+  draft-detective:protectData: true
+
+  # Regions without CloudFront (AWS GovCloud) set this to false; see README.md,
+  # "AWS GovCloud".
+  # draft-detective:cloudFront: false
+  # draft-detective:allowedCidrs: ["10.0.0.0/8"]
