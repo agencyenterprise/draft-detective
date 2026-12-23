@@ -1,0 +1,3 @@
+# A stack's config (Pulumi.<stack>.yaml) belongs to one deployment: its region,
+# tags and secrets key. Keep it with the state, not in this repo (see README.md).
+Pulumi.*.yaml

@@ -1,0 +1,115 @@
+"""CloudFront in front of the load balancer: HTTPS without a domain of our own.
+
+Each app gets its own distribution and its own https://<id>.cloudfront.net
+address, on AWS's certificate. Sign-in and the MCP server both need HTTPS: the
+MCP server won't even start on a plain-HTTP address.
+
+Nothing is cached: every request goes to the load balancer with the viewer's
+headers, cookies and query string, Host included, so redirects the apps build
+point back at CloudFront and not at the load balancer, which refuses them.
+CloudFront adds the secret header the load balancer checks (see loadbalancer.py).
+
+CloudFront gives up on a request when the origin sends nothing for 60 seconds
+(the most it allows without a quota increase); streamed responses are fine.
+CloudFront doesn't exist in GovCloud: there the stack needs a domain and an ACM
+certificate on the load balancer instead.
+"""
+
+import pulumi
+import pulumi_aws as aws
+from pydantic import BaseModel, ConfigDict
+
+from deploy.loadbalancer import ORIGIN_HEADER, LoadBalancer
+from deploy.security import API_PORT, FRONTEND_PORT
+
+ORIGIN_READ_TIMEOUT_SECONDS = 60
+_ALL_METHODS = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+
+
+class Cdn(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    frontend: aws.cloudfront.Distribution
+    api: aws.cloudfront.Distribution
+
+    @property
+    def frontend_url(self) -> pulumi.Output[str]:
+        return pulumi.Output.concat("https://", self.frontend.domain_name)
+
+    @property
+    def api_url(self) -> pulumi.Output[str]:
+        return pulumi.Output.concat("https://", self.api.domain_name)
+
+
+def _origin(
+    load_balancer: LoadBalancer, port: int, secret: pulumi.Output[str]
+) -> aws.cloudfront.DistributionOriginArgs:
+    return aws.cloudfront.DistributionOriginArgs(
+        origin_id="load-balancer",
+        domain_name=load_balancer.alb.dns_name,
+        custom_origin_config=aws.cloudfront.DistributionOriginCustomOriginConfigArgs(
+            http_port=port,
+            https_port=443,
+            origin_protocol_policy="http-only",
+            origin_ssl_protocols=["TLSv1.2"],
+            origin_read_timeout=ORIGIN_READ_TIMEOUT_SECONDS,
+        ),
+        custom_headers=[
+            aws.cloudfront.DistributionOriginCustomHeaderArgs(
+                name=ORIGIN_HEADER, value=secret
+            )
+        ],
+    )
+
+
+def _distribution(
+    name: str, origin: aws.cloudfront.DistributionOriginArgs, comment: str
+) -> aws.cloudfront.Distribution:
+    no_cache = aws.cloudfront.get_cache_policy_output(name="Managed-CachingDisabled")
+    all_viewer = aws.cloudfront.get_origin_request_policy_output(
+        name="Managed-AllViewer"
+    )
+    return aws.cloudfront.Distribution(
+        name,
+        enabled=True,
+        comment=comment,
+        price_class="PriceClass_100",  # North America and Europe edges only
+        http_version="http2and3",
+        is_ipv6_enabled=True,
+        origins=[origin],
+        default_cache_behavior=aws.cloudfront.DistributionDefaultCacheBehaviorArgs(
+            target_origin_id=origin.origin_id,
+            viewer_protocol_policy="redirect-to-https",
+            allowed_methods=_ALL_METHODS,
+            cached_methods=["GET", "HEAD"],
+            cache_policy_id=no_cache.id.apply(lambda i: i or ""),
+            origin_request_policy_id=all_viewer.id.apply(lambda i: i or ""),
+            compress=True,
+        ),
+        restrictions=aws.cloudfront.DistributionRestrictionsArgs(
+            geo_restriction=aws.cloudfront.DistributionRestrictionsGeoRestrictionArgs(
+                restriction_type="none"
+            )
+        ),
+        viewer_certificate=aws.cloudfront.DistributionViewerCertificateArgs(
+            cloudfront_default_certificate=True
+        ),
+    )
+
+
+def create_cdn(name: str, load_balancer: LoadBalancer) -> Cdn:
+    secret = load_balancer.origin_secret
+    if secret is None:
+        raise ValueError("The load balancer must be built for CloudFront")
+    return Cdn(
+        frontend=_distribution(
+            f"{name}-web",
+            _origin(load_balancer, FRONTEND_PORT, secret),
+            f"Draft Detective {name} frontend",
+        ),
+        api=_distribution(
+            f"{name}-api",
+            _origin(load_balancer, API_PORT, secret),
+            f"Draft Detective {name} API",
+        ),
+    )

@@ -41,7 +41,10 @@ from lib.api.routers import (
 )
 from lib.api.routers.microsoft import routes as microsoft_routes
 from lib.api.routers.tus_upload import tus_router
-from lib.api.tus_middleware import TusTerminationMiddleware
+from lib.api.tus_middleware import (
+    TusRelativeLocationMiddleware,
+    TusTerminationMiddleware,
+)
 from lib.config.logger import setup_logger
 from lib.services.workflow_runs.reaper import run_reaper_loop
 
@@ -82,6 +85,7 @@ app.mount("/mcp", mcp_app)
 
 app.add_middleware(MCPTrailingSlashMiddleware)
 app.add_middleware(TusTerminationMiddleware)
+app.add_middleware(TusRelativeLocationMiddleware)
 
 # CORS, with unhandled errors answered inside it so a 500 still carries CORS headers
 add_cors_middleware(app)

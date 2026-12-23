@@ -1,0 +1,45 @@
+# An example GitHub Actions workflow that deploys one stack. Copy it into
+# .github/workflows/ of the repository you deploy from, and replace every <...>.
+# README.md, "Deploying from CI", lists what the AWS account needs first: the
+# state bucket, the stack's config file in it, and a role this workflow assumes.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write # to sign in to AWS with GitHub's OIDC token
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # arm64, like the default instance type (Graviton), so images build natively.
+    # Use ubuntu-24.04 for an x86 instance type.
+    runs-on: ubuntu-24.04-arm
+    env:
+      STACK: <stack>
+      AWS_REGION: <region>
+      STATE_BUCKET: <state bucket>
+      PULUMI_BACKEND_URL: s3://<state bucket>?region=<region>
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::<account id>:role/<deploy role>
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: astral-sh/setup-uv@v10
+      - uses: pulumi/actions@v7 # installs the Pulumi CLI only
+
+      - name: Fetch the stack's config
+        working-directory: infra
+        run: aws s3 cp "s3://$STATE_BUCKET/stack-config/Pulumi.$STACK.yaml" .
+
+      - name: Deploy
+        working-directory: infra
+        run: pulumi up --yes --stack "$STACK"
