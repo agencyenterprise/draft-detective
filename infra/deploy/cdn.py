@@ -13,7 +13,8 @@ CloudFront reaches the load balancer, which is internal, through VPC origins:
 network interfaces CloudFront places in the private subnets, so requests and
 their tokens and documents travel AWS's network, never the public internet. A
 VPC origin targets one port, so each app has its own. Creating or changing one
-takes up to 15 minutes.
+takes up to 15 minutes. VPC origins don't work in a few availability zones, so
+the network skips them (VPC_ORIGIN_UNSUPPORTED_ZONES).
 
 CloudFront gives up on a request when the origin sends nothing for 60 seconds
 (the most it allows without a quota increase); streamed responses are fine.
@@ -46,6 +47,11 @@ class Cdn(BaseModel):
     def api_url(self) -> pulumi.Output[str]:
         return pulumi.Output.concat("https://", self.api.domain_name)
 
+
+# Zone IDs where CloudFront can't place a VPC origin, from AWS's "Supported AWS
+# Regions for VPC origins". IDs, not names: names map to different zones in each
+# account.
+VPC_ORIGIN_UNSUPPORTED_ZONES = ["use1-az3", "usw1-az2", "apne1-az3", "cac1-az3"]
 
 # Every status CloudFront's error caching applies to.
 _ERROR_CODES = (400, 403, 404, 405, 414, 416, 500, 501, 502, 503, 504)

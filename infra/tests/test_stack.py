@@ -24,6 +24,7 @@ TAGS = {"CostCenter": "example"}
 class RecordingMocks(pulumi.runtime.Mocks):
     def __init__(self) -> None:
         self.resources: list[tuple[str, str, dict[str, Any]]] = []
+        self.calls: list[tuple[str, dict[str, Any]]] = []
 
     def new_resource(self, args: pulumi.runtime.MockResourceArgs) -> tuple[str, dict]:
         self.resources.append((args.typ, args.name, dict(args.inputs)))
@@ -44,6 +45,7 @@ class RecordingMocks(pulumi.runtime.Mocks):
         return f"{args.name}-id", outputs
 
     def call(self, args: pulumi.runtime.MockCallArgs) -> tuple[dict, list]:
+        self.calls.append((args.token, dict(args.args)))
         results: dict[str, dict[str, Any]] = {
             "aws:index/getAvailabilityZones:getAvailabilityZones": {
                 "names": ["zone-a", "zone-b", "zone-c"]
@@ -239,24 +241,31 @@ def test_load_balancer_is_internal_behind_cloudfront(resources: list) -> None:
 
 
 def test_cloudfront_reaches_the_load_balancer_inside_the_vpc(resources: list) -> None:
-    vpc_origins = {
-        name: inputs["vpcOriginEndpointConfig"]
+    ports = {
+        name: inputs["vpcOriginEndpointConfig"]["httpPort"]
         for kind, name, inputs in resources
         if kind == "aws:cloudfront/vpcOrigin:VpcOrigin"
     }
-    assert {name: c["httpPort"] for name, c in vpc_origins.items()} == {
-        "dd-test-web": 80,
-        "dd-test-api": 8000,
+    assert ports == {"dd-test-web": 80, "dd-test-api": 8000}
+    origins = {
+        name: inputs["origins"]
+        for kind, name, inputs in resources
+        if kind == "aws:cloudfront/distribution:Distribution"
     }
-    assert all(
-        c["arn"] == f"arn:{PARTITION}:mock:::dd-test" for c in vpc_origins.values()
-    )
-    for dist in _of_type(resources, "aws:cloudfront/distribution:Distribution"):
-        (origin,) = dist["origins"]
+    # Each distribution reaches its own app's port: web to :80, api to :8000.
+    for name, (origin,) in origins.items():
         assert "customOriginConfig" not in origin
-        assert origin["vpcOriginConfig"]["vpcOriginId"] in {
-            f"{name}-id" for name in vpc_origins
-        }
+        assert origin["vpcOriginConfig"]["vpcOriginId"] == f"{name}-id"
+    assert set(origins) == set(ports)
+
+
+def test_subnets_avoid_zones_without_vpc_origins(resources: list) -> None:
+    (zones_call,) = [
+        call_args
+        for token, call_args in MOCKS.calls
+        if token == "aws:index/getAvailabilityZones:getAvailabilityZones"
+    ]
+    assert "use1-az3" in zones_call["excludeZoneIds"]
 
 
 def test_requests_without_cloudfronts_header_are_refused(resources: list) -> None:

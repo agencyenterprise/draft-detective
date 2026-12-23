@@ -1,5 +1,6 @@
-"""The VPC: two public subnets for the load balancer and the NAT gateway, two
-private ones for the instance, the database and the uploads file system.
+"""The VPC: two public subnets for the NAT gateway (and the load balancer when
+it isn't behind CloudFront), two private ones for the instance, the database,
+the uploads file system and, behind CloudFront, the load balancer.
 
 The load balancer and RDS both require subnets in two availability zones. The
 instance lives in one of them. A single NAT gateway gives the private subnets
@@ -78,7 +79,9 @@ def _route_table(
         )
 
 
-def create_network(name: str, vpc_cidr: str) -> Network:
+def create_network(
+    name: str, vpc_cidr: str, excluded_zone_ids: list[str] | None = None
+) -> Network:
     vpc = aws.ec2.Vpc(
         name,
         cidr_block=vpc_cidr,
@@ -86,7 +89,9 @@ def create_network(name: str, vpc_cidr: str) -> Network:
         enable_dns_support=True,
         tags={"Name": name},
     )
-    zones = aws.get_availability_zones(state="available").names[:AZ_COUNT]
+    zones = aws.get_availability_zones(
+        state="available", exclude_zone_ids=excluded_zone_ids
+    ).names[:AZ_COUNT]
     cidrs = _subnet_cidrs(vpc_cidr)
     public = [
         _subnet(f"{name}-public-{i}", vpc, cidrs[i], az, public=True)

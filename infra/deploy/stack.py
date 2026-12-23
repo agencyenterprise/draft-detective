@@ -4,7 +4,7 @@ import pulumi
 import pulumi_aws as aws
 
 from deploy.app_secrets import create_app_secrets
-from deploy.cdn import create_cdn
+from deploy.cdn import VPC_ORIGIN_UNSUPPORTED_ZONES, create_cdn
 from deploy.compute import create_cluster
 from deploy.containers import ContainerInputs
 from deploy.database import create_database
@@ -19,7 +19,11 @@ from deploy.storage import create_uploads
 
 def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
     name = settings.name
-    network = create_network(name, settings.vpc_cidr)
+    network = create_network(
+        name,
+        settings.vpc_cidr,
+        VPC_ORIGIN_UNSUPPORTED_ZONES if settings.cloud_front else None,
+    )
     groups = create_security_groups(
         name, network.vpc.id, settings.allowed_cidrs, settings.cloud_front
     )
