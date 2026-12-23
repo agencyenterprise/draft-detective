@@ -49,7 +49,6 @@ class RecordingMocks(pulumi.runtime.Mocks):
             },
             "aws:index/getPartition:getPartition": {"partition": PARTITION},
             "aws:index/getRegion:getRegion": {"region": "us-gov-west-1"},
-            "aws:ssm/getParameter:getParameter": {"value": "ami-123"},
             "aws:cloudfront/getCachePolicy:getCachePolicy": {"id": "no-cache"},
             "aws:cloudfront/getOriginRequestPolicy:getOriginRequestPolicy": {
                 "id": "all-viewer"
@@ -112,6 +111,13 @@ def test_launched_instance_and_disk_carry_the_default_tags(resources: list) -> N
     (group,) = _of_type(resources, "aws:autoscaling/group:Group")
     propagated = {t["key"]: t["value"] for t in group["tags"] if t["propagateAtLaunch"]}
     assert propagated.items() >= TAGS.items()
+
+
+def test_a_new_aws_image_does_not_change_the_template(resources: list) -> None:
+    (template,) = _of_type(resources, "aws:ec2/launchTemplate:LaunchTemplate")
+    assert template["imageId"] == (
+        "resolve:ssm:/aws/service/ecs/optimized-ami/amazon-linux-2023/arm64/recommended/image_id"
+    )
 
 
 def test_tasks_carry_the_service_tags(resources: list) -> None:

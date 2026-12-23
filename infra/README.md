@@ -188,8 +188,12 @@ Auto Scaling service role on first use, and the first launch can come before the
 role works. AWS retries on its own and the instance starts; run `pulumi up`
 again to finish.
 
-**Sign-in** needs an OAuth app whose redirect address is the stack's
-`frontendUrl`: create it once the stack is up, then set its keys (see Secrets). The return addresses are `<frontendUrl>/api/auth/callback/google` and `<frontendUrl>/api/auth/callback/microsoft-entra-id`.
+**Sign-in** needs an OAuth app: create it once the stack is up, then set its
+keys (see Secrets). Register these return addresses in it:
+
+- `<frontendUrl>/api/auth/callback/google` and
+  `<frontendUrl>/api/auth/callback/microsoft-entra-id`, for the web app.
+- `<apiUrl>/mcp/auth/callback`, for MCP clients (see `DEVELOPMENT.md`).
 
 ## HTTPS
 
@@ -269,6 +273,15 @@ once it's healthy, so the site stays up. Workflow runs on the old task still
 stop: it gets two minutes after SIGTERM. Deploy when no long run is in flight.
 
 Changing `instanceType` replaces the instance: a few minutes of downtime.
+
+The instance runs AWS's latest ECS-optimized image as of its launch. A newer
+image doesn't replace it on a deploy; to move to it, replace the instance on
+purpose, at a quiet time:
+
+```bash
+aws autoscaling start-instance-refresh \
+  --auto-scaling-group-name "$(pulumi stack output instanceGroupName)"
+```
 
 ## Checks
 

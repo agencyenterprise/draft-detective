@@ -21,6 +21,9 @@ from pydantic import BaseModel, ConfigDict
 from deploy.iam import instance_profile
 from deploy.settings import StackSettings
 
+# AWS's latest ECS-optimized image, read when an instance launches, not on each
+# `pulumi up`: a new image doesn't replace the running instance on an unrelated
+# deploy. The next launch picks it up; to roll it on purpose, see README.md.
 _AMI_PARAMETERS = {
     "arm64": "/aws/service/ecs/optimized-ami/amazon-linux-2023/arm64/recommended/image_id",
     "x86_64": "/aws/service/ecs/optimized-ami/amazon-linux-2023/recommended/image_id",
@@ -48,10 +51,9 @@ def _launch_template(
     security_group_id: pulumi.Input[str],
 ) -> aws.ec2.LaunchTemplate:
     name = settings.name
-    ami = aws.ssm.get_parameter_output(name=_AMI_PARAMETERS[settings.architecture])
     return aws.ec2.LaunchTemplate(
         name,
-        image_id=ami.value,
+        image_id=f"resolve:ssm:{_AMI_PARAMETERS[settings.architecture]}",
         instance_type=settings.instance_type,
         iam_instance_profile=aws.ec2.LaunchTemplateIamInstanceProfileArgs(
             arn=instance_profile(name).arn
@@ -105,7 +107,8 @@ def create_cluster(
         launch_template=aws.autoscaling.GroupLaunchTemplateArgs(
             id=template.id, version=template.latest_version.apply(str)
         ),
-        # A new AMI or instance type replaces the instance: a few minutes down.
+        # A change to the template, such as a new instance type, replaces the
+        # instance: a few minutes down.
         instance_refresh=aws.autoscaling.GroupInstanceRefreshArgs(
             strategy="Rolling",
             preferences=aws.autoscaling.GroupInstanceRefreshPreferencesArgs(

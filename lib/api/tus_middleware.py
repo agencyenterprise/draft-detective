@@ -4,13 +4,18 @@ from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import Request
 from fastapi.responses import Response
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.types import ASGIApp
+
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 
 
 class TusTerminationMiddleware(BaseHTTPMiddleware):
     """Handle TUS termination 404s gracefully - treat as already deleted."""
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         response = await call_next(request)
         # TUS DELETE on completed uploads returns 404 - treat as success
         if (
@@ -22,24 +27,31 @@ class TusTerminationMiddleware(BaseHTTPMiddleware):
         return response
 
 
-class TusRelativeLocationMiddleware(BaseHTTPMiddleware):
-    """Send a new upload's Location as a path, not a full URL.
+class TusPublicLocationMiddleware(BaseHTTPMiddleware):
+    """Point a new upload's Location at the API's public address.
 
     tuspyserver builds the URL from the request's Host and X-Forwarded-Proto. Behind
     more than one proxy those describe the last hop, not the address the client
     used: behind CloudFront and a load balancer on plain HTTP the client got
-    `http://<host>:8000/tus/<id>`, which an HTTPS page may not call. The TUS protocol
-    allows a relative Location, and clients resolve it against the URL they posted to.
+    `http://<host>:8000/tus/<id>`, which an HTTPS page may not call. The public
+    address comes from `tus_url` (the MCP server's, see `build_tus_url`). When that
+    is a local address, as it is unless configured, tuspyserver's URL stays.
     """
 
-    async def dispatch(self, request: Request, call_next):
+    def __init__(self, app: ASGIApp, tus_url: str) -> None:
+        super().__init__(app)
+        parts = urlsplit(tus_url)
+        local = parts.hostname in _LOCAL_HOSTS
+        self._origin = None if local else (parts.scheme, parts.netloc)
+
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         response = await call_next(request)
         location = response.headers.get("location")
-        if request.url.path.startswith("/tus") and location:
-            response.headers["location"] = _path_only(location)
+        if self._origin and request.url.path.startswith("/tus") and location:
+            parts = urlsplit(location)
+            response.headers["location"] = urlunsplit(
+                (*self._origin, parts.path, parts.query, "")
+            )
         return response
-
-
-def _path_only(url: str) -> str:
-    parts = urlsplit(url)
-    return urlunsplit(("", "", parts.path, parts.query, ""))
