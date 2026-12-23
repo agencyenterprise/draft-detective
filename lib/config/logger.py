@@ -20,8 +20,11 @@ logger = logging.getLogger(__name__)
 
 _HEALTH_PATH = "/api/health"
 _HEALTH_METHODS = ("GET", "HEAD")
-# Query parameters that carry credentials: a share link's token, a sign-in code.
-_SECRET_PARAMS = re.compile(r"([?&](?:share_token|code|token|access_token)=)[^&]*")
+# Credentials a URL carries: a share link's token, in its path on the public
+# share route or as a query parameter elsewhere, and a sign-in code.
+_SECRETS_IN_URL = re.compile(
+    r"(/api/public/share/|[?&](?:share_token|code|token|access_token)=)[^/?&#]*"
+)
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
 
@@ -51,7 +54,7 @@ class _AccessLineFilter(logging.Filter):
             return True
         client, method, path, version, status = record.args
         if isinstance(path, str):
-            path = _SECRET_PARAMS.sub(r"\1[redacted]", path)
+            path = _SECRETS_IN_URL.sub(r"\1[redacted]", path)
             record.args = (client, method, path, version, status)
         if method not in _HEALTH_METHODS or path != _HEALTH_PATH:
             return True

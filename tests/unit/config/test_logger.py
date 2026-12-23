@@ -83,6 +83,13 @@ def test_credentials_in_the_query_are_masked(access_logger):
     )
 
 
+def test_a_share_token_in_the_public_route_is_masked(access_logger):
+    record = _request("/api/public/share/s3cret?x=1")
+    assert _AccessLineFilter().filter(record)
+    assert "s3cret" not in record.getMessage()
+    assert "/api/public/share/[redacted]?x=1" in record.getMessage()
+
+
 def test_a_disabled_access_log_stays_disabled(access_logger):
     access_logger.handlers.clear()  # what uvicorn's --no-access-log does
     access_logger.propagate = False
