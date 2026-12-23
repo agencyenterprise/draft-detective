@@ -17,6 +17,7 @@ from lib.agents.checkpointer import close_checkpointer_pool
 from lib.api.cors import add_cors_middleware
 from lib.api.mcp.middlewares import MCPTrailingSlashMiddleware
 from lib.api.mcp.server import mcp_app, mcp_auth
+from lib.api.redirect_middleware import RelativeSlashRedirectMiddleware
 from lib.api.routers import (
     about,
     admin_dashboard,
@@ -80,6 +81,7 @@ for route in mcp_auth.get_well_known_routes(mcp_path="/"):
 
 app.mount("/mcp", mcp_app)
 
+app.add_middleware(RelativeSlashRedirectMiddleware)
 app.add_middleware(MCPTrailingSlashMiddleware)
 app.add_middleware(TusTerminationMiddleware)
 
