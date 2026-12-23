@@ -27,12 +27,6 @@ class Config(BaseModel):
         description="The maximum number of concurrent langgraph nodes to execute in parallel",
     )
 
-    PARALLEL_PDF_CONVERSIONS: int = Field(
-        default=2,
-        ge=1,
-        description="PDFs converted at once in the API container. Each takes about 2 CPU cores and up to 0.9 GB while it runs.",
-    )
-
     # Database Configuration
     DATABASE_URL: str
 
@@ -136,7 +130,6 @@ config = Config(
     LANGFUSE_SECRET_KEY=os.getenv("LANGFUSE_SECRET_KEY"),
     LANGFUSE_PUBLIC_KEY=os.getenv("LANGFUSE_PUBLIC_KEY"),
     LANGGRAPH_MAX_CONCURRENCY=int(os.getenv("LANGGRAPH_MAX_CONCURRENCY", "30")),
-    PARALLEL_PDF_CONVERSIONS=int(os.getenv("PARALLEL_PDF_CONVERSIONS", "2")),
     FILE_UPLOADS_MOUNT_PATH=os.getenv("FILE_UPLOADS_MOUNT_PATH", "uploads"),
     FRONTEND_URL=os.getenv("FRONTEND_URL", "http://localhost:3000"),
     DATABASE_URL=os.environ["DATABASE_URL"],

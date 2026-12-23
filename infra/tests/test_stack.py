@@ -302,6 +302,15 @@ def test_requests_without_cloudfronts_header_are_refused(resources: list) -> Non
     assert sent == required == {"generated-secret"}
 
 
+def test_servers_outlast_the_load_balancers_idle_timeout(resources: list) -> None:
+    (alb,) = _of_type(resources, "aws:lb/loadBalancer:LoadBalancer")
+    containers = _containers(resources)
+    api = {e["name"]: e["value"] for e in containers["api"]["environment"]}
+    web = {e["name"]: e["value"] for e in containers["frontend"]["environment"]}
+    assert int(api["UVICORN_TIMEOUT_KEEP_ALIVE"]) > alb["idleTimeout"]
+    assert int(web["KEEP_ALIVE_TIMEOUT"]) > alb["idleTimeout"] * 1000
+
+
 def test_app_is_told_its_https_addresses(resources: list) -> None:
     containers = _containers(resources)
     env = {e["name"]: e["value"] for e in containers["api"]["environment"]}

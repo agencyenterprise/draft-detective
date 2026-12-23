@@ -17,6 +17,7 @@ import pulumi
 from pydantic import BaseModel, ConfigDict
 
 from deploy.app_secrets import AppSecrets
+from deploy.loadbalancer import IDLE_TIMEOUT_SECONDS
 from deploy.settings import FRONTEND_SECRET_KEYS, StackSettings
 
 API_CONTAINER_PORT = 8000
@@ -25,6 +26,10 @@ UPLOADS_VOLUME = "uploads"
 UPLOADS_PATH = "/app/uploads"
 # The longest ECS waits for a container to stop after SIGTERM, on EC2.
 STOP_TIMEOUT_SECONDS = 120
+# Both servers close an idle connection after 5 s by default, while the load
+# balancer keeps it for IDLE_TIMEOUT_SECONDS: it then reuses one the server has
+# just closed and answers 502. AWS: keep the target's timeout the longer one.
+KEEP_ALIVE_SECONDS = IDLE_TIMEOUT_SECONDS + 15
 
 
 def _env(values: dict[str, pulumi.Input[str]]) -> list[dict[str, pulumi.Input[str]]]:
@@ -61,6 +66,7 @@ class ContainerInputs(BaseModel):
             {
                 "FILE_UPLOADS_MOUNT_PATH": UPLOADS_PATH,
                 "WORKERS": str(self.settings.api_workers),
+                "UVICORN_TIMEOUT_KEEP_ALIVE": str(KEEP_ALIVE_SECONDS),
                 "FRONTEND_URL": self.frontend_url,
                 "MCP_BASE_URL": pulumi.Output.concat(self.api_url, "/mcp"),
                 **self.settings.app_env,
@@ -108,7 +114,12 @@ def container_definitions(inputs: ContainerInputs) -> list[dict[str, Any]]:
         "portMappings": [{"containerPort": FRONTEND_CONTAINER_PORT, "hostPort": 0}],
         "links": ["api"],
         "environment": _env(
-            {"NODE_ENV": "production", "API_INTERNAL_URL": "http://api:8000"}
+            {
+                "NODE_ENV": "production",
+                "API_INTERNAL_URL": "http://api:8000",
+                # Next's standalone server reads it in milliseconds.
+                "KEEP_ALIVE_TIMEOUT": str(KEEP_ALIVE_SECONDS * 1000),
+            }
         ),
         "secrets": frontend_secrets,
         "dependsOn": [{"containerName": "api", "condition": "START"}],

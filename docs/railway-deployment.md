@@ -175,4 +175,3 @@ The backend health endpoint is `/api/health`. If health checks fail:
 | `OPENAI_API_KEY`                              | Backend  | ❌       | -                           | Server-wide OpenAI key; without it users bring their own |
 | `LANGFUSE_*`                                  | Backend  | ❌       | -                           | Langfuse observability config                            |
 | `LANGGRAPH_MAX_CONCURRENCY`                   | Backend  | ❌       | `30`                        | Max parallel workflow nodes                              |
-| `PARALLEL_PDF_CONVERSIONS`                    | Backend  | ❌       | `2`                         | PDFs converted at once; each ~2 CPU cores, up to 0.9 GB  |
