@@ -55,7 +55,7 @@ async def create_revision(
 
     result: dict = {
         "revision": new_revision,
-        "previous_workflow_types": [str(t) for t in previous_types],
+        "previous_workflow_types": [t.value for t in previous_types],
         "project_url": helpers.build_project_url(project_id),
     }
 

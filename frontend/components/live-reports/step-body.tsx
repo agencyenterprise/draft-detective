@@ -13,11 +13,10 @@ import {
   type Step,
 } from './live-report-state';
 import Link from 'next/link';
-import { UserRole } from '@/lib/generated-api';
-import { useUserMe } from '@/lib/hooks/use-user-me';
 import { mapProgress } from '@/components/reasoning-map/queries';
 import { MapFailure } from '@/components/reasoning-map/map-failure';
 import { MapView } from '@/components/reasoning-map/map-view';
+import { useMapAccess } from '@/components/reasoning-map/use-map-access';
 import { mapJson } from './reasoning-map';
 import { stalledAction } from './start-report';
 import { Doc, ResearchProgress, Working } from './step-parts';
@@ -33,7 +32,7 @@ interface StepBodyProps {
 
 export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
   const { files } = report;
-  const { data: user } = useUserMe();
+  const { canOpenMap } = useMapAccess();
   if (step === 'upload') {
     // A finished upload shows what was uploaded; only the current one is a drop zone.
     if (report.step !== 'upload') return <UploadedReport name={report.title} />;
@@ -123,7 +122,7 @@ export function StepBody({ step, report, onStart, onFileLink }: StepBodyProps) {
       <>
         <div className="flex justify-between text-muted-foreground text-sm">
           <span>{chosen?.reused ? 'Reused a matching map' : 'Checked against the document'}</span>
-          {user?.role === UserRole.Admin && chosen && (
+          {canOpenMap && chosen && (
             <Link className="underline" href={`/projects/${report.projectId}/reasoning-map?run=${chosen.run_id}`}>
               Open project map
             </Link>

@@ -36,6 +36,7 @@ from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 
 from lib.agents.chat_model import init_agent_chat_model
+from lib.agents.image_budget import ImageBudgetMiddleware
 from lib.agents.read_file_line_numbers import ReadFileLineNumbersMiddleware
 from lib.agents.subagent_files import SubagentFileChangesMiddleware
 from lib.agents.web_search_history import WebSearchHistoryMiddleware
@@ -115,12 +116,15 @@ def agent_middleware() -> list[AgentMiddleware[Any, Any, Any]]:
     copies of each other's files back to the parent (see ``subagent_files``).
     `WebSearchHistoryMiddleware` keeps a failed web search from failing every later
     model call (see ``web_search_history``).
+    `ImageBudgetMiddleware` keeps the images an agent has viewed from making its
+    requests too large for the provider (see ``image_budget``).
     """
     return [
         TodoListMiddleware(),
         ReadFileLineNumbersMiddleware(),
         SubagentFileChangesMiddleware(),
         WebSearchHistoryMiddleware(),
+        ImageBudgetMiddleware(),
     ]
 
 

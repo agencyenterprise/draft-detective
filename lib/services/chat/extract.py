@@ -1,7 +1,7 @@
 """Text of a document attached in the chat, via the same converter projects use.
 
 The page used to extract attachments in a Next.js route with mammoth and unpdf.
-Going through markitdown instead gives the agent the headings and tables the
+Going through the app's converters instead gives the agent the headings and tables the
 workflows see, and keeps one conversion path for the whole product.
 """
 
@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from markitdown import FileConversionException
+from pypdfium2 import PdfiumError  # type: ignore[import-untyped]
 
 from lib.services.converters.base import convert_to_markdown
 
@@ -37,8 +38,8 @@ async def extract_markdown(filename: str, data: bytes) -> str:
         path = Path(directory) / f"upload{suffix}"
         await asyncio.to_thread(path.write_bytes, data)
         try:
-            markdown = await convert_to_markdown(str(path), converter="markitdown")
-        except FileConversionException as error:
+            markdown = await convert_to_markdown(str(path))
+        except (FileConversionException, PdfiumError) as error:
             raise UnreadableDocumentError(
                 f"The file could not be read as a {suffix[1:].upper()} document."
             ) from error

@@ -2,6 +2,7 @@
 
 import { AnalysisOptionsMenu } from '@/components/results/components/analysis-options-menu';
 import { assessmentHref as assessmentHrefUnder, TabType } from '@/components/results/constants';
+import { useMapAccess } from '@/components/reasoning-map/use-map-access';
 import { ProjectViewProvider } from '@/components/results/project-view-context';
 import { useReviewAssistantRequests } from '@/components/results/review-assistant/use-review-assistant';
 import { PageTitle } from '@/components/shared/page-title';
@@ -76,7 +77,8 @@ export function ProjectShell({
   const { showExperimentalFeatures } = useExperimentalFeatures();
   const { shareToken } = useShare();
   const { data: userMe } = useUserMe();
-  const showReasoningMap = shareToken === null && userMe?.role === UserRole.Admin;
+  const { canOpenMap } = useMapAccess();
+  const showReasoningMap = shareToken === null && canOpenMap;
   // Alpha, so it only exists for users who opted in. Not on share links: its
   // requests are read with the owner's sign-in.
   const showReviewAssistant = showExperimentalFeatures && shareToken === null;

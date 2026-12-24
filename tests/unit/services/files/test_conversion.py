@@ -231,15 +231,26 @@ async def test_cache_skips_write_when_conversion_yields_empty_markdown():
 @pytest.mark.parametrize(
     ("path", "role", "expected"),
     [
-        ("/uploads/a.pdf", FileRole.MAIN, "markitdown"),
-        ("/uploads/a.pdf", FileRole.REVIEWER_MEMO, "markitdown"),
-        ("/uploads/a.pdf", FileRole.RESPONSE_MEMO, "markitdown"),
+        ("/uploads/a.pdf", FileRole.MAIN, "opendataloader"),
+        ("/uploads/a.PDF", FileRole.MAIN, "opendataloader"),
+        ("/uploads/a.html", FileRole.MAIN, "markitdown"),
+        ("/uploads/a.pdf", FileRole.REVIEW_INPUT, "opendataloader"),
+        ("/uploads/a.pdf", FileRole.REVIEWER_MEMO, "opendataloader"),
+        ("/uploads/a.pdf", FileRole.RESPONSE_MEMO, "opendataloader"),
         ("/uploads/a.pdf", FileRole.SUPPORT, "pypdfium"),
+        ("/uploads/a.pdf", FileRole.SUPPORTING_CANDIDATE, "pypdfium"),
         ("/uploads/a.docx", FileRole.SUPPORT, "markitdown"),
     ],
 )
 def test_converter_for(path, role, expected):
     assert _converter_for(path, role) == expected
+
+
+def test_a_supporting_pdf_without_an_extension_goes_through_pypdfium(tmp_path):
+    stored = tmp_path / "0a1b2c"
+    stored.write_bytes(b"%PDF-1.7\n")
+
+    assert _converter_for(str(stored), FileRole.SUPPORT) == "pypdfium"
 
 
 @pytest.mark.asyncio
