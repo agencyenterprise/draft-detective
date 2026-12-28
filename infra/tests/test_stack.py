@@ -428,3 +428,8 @@ def test_dashboard_reads_cloudfront_metrics_where_cloudfront_files_them(
 
 def test_dashboard_stays_within_the_free_tiers_50_metrics(resources: list) -> None:
     assert len(_metric_lines(_dashboard(resources))) <= 50
+
+
+def test_dashboard_name_is_unique_across_regions(resources: list) -> None:
+    (dashboard,) = _of_type(resources, "aws:cloudwatch/dashboard:Dashboard")
+    assert dashboard["dashboardName"].endswith("-us-gov-west-1")

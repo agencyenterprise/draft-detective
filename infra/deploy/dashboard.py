@@ -53,7 +53,9 @@ def create_dashboard(inputs: DashboardInputs) -> aws.cloudwatch.Dashboard:
     )
     return aws.cloudwatch.Dashboard(
         inputs.name,
-        dashboard_name=inputs.name,
+        # Dashboard names are account-wide, unlike the stack's other names: the
+        # region keeps same-named stacks in two regions from sharing one.
+        dashboard_name=f"{inputs.name}-{inputs.region}",
         dashboard_body=ids.apply(
             lambda values: json.dumps(dashboard_body(DashboardIds(**values)))
         ),

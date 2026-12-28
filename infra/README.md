@@ -344,8 +344,9 @@ in the AWS account:
    `token.actions.githubusercontent.com:sub` equals
    `repo:<owner>/<repo>:ref:refs/heads/<branch>`. Its permissions must cover
    everything the stack creates (networking, EC2, ECS, RDS, EFS, IAM roles,
-   CloudFront, Secrets Manager, ECR, logs), plus the state bucket and the
-   secrets key.
+   CloudFront, Secrets Manager, ECR, logs, and CloudWatch dashboards:
+   `cloudwatch:PutDashboard`, `GetDashboard`, `DeleteDashboards`), plus the
+   state bucket and the secrets key.
 
 A deploy stops workflow runs in flight (see Day to day), so deploy at quiet
 times, or behind a GitHub environment that needs approval.
