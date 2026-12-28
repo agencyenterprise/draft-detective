@@ -167,6 +167,7 @@ async def _capped(
         async with asyncio.timeout(limit):
             await run
     except TimeoutError:
+        logger.error("chat turn stopped at its %s-second limit", limit)
         turn._emit(error_event(TIMEOUT_MESSAGE))
     finally:
         turn._emit(None)

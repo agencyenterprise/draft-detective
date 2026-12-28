@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -13,6 +14,11 @@ from fastmcp.utilities.types import File
 import lib.api.mcp.auth as _mcp_auth_mod
 from lib.api.mcp.serialization import build_gate_required_payload
 from lib.api.services.workflow_runner import WorkflowGateRequiredError
+from lib.services.docx.service import UnsupportedMainFileError
+from lib.services.file_artifacts_service.file_artifacts_service import (
+    MainFileNotFoundError,
+)
+from lib.services.projects.revisions import RevisionNotFoundError
 from lib.workflows.models import SeverityEnum
 from lib.workflows.reference_file_matching.state import MatchSource, ReferenceFileMatch
 
@@ -21,9 +27,11 @@ _orig = _mcp_auth_mod.create_mcp_auth
 _mcp_auth_mod.create_mcp_auth = lambda: None
 
 from lib.api.mcp.helpers import (  # noqa: E402
+    RequestRejected,
     build_project_url,
     build_settings_url,
     build_tus_url,
+    rejecting_bad_requests,
     require_api_key,
     resolve_user,
 )
@@ -133,7 +141,7 @@ def test_require_api_key_raises_when_no_key_anywhere():
     with patch("lib.api.mcp.helpers.env_config") as mock_cfg:
         mock_cfg.OPENAI_API_KEY = None
         mock_cfg.FRONTEND_URL = "https://app.example.com"
-        with pytest.raises(ValueError, match="Settings page"):
+        with pytest.raises(RequestRejected, match="Settings page"):
             require_api_key(user)
 
 
@@ -143,7 +151,7 @@ def test_require_api_key_error_message_contains_email():
     with patch("lib.api.mcp.helpers.env_config") as mock_cfg:
         mock_cfg.OPENAI_API_KEY = None
         mock_cfg.FRONTEND_URL = "https://app.example.com"
-        with pytest.raises(ValueError, match="carol@example.com"):
+        with pytest.raises(RequestRejected, match="carol@example.com"):
             require_api_key(user)
 
 
@@ -341,7 +349,9 @@ async def test_run_workflow_rejects_invalid_type():
             "lib.api.mcp.helpers.resolve_user", new=AsyncMock(return_value=_make_user())
         ),
     ):
-        with pytest.raises(ValueError, match="Unknown workflow_type 'nonexistent'"):
+        with pytest.raises(
+            RequestRejected, match="Unknown workflow_type 'nonexistent'"
+        ):
             await run_workflow(
                 project_id="p1",
                 workflow_types=["nonexistent"],
@@ -626,7 +636,7 @@ async def test_run_workflow_raises_when_no_api_key():
     ):
         mock_cfg.OPENAI_API_KEY = None
         mock_cfg.FRONTEND_URL = "https://app.example.com"
-        with pytest.raises(ValueError, match="Settings page"):
+        with pytest.raises(RequestRejected, match="Settings page"):
             await run_workflow(
                 project_id="p1",
                 workflow_types=["document_processing"],
@@ -802,6 +812,46 @@ async def test_export_project_docx_returns_file():
     assert isinstance(result, File)
     assert result._name == "report_comments.docx"
     assert result.data == fake_docx
+
+
+@pytest.mark.asyncio
+async def test_export_project_docx_rejects_a_main_file_that_isnt_word():
+    with (
+        patch(
+            "lib.api.mcp.helpers.resolve_user", new=AsyncMock(return_value=_make_user())
+        ),
+        patch(
+            "lib.api.mcp.tools.files.get_project_access",
+            new=AsyncMock(return_value=(MagicMock(), MagicMock())),
+        ),
+        patch(
+            "lib.api.mcp.tools.files.generate_docx",
+            new=AsyncMock(
+                side_effect=UnsupportedMainFileError("Main file must be a .docx")
+            ),
+        ),
+        pytest.raises(RequestRejected, match="Main file must be a .docx") as raised,
+    ):
+        await export_project_docx(project_id=str(uuid4()), token=_make_token())
+    assert raised.value.log_level == logging.WARNING
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RevisionNotFoundError("Revision 9 not found"),
+        MainFileNotFoundError("No main document"),
+        UnsupportedMainFileError("Main file must be a .docx"),
+    ],
+)
+def test_errors_about_the_request_are_rejected_with_their_message(error):
+    with pytest.raises(RequestRejected, match=str(error)), rejecting_bad_requests():
+        raise error
+
+
+def test_other_errors_pass_through_unchanged():
+    with pytest.raises(ValueError, match="a bug"), rejecting_bad_requests():
+        raise ValueError("a bug")
 
 
 @pytest.mark.asyncio
@@ -1020,7 +1070,7 @@ async def test_remove_reference_file_raises_when_not_found():
             new=AsyncMock(return_value=(0, [])),
         ),
     ):
-        with pytest.raises(ValueError, match="not found in project"):
+        with pytest.raises(RequestRejected, match="not found in project"):
             await remove_reference_file(
                 project_id=str(project.id), file_id=file_id, token=_make_token()
             )
