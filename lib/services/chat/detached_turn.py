@@ -1,7 +1,7 @@
 """Run a turn on a chat thread in a task of its own, apart from the request that asks.
 
 A turn that runs inside its request ends with it: a closed tab, a dropped connection
-or the proxy's 15-minute cap would cancel the agent mid-turn. Here the request only
+or a proxy that cuts a long response would cancel the agent mid-turn. Here the request only
 starts the turn and listens to it. Once started, a turn ends in one of three ways:
 
 - its events run out, or it fails (the failure becomes an ``error`` event);

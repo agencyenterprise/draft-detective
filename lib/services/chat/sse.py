@@ -6,9 +6,11 @@ Three facts of the deployment shape this, all checked before it was written:
   left when the connection closes, and a client that merely stops reading is
   invisible until the server writes. A heartbeat every few seconds bounds how
   long an abandoned turn keeps spending tokens.
-- **Railway closes a response after 5 minutes with no bytes, and after 15
-  minutes regardless.** The heartbeat covers the first; the time cap ends the
-  stream cleanly before the proxy cuts it, with ``timeout_event``. Where the
+- **Proxies close a response that goes quiet, and may cut a long one.**
+  CloudFront waits at most its origin read timeout between bytes (60 seconds in
+  ``infra/``), and other hosts set their own limits. The heartbeat covers the
+  first; the time cap ends the stream cleanly before a proxy would cut it, with
+  ``timeout_event``. Where the
   stream owns the turn (the Word add-in) that ends the turn too, as an error.
   Where the turn runs detached (/chat, ``detached_turn``), only the stream ends,
   with a ``detached`` event telling the page to follow the stored history.
@@ -34,7 +36,8 @@ from lib.services.chat.events import ChatEvent, error_event
 logger = logging.getLogger(__name__)
 
 HEARTBEAT_SECONDS = 15.0
-# Railway's ceiling is 15 minutes; end the turn ourselves with a minute to spare.
+# Ends a stream cleanly before a proxy's cap on a long response would cut it
+# (15 minutes on some hosts); see the module's docstring for what happens then.
 TURN_TIMEOUT_SECONDS = 14 * 60.0
 
 HEARTBEAT = ": ping\n\n"
