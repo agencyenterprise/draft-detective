@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.18.0] - 2026-12-28
+
+### Added
+- Added eight CloudWatch alarms with email notifications through SNS. (#1272)
+
+### Changed
+- Disabled Container Insights and removed the dashboard’s “Tasks running” chart. (#1273)
+- Updated the architecture diagram and README to show the CloudWatch dashboard. (#1270)
+
+### Fixed
+- Corrected the usage dashboard’s “Last active” dates and included users previously left out of the Users tab. (#1274)
+- Logged rejected MCP calls as warnings and cancelled model calls as informational events instead of errors. (#1269)
+- Allowed database errors during explicit-revision main-file lookups to surface instead of being reported as missing files. (#1269)
+
+
 ## [v2.17.0] - 2026-12-28
 
 ### Added
