@@ -11,12 +11,12 @@ listed. When they were last active is wider than the counts beside it: see
 import uuid
 from collections.abc import Collection
 
-from sqlalchemy import Subquery, distinct, func, select, union_all
+from sqlalchemy import Subquery, and_, distinct, func, not_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql.elements import Label
+from sqlalchemy.sql.elements import ColumnElement, Label
 from sqlmodel import col
 
-from lib.models.file import UPLOADED_ROLES, File
+from lib.models.file import AUTO_DOWNLOADED_DESCRIPTION_PREFIX, UPLOADED_ROLES, File
 from lib.models.mcp_tool_call import MCPToolCall
 from lib.models.project import Project
 from lib.models.user import User, UserRole
@@ -61,6 +61,18 @@ def _mcp_calls_by_user(window: DashboardWindow) -> Subquery:
     )
 
 
+def _is_upload() -> ColumnElement[bool]:
+    """A file a person uploaded, not one the app extracted or downloaded.
+
+    The role alone doesn't say: a downloaded reference is promoted to SUPPORT.
+    """
+    description = func.coalesce(col(File.description), "")
+    return and_(
+        col(File.role).in_(UPLOADED_ROLES),
+        not_(description.startswith(AUTO_DOWNLOADED_DESCRIPTION_PREFIX)),
+    )
+
+
 def _last_activity_by_user(
     window: DashboardWindow, chats: Subquery, mcp: Subquery
 ) -> Subquery:
@@ -81,7 +93,7 @@ def _last_activity_by_user(
         select(owner, project_at.label("at")).where(_in_current(window, project_at)),
         select(owner, file_at.label("at"))
         .join(File, col(File.project_id) == col(Project.id))
-        .where(_in_current(window, file_at), col(File.role).in_(UPLOADED_ROLES)),
+        .where(_in_current(window, file_at), _is_upload()),
         select(chats.c.user_id, chats.c.last_at),
         select(mcp.c.user_id, mcp.c.last_at),
     ).subquery("events")

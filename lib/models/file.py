@@ -52,6 +52,11 @@ UPLOADED_ROLES: tuple[FileRole, ...] = (
     FileRole.REVIEW_INPUT,
 )
 
+# Starts the description of every file the reference downloader fetched. A fetched
+# reference is promoted to SUPPORT and carries the user's id in `uploaded_by`, so
+# this is all that tells it from an upload. Stored on existing rows: don't reword it.
+AUTO_DOWNLOADED_DESCRIPTION_PREFIX = "[This file was automatically downloaded"
+
 
 class File(SQLModel, table=True):
     __tablename__ = "files"

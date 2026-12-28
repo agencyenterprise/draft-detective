@@ -22,7 +22,7 @@ from sqlmodel import col
 from lib.api.mcp.usage import ToolCallRecorder
 from lib.config.database import get_async_db_session
 from lib.models.conversation import Conversation, ConversationKind
-from lib.models.file import File, FileRole
+from lib.models.file import AUTO_DOWNLOADED_DESCRIPTION_PREFIX, File, FileRole
 from lib.models.mcp_tool_call import MCPToolCall
 from lib.models.project import Project
 from lib.models.user import User, UserRole
@@ -126,7 +126,12 @@ async def _add_run(project_id: uuid.UUID, slug: str, at: datetime) -> None:
         await session.commit()
 
 
-async def _add_file(project_id: uuid.UUID, role: FileRole, at: datetime) -> None:
+async def _add_file(
+    project_id: uuid.UUID,
+    role: FileRole,
+    at: datetime,
+    description: str | None = None,
+) -> None:
     async with get_async_db_session() as session:
         session.add(
             File(
@@ -138,6 +143,7 @@ async def _add_file(project_id: uuid.UUID, role: FileRole, at: datetime) -> None
                 file_type="text/markdown",
                 file_size=1,
                 content_hash="hash",
+                description=description,
                 created_at=at,
             )
         )
@@ -208,8 +214,13 @@ async def test_a_user_who_only_made_a_project_and_uploaded_is_listed(
 
     created = await _listed(user, [])
     await _add_file(project_id, FileRole.SUPPORT, NOW - timedelta(hours=2))
-    # Fetched by the app, not by the person.
-    await _add_file(project_id, FileRole.SUPPORTING_CANDIDATE, NOW)
+    # Fetched by the app, not by the person, and kept as a supporting document.
+    await _add_file(
+        project_id,
+        FileRole.SUPPORT,
+        NOW - timedelta(hours=1),
+        description=f"{AUTO_DOWNLOADED_DESCRIPTION_PREFIX} for the reference: X]",
+    )
     uploaded = await _listed(user, [])
 
     assert created is not None and uploaded is not None
