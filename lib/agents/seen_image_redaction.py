@@ -8,6 +8,9 @@ viewed would stay in it, megabytes each, and go back to the model on every later
 So after each model call, any image in a tool result that came before the model's new
 response, which the model has therefore seen, is replaced by a short note. The image
 the model is about to look at is never touched: it comes after the last response.
+
+An image that was left out of the request for its size (``image_budget``) was not seen,
+and its note says so instead.
 """
 
 from typing import Any
@@ -16,6 +19,7 @@ from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langgraph.runtime import Runtime
 
+from lib.agents.image_budget import fit_images
 from lib.agents.tools.view_image import redact_image_blocks
 
 
@@ -26,9 +30,11 @@ def _seen_with_images(messages: list[BaseMessage]) -> list[BaseMessage]:
         (i for i, message in enumerate(messages) if isinstance(message, AIMessage)),
         default=-1,
     )
+    before = messages[:last_response]
+    # Cut as the request was, so an image left out of it isn't noted as seen.
     seen = [
-        message
-        for message in messages[:last_response]
+        fitted
+        for message, fitted in zip(before, fit_images(before), strict=True)
         if isinstance(message, ToolMessage)
         and isinstance(message.content, list)
         and any(

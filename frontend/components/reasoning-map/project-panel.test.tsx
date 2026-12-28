@@ -17,12 +17,16 @@ vi.mock('@/components/shared/agent-transcript', () => ({
   AgentTranscript: ({ messages }: { messages: { content: string }[] }) => <div>{messages[0]?.content}</div>,
 }));
 vi.mock('./map-view', () => ({ MapView: () => null }));
-const session = vi.hoisted(() => ({ role: 'ADMIN', wide: true, query: '', redirect: vi.fn() }));
+const session = vi.hoisted(() => ({ role: 'ADMIN', alpha: false, wide: true, query: '', redirect: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(session.query),
   redirect: session.redirect,
 }));
-vi.mock('@/lib/hooks/use-user-me', () => ({ useUserMe: () => ({ data: { role: session.role } }) }));
+vi.mock('@/lib/hooks/use-user-me', () => ({
+  useUserMe: () => ({
+    data: { role: session.role, show_experimental_features: session.alpha },
+  }),
+}));
 vi.mock('@/lib/use-media-query', () => ({
   WIDE_ENOUGH_FOR_RAIL: 'rail',
   WIDE_ENOUGH_FOR_PANE: 'pane',
@@ -72,6 +76,7 @@ describe('project map actions', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     session.role = 'ADMIN';
+    session.alpha = false;
     session.wide = true;
     session.query = '';
     view.readOnly = false;
@@ -80,11 +85,27 @@ describe('project map actions', () => {
     api.readReasoningMap.mockResolvedValue({ result: { markdown: '', document_map: {} }, findings: {} });
   });
 
-  it('redirects non-admin direct links without requesting any maps', async () => {
+  it('redirects direct links from users without admin or alpha access, without requesting any maps', async () => {
     session.role = 'USER';
     const page = await openTab();
     expect(session.redirect).toHaveBeenCalledWith('/projects/P');
     expect(api.listReasoningMaps).not.toHaveBeenCalled();
+    await page.unmount();
+  });
+
+  it('lets a user with Alpha features on read and generate maps, but not the admin-only conversation', async () => {
+    session.role = 'USER';
+    session.alpha = true;
+    api.listReasoningMaps.mockResolvedValue([previous]);
+    const page = await openTab();
+    expect(session.redirect).not.toHaveBeenCalled();
+    expect(api.readReasoningMap.mock.calls[0][0].path.run_id).toBe('previous');
+    expect(button('Show the conversation')).toBeUndefined();
+    await act(() => button('Regenerate map')?.click());
+    expect(api.generateReasoningMap).toHaveBeenCalledWith({
+      path: { project_id: 'P' },
+      body: { revision: 3, regenerate: true },
+    });
     await page.unmount();
   });
 

@@ -45,6 +45,7 @@ from lib.api.mcp.tools.uploads import (  # noqa: E402
     get_tus_upload_credentials,
 )
 from lib.api.mcp.tools.workflows import (  # noqa: E402
+    _parse_workflow_types,
     _run_with_progress,
     run_workflow,
 )
@@ -1226,7 +1227,7 @@ async def test_create_revision_with_content_returns_file_id():
         patch("lib.api.mcp.helpers.resolve_user", new=AsyncMock(return_value=user)),
         patch(
             "lib.api.mcp.tools.revisions.create_new_revision",
-            new=AsyncMock(return_value=(2, ["recommendation_check"])),
+            new=AsyncMock(return_value=(2, [WorkflowRunType.RECOMMENDATION_CHECK])),
         ),
         patch(
             "lib.api.mcp.tools.revisions.finalize_file",
@@ -1243,6 +1244,10 @@ async def test_create_revision_with_content_returns_file_id():
     assert data["revision"] == 2
     assert data["file_id"] == str(file_record.id)
     assert data["previous_workflow_types"] == ["recommendation_check"]
+    # The client passes these names back to run_workflow.
+    assert _parse_workflow_types(data["previous_workflow_types"]) == [
+        WorkflowRunType.RECOMMENDATION_CHECK
+    ]
     # The document lands as the main file of the new revision, not of the old one.
     saved = mock_finalize.await_args.kwargs
     assert (saved["role"], saved["revision"]) == (FileRole.MAIN, 2)

@@ -1,0 +1,31 @@
+[project]
+name = "draft-detective-infra"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "pulumi>=3.282.0",
+    "pulumi-aws>=7.58.0",
+    "pulumi-docker-build>=0.0.23",
+    "pulumi-random>=4.21.6",
+    "pydantic>=2.14.4",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.19.1",
+    "pytest>=9.2.0",
+]
+
+[tool.mypy]
+explicit_package_bases = true
+exclude = [".venv/"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--import-mode=importlib"]
+
+# The repo's Ruff rules, with infra/ as the root for first-party imports.
+[tool.ruff]
+extend = "../pyproject.toml"
+src = ["."]

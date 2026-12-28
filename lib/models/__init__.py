@@ -7,6 +7,7 @@ from .file import File, FileRole
 from .issue import Issue, IssueStatus
 from .issue_edit import IssueEdit, IssueEditRead, IssueEditStatus
 from .mcp_oauth_kv import MCPOAuthKV
+from .mcp_tool_call import MCPToolCall
 from .microsoft_teams_conversation import MicrosoftTeamsConversation
 from .microsoft_teams_signin_state import MicrosoftTeamsSignInState
 from .microsoft_word_chat_thread import MicrosoftWordChatThread
@@ -36,6 +37,7 @@ __all__ = [
     "IssueEditStatus",
     "IssueStatus",
     "MCPOAuthKV",
+    "MCPToolCall",
     "MicrosoftTeamsConversation",
     "MicrosoftTeamsSignInState",
     "MicrosoftWordChatThread",

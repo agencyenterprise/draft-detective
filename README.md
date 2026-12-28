@@ -149,8 +149,8 @@ cd frontend && pnpm dev       # App on :3000
 
 ## Deployment
 
-- **Railway**: See [docs/railway-deployment.md](docs/railway-deployment.md) for production deployment on Railway.
-- **Kubernetes**: See [k8s/README.md](k8s/README.md) for Kubernetes/OpenShift deployment.
+- **AWS**: [infra/](infra/README.md) is a Pulumi program that deploys the app to your own AWS account: ECS on one EC2 instance, RDS Postgres, EFS for uploads and HTTPS through CloudFront. It runs from a laptop or CI, and its README covers adapting it, AWS GovCloud included.
+- **Railway**: See [docs/railway-deployment.md](docs/railway-deployment.md).
 
 ## Testing
 

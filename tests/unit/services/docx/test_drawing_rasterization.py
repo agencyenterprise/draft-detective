@@ -407,7 +407,7 @@ async def test_render_bails_when_libreoffice_fails(tmp_path):
         patch(f"{MODULE}.shutil.which", return_value="/usr/bin/soffice"),
         patch(f"{MODULE}._write_render_source_docx", return_value=1),
         patch(
-            f"{MODULE}.asyncio.create_subprocess_exec",
+            "asyncio.create_subprocess_exec",
             new=AsyncMock(return_value=_fake_process(returncode=1)),
         ),
     ):
@@ -428,7 +428,7 @@ async def test_render_bails_on_page_count_mismatch(tmp_path):
         patch(f"{MODULE}.shutil.which", return_value="/usr/bin/soffice"),
         patch(f"{MODULE}._write_render_source_docx", side_effect=write_source_and_pdf),
         patch(
-            f"{MODULE}.asyncio.create_subprocess_exec",
+            "asyncio.create_subprocess_exec",
             new=AsyncMock(return_value=_fake_process(returncode=0)),
         ),
         patch(f"{MODULE}._render_pdf_pages", return_value=[]),
@@ -649,7 +649,7 @@ async def test_render_cleans_tmp_dir_on_unexpected_failure(tmp_path):
         patch(f"{MODULE}.tempfile.mkdtemp", return_value=render_dir),
         patch(f"{MODULE}._write_render_source_docx", return_value=1),
         patch(
-            f"{MODULE}.asyncio.create_subprocess_exec",
+            "asyncio.create_subprocess_exec",
             new=AsyncMock(side_effect=OSError("spawn failed")),
         ),
     ):

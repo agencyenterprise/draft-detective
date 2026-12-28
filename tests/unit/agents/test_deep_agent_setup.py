@@ -126,6 +126,7 @@ class TestBuildingADeepAgent:
             "ReadFileLineNumbersMiddleware",
             "SubagentFileChangesMiddleware",
             "WebSearchHistoryMiddleware",
+            "ImageBudgetMiddleware",
         ]
         assert seen["middleware"][-1] is own
 
@@ -140,6 +141,7 @@ class TestBuildingADeepAgent:
             "ReadFileLineNumbersMiddleware",
             "SubagentFileChangesMiddleware",
             "WebSearchHistoryMiddleware",
+            "ImageBudgetMiddleware",
         ]
 
     def test_a_callers_own_general_purpose_subagent_is_kept(self) -> None:
@@ -167,6 +169,7 @@ class TestBuildingADeepAgent:
             "ReadFileLineNumbersMiddleware",
             "SubagentFileChangesMiddleware",
             "WebSearchHistoryMiddleware",
+            "ImageBudgetMiddleware",
         ]
         assert declared["middleware"][-1] is own
 
@@ -178,6 +181,7 @@ class TestBuildingADeepAgent:
             "ReadFileLineNumbersMiddleware",
             "SubagentFileChangesMiddleware",
             "WebSearchHistoryMiddleware",
+            "ImageBudgetMiddleware",
         ]
 
     def test_a_precompiled_subagent_is_used_as_given(self) -> None:

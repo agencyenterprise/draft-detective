@@ -1,12 +1,15 @@
 """Unit tests for the view_image tool."""
 
 import base64
+import io
+import os
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
 from langchain_core.messages import AIMessage, ToolMessage
+from PIL import Image
 
 from lib.agents.tools.view_image import (
     MAX_IMAGE_BYTES,
@@ -155,6 +158,35 @@ class TestViewImage:
     async def test_oversized_image_is_refused(self, tmp_path):
         file = _image_file(tmp_path, file_size=MAX_IMAGE_BYTES + 1)
         with _patched_lookup(file):
+            result = await view_image.coroutine(str(IMAGE_ID), _runtime())
+
+        assert isinstance(result, str)
+        assert "too large" in result
+
+    @pytest.mark.asyncio
+    async def test_a_large_image_is_scaled_down_to_what_a_request_can_carry(
+        self, tmp_path
+    ):
+        buffer = io.BytesIO()
+        Image.frombytes("RGB", (300, 300), os.urandom(270_000)).save(buffer, "PNG")
+        file = _image_file(tmp_path)
+        (tmp_path / "image.png").write_bytes(buffer.getvalue())
+        with (
+            _patched_lookup(file),
+            patch("lib.agents.tools.view_image.MAX_SENT_IMAGE_BYTES", 150_000),
+        ):
+            result = await view_image.coroutine(str(IMAGE_ID), _runtime())
+
+        assert isinstance(result, list)
+        assert result[0]["mime_type"] == "image/jpeg", "the type of what is sent"
+        assert len(base64.b64decode(result[0]["data"])) <= 150_000
+
+    @pytest.mark.asyncio
+    async def test_a_large_image_that_cannot_be_scaled_down_is_refused(self, tmp_path):
+        with (
+            _patched_lookup(_image_file(tmp_path)),
+            patch("lib.agents.tools.view_image.MAX_SENT_IMAGE_BYTES", 8),
+        ):
             result = await view_image.coroutine(str(IMAGE_ID), _runtime())
 
         assert isinstance(result, str)

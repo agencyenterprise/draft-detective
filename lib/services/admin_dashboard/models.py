@@ -1,9 +1,9 @@
 """Response models for the admin usage dashboard.
 
 Everything the dashboard renders is an aggregate over `workflow_runs`,
-`projects`, `users`, `feedback` and the chat conversations for a rolling window. Counts are paired with
-the immediately preceding window of the same length so the UI can show a delta
-without a second request.
+`projects`, `users`, `feedback`, the chat conversations and the MCP tool calls
+for a rolling window. Counts are paired with the immediately preceding window of
+the same length so the UI can show a delta without a second request.
 """
 
 import uuid
@@ -80,7 +80,7 @@ class WorkflowUsageItem(BaseModel):
 
 
 class ActiveUserItem(BaseModel):
-    """A user's activity within the window."""
+    """A user's activity within the window, per source they used."""
 
     user_id: uuid.UUID
     name: str
@@ -88,6 +88,15 @@ class ActiveUserItem(BaseModel):
     role: UserRole
     workflow_runs: int
     projects: int = Field(description="Distinct projects the user ran assessments on")
+    word_conversations: int = Field(
+        description=(
+            "Word add-in conversations the user sent a message in, including ones "
+            "started before the window"
+        )
+    )
+    mcp_calls: int = Field(
+        description="Tool calls the user's MCP clients made, failed ones included"
+    )
     last_active_at: datetime
 
 

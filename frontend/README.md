@@ -43,4 +43,4 @@ Before opening a PR, run what CI runs: `pnpm run lint`, `pnpm test` and `pnpm ru
 
 ## Deployment
 
-`Dockerfile` builds a standalone production image. `NEXT_PUBLIC_*` values are fixed when it is built, so pass them as build arguments. See [`docs/railway-deployment.md`](../docs/railway-deployment.md) for Railway and [`k8s/README.md`](../k8s/README.md) for Kubernetes.
+`Dockerfile` builds a standalone production image. `NEXT_PUBLIC_*` values are fixed when it is built, so pass them as build arguments. See [`infra/README.md`](../infra/README.md) for AWS and [`docs/railway-deployment.md`](../docs/railway-deployment.md) for Railway.

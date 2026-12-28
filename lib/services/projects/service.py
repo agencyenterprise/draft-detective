@@ -487,7 +487,7 @@ async def create_new_revision(
 
     logger.info(
         f"Created revision {new_revision} for project {project_id} "
-        f"(previous types: {[str(t) for t in previous_workflow_types]})"
+        f"(previous types: {[t.value for t in previous_workflow_types]})"
     )
 
     return new_revision, previous_workflow_types

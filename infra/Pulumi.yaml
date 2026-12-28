@@ -1,0 +1,6 @@
+name: draft-detective
+description: Draft Detective on AWS. ECS on one fixed EC2 instance, RDS Postgres, EFS uploads.
+runtime:
+  name: python
+  options:
+    toolchain: uv

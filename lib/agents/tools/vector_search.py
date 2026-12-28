@@ -105,8 +105,6 @@ async def vector_search(
             passages, file_doc.markdown, file_doc.file_name
         )
 
-        logger.debug(f"formatted_passages: \n\n{formatted_passages}\n\n")
-
         return formatted_passages
 
     except Exception as e:

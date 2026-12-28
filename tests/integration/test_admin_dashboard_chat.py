@@ -12,29 +12,23 @@ pinned is which of them count as a message, and that a Teams conversation's
 are found under the id Teams gives it.
 """
 
-import json
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
-import psycopg
 import pytest
 import pytest_asyncio
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from psycopg.rows import dict_row
 from sqlalchemy import delete, text
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
-from lib.agents.checkpointer import SETUP_LOCK_KEY
 from lib.config.database import get_async_db_session
-from lib.config.env import config
 from lib.models.conversation import Conversation, ConversationKind
 from lib.models.microsoft_teams_conversation import MicrosoftTeamsConversation
 from lib.models.user import User, UserRole
 from lib.services.admin_dashboard import chat_queries
 from lib.services.admin_dashboard.models import ChatActivityPoint, ChatSurfaceUsage
 from lib.services.admin_dashboard.window import DashboardWindow
+from tests.integration.checkpoints import add_checkpoint, create_checkpoint_tables
 
 NOW = datetime.now(UTC)
 DAYS = 7
@@ -46,44 +40,6 @@ class _Fixture:
         self.teams_id = teams_id
 
 
-async def _create_checkpoint_tables() -> None:
-    """LangGraph's tables, which the app creates on first use, not by migration."""
-    async with await psycopg.AsyncConnection.connect(
-        config.DATABASE_URL, autocommit=True, row_factory=dict_row
-    ) as conn:
-        await conn.execute("SELECT pg_advisory_lock(%s)", (SETUP_LOCK_KEY,))
-        try:
-            await AsyncPostgresSaver(conn=conn).setup()
-        finally:
-            await conn.execute("SELECT pg_advisory_unlock(%s)", (SETUP_LOCK_KEY,))
-
-
-async def _checkpoint(
-    session: AsyncSession,
-    thread_id: str,
-    at: datetime,
-    *,
-    source: str = "input",
-    sender: str = "someone",
-    namespace: str = "",
-) -> None:
-    metadata = {"source": source, "step": -1, "langfuse_user_id": sender}
-    await session.execute(
-        text(
-            "INSERT INTO checkpoints (thread_id, checkpoint_ns, checkpoint_id, "
-            "checkpoint, metadata) VALUES (:thread, :ns, :id, "
-            "CAST(:checkpoint AS jsonb), CAST(:metadata AS jsonb))"
-        ),
-        {
-            "thread": thread_id,
-            "ns": namespace,
-            "id": str(uuid.uuid4()),
-            "checkpoint": json.dumps({"ts": at.isoformat()}),
-            "metadata": json.dumps(metadata),
-        },
-    )
-
-
 @pytest_asyncio.fixture
 async def chat_data() -> AsyncIterator[_Fixture]:
     """One conversation per surface, all listed under one user.
@@ -93,7 +49,7 @@ async def chat_data() -> AsyncIterator[_Fixture]:
     messages. The Word one has one message. The Teams one, which the user
     started, has two, from two other people, under its Teams id.
     """
-    await _create_checkpoint_tables()
+    await create_checkpoint_tables()
     tag = uuid.uuid4().hex[:12]
     user = User(
         id=uuid.uuid4(),
@@ -120,17 +76,17 @@ async def chat_data() -> AsyncIterator[_Fixture]:
             MicrosoftTeamsConversation(id=teams.id, teams_conversation_id=teams_id)
         )
         hour_ago = NOW - timedelta(hours=1)
-        await _checkpoint(session, str(web.id), hour_ago, sender=str(user.id))
-        await _checkpoint(session, str(web.id), hour_ago, sender=str(user.id))
-        await _checkpoint(
+        await add_checkpoint(session, str(web.id), hour_ago, sender=str(user.id))
+        await add_checkpoint(session, str(web.id), hour_ago, sender=str(user.id))
+        await add_checkpoint(
             session, str(web.id), NOW - timedelta(days=DAYS + 1), sender=str(user.id)
         )
-        await _checkpoint(session, str(web.id), hour_ago, source="loop")
-        await _checkpoint(session, str(web.id), hour_ago, namespace="tools:abc")
-        await _checkpoint(session, str(word.id), hour_ago, sender=f"oid-ana-{tag}")
+        await add_checkpoint(session, str(web.id), hour_ago, source="loop")
+        await add_checkpoint(session, str(web.id), hour_ago, namespace="tools:abc")
+        await add_checkpoint(session, str(word.id), hour_ago, sender=f"oid-ana-{tag}")
         # Names no parallel fixture shares, so each is one more person.
-        await _checkpoint(session, teams_id, hour_ago, sender=f"Ana {tag}")
-        await _checkpoint(session, teams_id, hour_ago, sender=f"Bo {tag}")
+        await add_checkpoint(session, teams_id, hour_ago, sender=f"Ana {tag}")
+        await add_checkpoint(session, teams_id, hour_ago, sender=f"Bo {tag}")
         await session.commit()
 
     yield _Fixture(user, teams_id)
