@@ -45,7 +45,7 @@ def _parse_workflow_types(workflow_types: list[str]) -> list[WorkflowRunType]:
             parsed.append(WorkflowRunType(wt))
         except ValueError:
             valid = [t.value for t in WorkflowRunType]
-            raise ValueError(
+            raise helpers.RequestRejected(
                 f"Unknown workflow_type '{wt}'. Valid values: {valid}"
             ) from None
     return parsed
@@ -235,7 +235,9 @@ async def get_workflow_run(
     user = await helpers.resolve_user(token)
     run = await get_accessible_workflow_run(workflow_run_id, user)
     if not is_available_workflow_type(run.type):
-        raise ValueError(f"Workflow type '{run.type}' is no longer available")
+        raise helpers.RequestRejected(
+            f"Workflow type '{run.type}' is no longer available"
+        )
     run = await load_authorized_run_state(run, user)
     detail = await build_workflow_run_detail(run, include_messages=include_messages)
     # The converted supporting documents can each be as long as the document.

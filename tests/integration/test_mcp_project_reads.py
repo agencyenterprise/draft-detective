@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlmodel import col
 
+from lib.api.mcp.helpers import RequestRejected
 from lib.api.mcp.tools.projects import get_project, get_project_references
 from lib.api.mcp.tools.workflows import get_workflow_run
 from lib.config.database import get_async_db_session
@@ -152,7 +153,7 @@ async def test_get_workflow_run_rejects_strangers(page):
 async def test_get_workflow_run_refuses_a_retired_workflow(page):
     retired_id = await _run_id_of(page, RETIRED_TYPE)
 
-    with pytest.raises(ValueError, match="no longer available"):
+    with pytest.raises(RequestRejected, match="no longer available"):
         await _get_run(page, retired_id)
 
 

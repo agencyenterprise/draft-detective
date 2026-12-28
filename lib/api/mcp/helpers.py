@@ -1,10 +1,19 @@
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import jwt as pyjwt
+from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken
 
 from lib.config.env import config as env_config
 from lib.models.user import User
+from lib.services.docx.service import UnsupportedMainFileError
+from lib.services.file_artifacts_service.file_artifacts_service import (
+    MainFileNotFoundError,
+)
+from lib.services.projects.revisions import RevisionNotFoundError
 from lib.services.users import get_or_create_user_by_email
 
 
@@ -53,12 +62,37 @@ def build_tus_url() -> str:
     return base.rstrip("/") + "/tus"
 
 
+class RequestRejected(ToolError):
+    """A tool call that can't be served as asked: a missing file, an unknown
+    revision, a document that isn't Word. Its message goes to the client, and
+    fastmcp logs one WARNING line instead of an error with a traceback."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, log_level=logging.WARNING)
+
+
+@contextmanager
+def rejecting_bad_requests() -> Iterator[None]:
+    """Turn the services' errors about the request itself into RequestRejected.
+
+    Their messages name nothing on the server: the HTTP API returns them as 400s.
+    """
+    try:
+        yield
+    except (
+        RevisionNotFoundError,
+        MainFileNotFoundError,
+        UnsupportedMainFileError,
+    ) as e:
+        raise RequestRejected(str(e)) from e
+
+
 def require_api_key(user: User) -> None:
     """Raise a clear error when no OpenAI API key is available."""
     if user.encrypted_openai_api_key or env_config.OPENAI_API_KEY:
         return
     settings_url = build_settings_url()
-    raise ValueError(
+    raise RequestRejected(
         f"Your account ({user.email}) does not have an OpenAI API key configured on Draft Detective. "
         "This is a one-time setup: open the link below, sign in with the same account, "
         "and save your key. It will be encrypted and tied to your account only. "
