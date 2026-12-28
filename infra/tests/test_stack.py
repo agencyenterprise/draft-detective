@@ -355,3 +355,9 @@ def test_dashboard_stays_within_the_free_tiers_50_metrics(resources: list) -> No
 def test_dashboard_name_is_unique_across_regions(resources: list) -> None:
     (dashboard,) = _of_type(resources, "aws:cloudwatch/dashboard:Dashboard")
     assert dashboard["dashboardName"].endswith("-us-gov-west-1")
+
+
+def test_container_insights_stays_off(resources: list) -> None:
+    (cluster,) = _of_type(resources, "aws:ecs/cluster:Cluster")
+    assert cluster["settings"] == [{"name": "containerInsights", "value": "disabled"}]
+    assert "ECS/ContainerInsights" not in json.dumps(_dashboard(resources))
