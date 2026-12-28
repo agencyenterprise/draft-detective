@@ -20,7 +20,7 @@ from tenacity import (
 from xxhash import xxh128
 
 from lib.config.env import config
-from lib.models.file import FileRole
+from lib.models.file import AUTO_DOWNLOADED_DESCRIPTION_PREFIX, FileRole
 from lib.services.files.service import create_file_record
 from lib.services.postgres_rate_limiter import PostgresRateLimiter
 from lib.workflows.context import ContextSchema
@@ -289,7 +289,7 @@ async def _persist_file_record(
         project_uuid = uuid.UUID(str(project_id))
         user_id_uuid = uuid.UUID(str(user_id))
 
-        description = f"[This file was automatically downloaded for the reference: {reference_details}]"
+        description = f"{AUTO_DOWNLOADED_DESCRIPTION_PREFIX} for the reference: {reference_details}]"
 
         file = await create_file_record(
             project_id=project_uuid,

@@ -97,7 +97,12 @@ class ActiveUserItem(BaseModel):
     mcp_calls: int = Field(
         description="Tool calls the user's MCP clients made, failed ones included"
     )
-    last_active_at: datetime
+    last_active_at: datetime = Field(
+        description=(
+            "Latest activity in the window: a run of any type, a project created, a "
+            "file uploaded, a /chat or Word message, or an MCP call"
+        )
+    )
 
 
 class DashboardIgnoredUser(BaseModel):
