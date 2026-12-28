@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [v2.17.0] - 2026-12-28
+
+### Added
+- Added a Pulumi deployment for Draft Detective on AWS. (#1259)
+- Added a CloudWatch dashboard for stack health, traffic, resources and API errors. (#1268)
+- Added a `LOG_LEVEL` setting for application and request logs. (#1267)
+- Added a background startup probe that reports unavailable LLM models without stopping the server. (#1213)
+- Added per-user Word add-in conversation and MCP call counts to the usage dashboard. (#1252)
+
+### Changed
+- Converted PDFs with OpenDataLoader, except for supporting PDFs, with a plain-text fallback. (#1255)
+- Allowed one PDF conversion per API worker at a time. (#1265)
+- Opened the Reasoning Map project tab to users with Alpha features enabled while keeping agent conversations admin-only. (#1257)
+- Made request logs quieter and more consistent, and showed client addresses on AWS. (#1266)
+- Updated wcmatch from 11.2 to 13.0. (#1256)
+- Updated docutils from 0.22.4 to 0.23.1. (#1253)
+
+### Fixed
+- Kept API and frontend idle connections open longer than the AWS load balancer’s timeout to address occasional 502 errors. (#1264)
+- Fixed upload URLs and trailing-slash redirects behind a proxy. (#1259, #1260)
+- Fixed `create_revision` to return workflow type values accepted by `run_workflow`. (#1261)
+- Prevented PDF picture data from blocking an API worker during conversion. (#1258)
+- Limited image data in agent model requests and scaled down oversized images. (#1251)
+- Pinned `setup-uv` to a valid version in the example deploy workflow. (#1262)
+
+### Security
+- Kept CloudFront origin traffic off the public internet using an internal load balancer and VPC origins. (#1263)
+- Masked credentials in request URLs before writing request logs. (#1266)
+- Removed a debug log line that contained document passages. (#1267)
+
+
 ## [v2.16.0] - 2026-12-21
 
 ### Added
