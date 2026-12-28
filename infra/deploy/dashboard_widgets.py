@@ -22,7 +22,6 @@ class DashboardIds(BaseModel):
     api_target: str
     frontend_target: str
     cluster: str
-    service: str
     instances: str
     database: str
     uploads: str
@@ -144,10 +143,7 @@ def _traffic(ids: DashboardIds) -> list[dict[str, Any]]:
 
 
 def _capacity(ids: DashboardIds) -> list[dict[str, Any]]:
-    ecs, insights = (
-        ["ClusterName", ids.cluster],
-        ["ServiceName", ids.service, "ClusterName", ids.cluster],
-    )
+    ecs = ["ClusterName", ids.cluster]
     return [
         _text("## Instance"),
         _graph(
@@ -169,26 +165,6 @@ def _capacity(ids: DashboardIds) -> list[dict[str, Any]]:
             [["AWS/ECS", "MemoryUtilization", *ecs, {"label": "Containers"}]],
             ids.region,
             "Maximum",
-        ),
-        _graph(
-            "Tasks running",
-            [
-                [
-                    "ECS/ContainerInsights",
-                    "RunningTaskCount",
-                    *insights,
-                    {"label": "Running"},
-                ],
-                [
-                    "ECS/ContainerInsights",
-                    "DesiredTaskCount",
-                    *insights,
-                    {"label": "Wanted"},
-                ],
-            ],
-            ids.region,
-            "Maximum",
-            60,
         ),
     ]
 

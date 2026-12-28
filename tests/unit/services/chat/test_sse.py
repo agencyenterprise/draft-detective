@@ -8,11 +8,12 @@ event rather than a dropped connection.
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 
 import pytest
 
-from lib.services.chat.events import ChatEvent
+from lib.services.chat.events import ChatEvent, detached_event
 from lib.services.chat.sse import HEARTBEAT, TIMEOUT_MESSAGE, encode_event, sse_stream
 
 
@@ -106,3 +107,41 @@ class TestStreaming:
         ]
         assert _decode(frames[-1]) == {"t": "error", "v": TIMEOUT_MESSAGE}
         assert stopped.is_set()
+
+
+async def _slow() -> AsyncIterator[ChatEvent]:
+    await asyncio.sleep(10)
+    yield {"t": "text", "v": "never"}
+
+
+@pytest.mark.asyncio
+async def test_a_turn_stopped_at_its_limit_is_logged_as_an_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.ERROR, logger="lib.services.chat.sse")
+    _ = [
+        f
+        async for f in sse_stream(
+            _slow(), heartbeat_seconds=0.02, turn_timeout_seconds=0.05
+        )
+    ]
+    assert [r.getMessage() for r in caplog.records] == [
+        "chat turn stopped at its 0.05-second limit"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_listeners_stream_cap_is_not_an_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.ERROR, logger="lib.services.chat.sse")
+    _ = [
+        f
+        async for f in sse_stream(
+            _slow(),
+            heartbeat_seconds=0.02,
+            turn_timeout_seconds=0.05,
+            timeout_event=detached_event(),
+        )
+    ]
+    assert not caplog.records

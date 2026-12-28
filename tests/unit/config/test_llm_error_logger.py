@@ -12,6 +12,7 @@ Covers:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 from unittest.mock import MagicMock
@@ -131,6 +132,22 @@ def test_callback_logs_other_errors_with_generic_prefix(
     assert "error_type=TimeoutError" in record.message
     assert "status=-" in record.message
     assert 'message="read timed out"' in record.message
+
+
+def test_a_cancelled_call_is_logged_at_info_not_as_an_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    callback = _make_callback()
+    caplog.set_level(logging.INFO, logger=_LOGGER_NAME)
+
+    run_id = uuid4()
+    _start_chat_model(callback, run_id=run_id)
+    callback.on_llm_error(asyncio.CancelledError(), run_id=run_id)
+
+    record = _last_log_record(caplog)
+    assert record.levelno == logging.INFO
+    assert record.message.startswith("LLM_CANCELLED ")
+    assert "error_type=CancelledError" in record.message
 
 
 def test_callback_detects_anthropic_rate_limit(

@@ -8,93 +8,15 @@ secret, and that ARNs follow the account's partition (GovCloud's differs).
 import json
 from typing import Any
 
-import pulumi
 import pytest
 from pydantic import ValidationError
 
 from deploy.cdn import VPC_ORIGIN_UNSUPPORTED_ZONES
 from deploy.network import _subnet_cidrs, check_zones
-from deploy.settings import StackSettings, load_settings
-from deploy.stack import create_stack
-
-PARTITION = "aws-us-gov"
-CLOUDFRONT_CIDRS = ["198.51.100.0/24", "203.0.113.0/24"]
-APP_SECRET_KEYS = ["OPENAI_API_KEY", "AUTH_GOOGLE_ID"]
-TAGS = {"CostCenter": "example"}
-
-
-class RecordingMocks(pulumi.runtime.Mocks):
-    def __init__(self) -> None:
-        self.resources: list[tuple[str, str, dict[str, Any]]] = []
-
-    def new_resource(self, args: pulumi.runtime.MockResourceArgs) -> tuple[str, dict]:
-        self.resources.append((args.typ, args.name, dict(args.inputs)))
-        outputs = {
-            **args.inputs,
-            "arn": f"arn:{PARTITION}:mock:::{args.name}",
-            "name": args.inputs.get("name", args.name),
-            "dnsName": "alb.example.com",
-            "repositoryUrl": f"123.dkr.ecr.example.com/{args.name}",
-            "registryId": "123",
-            "ref": f"123.dkr.ecr.example.com/{args.name}@sha256:abc",
-            "endpoint": "db.example.com:5432",
-            "address": "db.example.com",
-            "result": "generated-secret",
-            "latestVersion": 1,
-            "domainName": f"{args.name}.cloudfront.net",
-            "arnSuffix": f"app/{args.name}/abc",
-            "identifier": args.inputs.get("identifier", args.name),
-        }
-        return f"{args.name}-id", outputs
-
-    def call(self, args: pulumi.runtime.MockCallArgs) -> tuple[dict, list]:
-        results: dict[str, dict[str, Any]] = {
-            "aws:index/getAvailabilityZones:getAvailabilityZones": {
-                "names": ["zone-a", "zone-b", "zone-c"],
-                "zoneIds": ["za1", "za2", "za3"],
-            },
-            "aws:index/getPartition:getPartition": {"partition": PARTITION},
-            "aws:index/getRegion:getRegion": {"region": "us-gov-west-1"},
-            "aws:cloudfront/getCachePolicy:getCachePolicy": {"id": "no-cache"},
-            "aws:cloudfront/getOriginRequestPolicy:getOriginRequestPolicy": {
-                "id": "all-viewer"
-            },
-            "aws:ec2/getManagedPrefixList:getManagedPrefixList": {
-                "id": "pl-cloudfront",
-                "entries": [{"cidr": c} for c in CLOUDFRONT_CIDRS],
-            },
-            "aws:ecr/getAuthorizationToken:getAuthorizationToken": {
-                "userName": "AWS",
-                "password": "token",
-            },
-        }
-        return results.get(args.token, {}), []
-
-
-MOCKS = RecordingMocks()
-pulumi.runtime.set_mocks(MOCKS, project="draft-detective", stack="test", preview=False)
-pulumi.runtime.set_config("draft-detective:appSecretKeys", json.dumps(APP_SECRET_KEYS))
-pulumi.runtime.set_config("aws:defaultTags", json.dumps({"tags": TAGS}))
-
-
-@pulumi.runtime.test
-def _build() -> pulumi.Output:
-    return pulumi.Output.from_input(create_stack(load_settings())["frontendUrl"])
-
-
-@pytest.fixture(scope="module")
-def resources() -> list[tuple[str, str, dict[str, Any]]]:
-    _build()
-    return MOCKS.resources
-
-
-def _of_type(resources: list, typ: str) -> list[dict[str, Any]]:
-    return [inputs for kind, _, inputs in resources if kind == typ]
-
-
-def _containers(resources: list) -> dict[str, dict[str, Any]]:
-    (task,) = _of_type(resources, "aws:ecs/taskDefinition:TaskDefinition")
-    return {c["name"]: c for c in json.loads(task["containerDefinitions"])}
+from deploy.settings import StackSettings
+from tests.stack_build import CLOUDFRONT_CIDRS, PARTITION, TAGS
+from tests.stack_build import containers as _containers
+from tests.stack_build import of_type as _of_type
 
 
 def test_database_is_private(resources: list) -> None:
@@ -433,3 +355,9 @@ def test_dashboard_stays_within_the_free_tiers_50_metrics(resources: list) -> No
 def test_dashboard_name_is_unique_across_regions(resources: list) -> None:
     (dashboard,) = _of_type(resources, "aws:cloudwatch/dashboard:Dashboard")
     assert dashboard["dashboardName"].endswith("-us-gov-west-1")
+
+
+def test_container_insights_stays_off(resources: list) -> None:
+    (cluster,) = _of_type(resources, "aws:ecs/cluster:Cluster")
+    assert cluster["settings"] == [{"name": "containerInsights", "value": "disabled"}]
+    assert "ECS/ContainerInsights" not in json.dumps(_dashboard(resources))

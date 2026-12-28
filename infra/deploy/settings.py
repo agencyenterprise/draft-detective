@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 import pulumi
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # The API container gets every app secret; the frontend gets only these.
 FRONTEND_SECRET_KEYS = frozenset(
@@ -32,12 +32,16 @@ FRONTEND_SECRET_KEYS = frozenset(
 # The stack makes these itself (app_secrets.py); appSecretKeys can't name them.
 GENERATED_SECRET_KEYS = frozenset({"AUTH_SECRET", "AUTH_URL", "DATABASE_URL"})
 _ENV_VAR_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 # Graviton families carry a "g" after the generation number: m7g, c7gd, t4g.
 _GRAVITON = re.compile(r"^[a-z]+\d+[a-z]*g[a-z]*\.")
 
 
 class StackSettings(BaseModel):
+    # A refused value can be a secret (alarmEmails): errors name it, never echo it.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     name: str = Field(description="Prefix for resource names")
     vpc_cidr: str = "10.40.0.0/16"
     # The two zones for the subnets, by name. Empty: the region's first two.
@@ -57,6 +61,9 @@ class StackSettings(BaseModel):
     db_engine_version: str = "16"
     protect_data: bool = False
     log_retention_days: int = 30
+    # Who the alarms email. Set it as a secret (`pulumi config set --secret`):
+    # the addresses stay encrypted in the stack's config and state.
+    alarm_emails: list[str] = Field(default_factory=list)
     app_env: dict[str, str] = Field(default_factory=dict)
     # Names only: the values live in Secrets Manager (see app_secrets.py).
     app_secret_keys: list[str] = Field(default_factory=list)
@@ -88,6 +95,19 @@ class StackSettings(BaseModel):
             key: value if isinstance(value, str) else json.dumps(value)
             for key, value in values.items()
         }
+
+    @field_validator("alarm_emails")
+    @classmethod
+    def _emails_look_like_emails(cls, emails: list[str]) -> list[str]:
+        cleaned = [email.strip() for email in emails]
+        if bad := [email for email in cleaned if not _EMAIL.match(email)]:
+            raise ValueError(f"Not email addresses: {len(bad)} of alarmEmails")
+        # One spelling per address, the same whatever the order: a changed
+        # spelling would replace the subscription and ask to confirm again.
+        by_address: dict[str, str] = {}
+        for email in sorted(cleaned):
+            by_address.setdefault(email.lower(), email)
+        return sorted(by_address.values())
 
     @field_validator("app_secret_keys")
     @classmethod

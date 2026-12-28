@@ -31,7 +31,9 @@ How a request travels:
    the NAT gateway.
 5. At start, ECS pulls the images from **ECR** and reads the app's secrets from
    **Secrets Manager** into environment variables; the containers' output goes
-   to **CloudWatch Logs**.
+   to **CloudWatch Logs**, a **CloudWatch dashboard** charts the stack's
+   metrics, and **CloudWatch alarms** email when something stays wrong (see
+   Day to day).
 
 How a deploy works:
 
@@ -61,6 +63,7 @@ What it creates, by module in `deploy/`:
 | `images.py` | ECR repositories; builds and pushes both images on `pulumi up` |
 | `app_secrets.py` | Two Secrets Manager secrets: the app's keys (set by people) and what the stack generates |
 | `dashboard.py`, `dashboard_widgets.py` | A CloudWatch dashboard of metrics AWS already collects, and the API's latest error lines |
+| `alarms.py` | CloudWatch alarms on the same metrics and on the logs' error lines, emailed through an SNS topic |
 
 ## Design choices
 
@@ -275,6 +278,7 @@ Set with `pulumi config set <key> <value>`. Everything has a default.
 | `vpcCidr` | `10.40.0.0/16` | The VPC's address range. |
 | `availabilityZones` | the region's first two | The subnets' two zones, by name. Set it before the first deploy when a default zone can't host a VPC origin. A running stack's subnets can't move: changing it then fails, and the stack has to be rebuilt. |
 | `logRetentionDays` | `30` | CloudWatch log retention. |
+| `alarmEmails` | `[]` | Who the alarms email. Set it with `--secret` (see Day to day). Empty: the alarms still show their state in the console. |
 | `requiredTags` | `[]` | Tag keys `aws:defaultTags` must carry (see Tags). |
 | `appEnv` | `{}` | Extra non-secret environment variables for the API. |
 | `appSecretKeys` | `[]` | Names of the keys in the app-keys secret the containers get (see Secrets). |
@@ -317,6 +321,46 @@ aws autoscaling start-instance-refresh \
   --auto-scaling-group-name "$(pulumi stack output instanceGroupName)"
 ```
 
+### Alarms
+
+Eight alarms watch the stack. Each has to hold for a while before it fires, so a
+restart or a deploy doesn't set one off:
+
+| Alarm | Fires when |
+|---|---|
+| `dd-<stack>-api-down`, `dd-<stack>-web-down` | no healthy API (or website) container for 3 minutes; no data counts as down |
+| `dd-<stack>-5xx` | 5 or more server errors in 5 minutes, the containers' and the load balancer's together |
+| `dd-<stack>-log-errors` | an ERROR, CRITICAL or traceback line in the logs |
+| `dd-<stack>-memory` | the containers use more than 85% of the instance's memory for 10 minutes |
+| `dd-<stack>-cpu` | the instance's CPU stays above 90% for 15 minutes |
+| `dd-<stack>-db-disk` | the database has under 1 GB free (RDS grows its disk before that, up to `dbMaxAllocatedStorageGb`) |
+| `dd-<stack>-db-cpu` | the database's CPU stays above 80% for 15 minutes |
+
+The thresholds are constants at the top of `deploy/alarms.py`. Each alarm emails
+when it fires and again when it clears, through an SNS topic
+(`pulumi stack output alarmTopicArn`). Set who gets them as a secret, so the
+addresses are encrypted in the stack's config file and state:
+
+```bash
+pulumi config set --secret --path 'alarmEmails[0]' ops@example.com
+pulumi config set --secret --path 'alarmEmails[1]' oncall@example.com
+pulumi up
+```
+
+AWS emails each new address a confirmation link; the alarms reach it once it's
+clicked. To check the path end to end, force one alarm and watch it clear
+itself at its next check:
+
+```bash
+aws cloudwatch set-alarm-state --alarm-name dd-<stack>-cpu \
+  --state-value ALARM --state-reason "testing the alarm email"
+```
+
+Alarms cost $0.10 a month for each metric they watch (nine here: the 5xx alarm
+adds up two), and an account's first ten are free. The error-line count is one
+custom metric, about $0.30 a month while errors happen.
+Email through SNS is free at this volume.
+
 ## Checks
 
 ```bash
@@ -344,9 +388,9 @@ in the AWS account:
    `token.actions.githubusercontent.com:sub` equals
    `repo:<owner>/<repo>:ref:refs/heads/<branch>`. Its permissions must cover
    everything the stack creates (networking, EC2, ECS, RDS, EFS, IAM roles,
-   CloudFront, Secrets Manager, ECR, logs, and CloudWatch dashboards:
-   `cloudwatch:PutDashboard`, `GetDashboard`, `DeleteDashboards`), plus the
-   state bucket and the secrets key.
+   CloudFront, Secrets Manager, ECR, logs and their metric filters, CloudWatch
+   dashboards and alarms, and SNS topics and subscriptions), plus the state
+   bucket and the secrets key.
 
 A deploy stops workflow runs in flight (see Day to day), so deploy at quiet
 times, or behind a GitHub environment that needs approval.
@@ -390,4 +434,9 @@ in the app-keys secret and its name in `appSecretKeys`.
   to your heaviest jobs (large PDF and Word conversions).
 - **Moving an existing install:** a `pg_dump` restored into RDS, and the uploads
   copied to EFS (AWS DataSync, or `rsync` from a task that mounts both).
-- **Tracing and alerting** (Langfuse, Prometheus).
+- **Tracing** (Langfuse, Prometheus), and alerts anywhere but email: Slack
+  through AWS Chatbot, or a pager, subscribe to the alarms' SNS topic.
+- **An outside uptime check.** The alarms run inside AWS: one from outside
+  (Route 53 health checks, or any uptime service) also catches a CloudFront or
+  DNS failure. CloudFront's own metrics live in us-east-1, so alarms on them
+  need a provider for that region.

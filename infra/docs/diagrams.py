@@ -205,7 +205,17 @@ def architecture() -> str:
     s.append(
         card(1040, 336, 164, 78, "Secrets Manager", ["app-secrets", "generated"], RED)
     )
-    s.append(card(1040, 460, 164, 66, "CloudWatch Logs", ["container output"], PINK))
+    s.append(
+        card(
+            1040,
+            460,
+            164,
+            78,
+            "CloudWatch",
+            ["logs, metrics,", "dashboard, alarms"],
+            PINK,
+        )
+    )
     s.append(
         card(
             744,

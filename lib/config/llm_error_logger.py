@@ -4,11 +4,13 @@ Emits grep-friendly single-line log records when an LLM or embeddings call
 fails, including the agent/caller name, model, provider, and — when it can be
 discovered from metadata — the API endpoint. Rate-limit (HTTP 429) failures
 use a distinct `LLM_RATE_LIMIT` prefix so they can be isolated with a simple
-`grep '^LLM_RATE_LIMIT'`.
+`grep '^LLM_RATE_LIMIT'`. A cancelled call (a user stopped a chat reply or a
+workflow run) isn't a failure: it's logged at INFO as `LLM_CANCELLED`.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from time import monotonic
@@ -27,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 _RATE_LIMIT_PREFIX = "LLM_RATE_LIMIT"
 _GENERIC_ERROR_PREFIX = "LLM_ERROR"
+_CANCELLED_PREFIX = "LLM_CANCELLED"
 
 # Attribute names used by common LangChain chat/embeddings classes to hold
 # the provider base URL. Checked in order; the first non-empty value wins.
@@ -50,6 +53,16 @@ class _CallMetadata(BaseModel):
     provider: str
     endpoint: str | None
     started_at: float
+
+
+def _prefix_and_level(error: BaseException) -> tuple[str, int]:
+    """How a failed call is logged: a cancellation (the user stopped a chat
+    reply or a run) is no failure, a rate limit a warning, the rest errors."""
+    if isinstance(error, asyncio.CancelledError):
+        return _CANCELLED_PREFIX, logging.INFO
+    if _is_rate_limit_error(error):
+        return _RATE_LIMIT_PREFIX, logging.WARNING
+    return _GENERIC_ERROR_PREFIX, logging.ERROR
 
 
 def _is_rate_limit_error(error: BaseException) -> bool:
@@ -149,7 +162,7 @@ def _agent_name_from_metadata(
 
 def _format_log_line(
     *,
-    is_rate_limit: bool,
+    prefix: str,
     caller: str,
     model_name: str,
     provider: str,
@@ -167,7 +180,6 @@ def _format_log_line(
     (helpful for `awk`). The `endpoint` field is omitted entirely when we
     couldn't discover a value — we prefer omission over guessing.
     """
-    prefix = _RATE_LIMIT_PREFIX if is_rate_limit else _GENERIC_ERROR_PREFIX
     parts = [
         prefix,
         f"agent={caller or _UNKNOWN}",
@@ -188,13 +200,6 @@ def _format_log_line(
     if diagnostics:
         parts.append("diagnostics=" + json.dumps(diagnostics, ensure_ascii=True))
     return " ".join(parts)
-
-
-def _emit(line: str, *, is_rate_limit: bool) -> None:
-    if is_rate_limit:
-        logger.warning(line)
-    else:
-        logger.error(line)
 
 
 class ErrorLoggingCallback(BaseCallbackHandler):
@@ -298,7 +303,7 @@ class ErrorLoggingCallback(BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         meta = self._calls.pop(run_id, None)
-        is_rate_limit = _is_rate_limit_error(error)
+        prefix, level = _prefix_and_level(error)
         diagnostics = capture_http_error(error) or {}
         diagnostics["llm_run_id"] = str(run_id)
         if meta:
@@ -306,7 +311,7 @@ class ErrorLoggingCallback(BaseCallbackHandler):
                 (monotonic() - meta.started_at) * 1000
             )
         line = _format_log_line(
-            is_rate_limit=is_rate_limit,
+            prefix=prefix,
             caller=meta.agent_name if meta else _UNKNOWN,
             model_name=meta.model_name if meta else _UNKNOWN,
             provider=meta.provider if meta else "",
@@ -320,7 +325,7 @@ class ErrorLoggingCallback(BaseCallbackHandler):
             message=_flatten_message(error),
             diagnostics=diagnostics,
         )
-        _emit(line, is_rate_limit=is_rate_limit)
+        logger.log(level, line)
 
 
 def log_embedding_error(
@@ -340,7 +345,7 @@ def log_embedding_error(
     `references/embedding_matcher.py`). This helper is called from the
     `except` block of those call sites.
     """
-    is_rate_limit = _is_rate_limit_error(error)
+    prefix, level = _prefix_and_level(error)
     diagnostics = capture_http_error(error)
     endpoint = (
         _endpoint_from_obj(embeddings_client)
@@ -348,7 +353,7 @@ def log_embedding_error(
         or _endpoint_from_error(error)
     )
     line = _format_log_line(
-        is_rate_limit=is_rate_limit,
+        prefix=prefix,
         caller=caller,
         model_name=model,
         provider=provider,
@@ -360,4 +365,4 @@ def log_embedding_error(
         message=_flatten_message(error),
         diagnostics=diagnostics,
     )
-    _emit(line, is_rate_limit=is_rate_limit)
+    logger.log(level, line)

@@ -67,15 +67,16 @@ async def export_project_docx(
     user = await helpers.resolve_user(token)
     await get_project_access(project_id, user=user, required_level=AccessLevel.READ)
 
-    file_path, filename = await generate_docx(
-        project_id=project_id,
-        share_token=None,
-        workflow_types=workflow_types,
-        severities=severities,
-        docx_type=DocxManipulatorType.COMMENTS,
-        include_edits=include_edits,
-        revision=revision,
-    )
+    with helpers.rejecting_bad_requests():
+        file_path, filename = await generate_docx(
+            project_id=project_id,
+            share_token=None,
+            workflow_types=workflow_types,
+            severities=severities,
+            docx_type=DocxManipulatorType.COMMENTS,
+            include_edits=include_edits,
+            revision=revision,
+        )
 
     async with aiofiles.open(file_path, "rb") as f:
         docx_bytes = await f.read()
@@ -168,7 +169,9 @@ async def remove_reference_file(
         project_id, file_id, revision=project.current_revision
     )
     if deleted_count == 0:
-        raise ValueError(f"File {file_id!r} not found in project {project_id!r}")
+        raise helpers.RequestRejected(
+            f"File {file_id!r} not found in project {project_id!r}"
+        )
 
     return json.dumps(
         {
