@@ -68,7 +68,7 @@ def test_server_errors_add_up_the_apps_and_the_load_balancers(
     resources: list,
 ) -> None:
     queries = {q["id"]: q for q in _alarms(resources)["dd-test-5xx"]["metricQueries"]}
-    assert queries["total"]["expression"] == "FILL(app, 0) + FILL(lb, 0)"
+    assert queries["total"]["expression"] == "app + lb"
     assert queries["app"]["metric"]["metricName"] == "HTTPCode_Target_5XX_Count"
     assert queries["lb"]["metric"]["metricName"] == "HTTPCode_ELB_5XX_Count"
 
@@ -103,6 +103,14 @@ def test_alarm_emails_drop_repeats_and_spaces() -> None:
     )
     assert len(settings.alarm_emails) == 1
     assert settings.alarm_emails[0].lower() == "ops@example.com"
+
+
+def test_the_spelling_kept_does_not_depend_on_order() -> None:
+    def kept(emails: list[str]) -> list[str]:
+        return StackSettings(name="dd-test", alarm_emails=emails).alarm_emails
+
+    spellings = ["ops@example.com", "OPS@example.com"]
+    assert kept(spellings) == kept(list(reversed(spellings)))
 
 
 def test_a_bad_email_is_refused_without_echoing_it() -> None:

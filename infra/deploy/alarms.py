@@ -224,7 +224,9 @@ def _server_errors(inputs: AlarmInputs, topic: aws.sns.Topic) -> None:
             count("lb", "HTTPCode_ELB_5XX_Count"),
             aws.cloudwatch.MetricAlarmMetricQueryArgs(
                 id="total",
-                expression="FILL(app, 0) + FILL(lb, 0)",
+                # A missing operand counts as zero. FILL would also invent a
+                # zero for the newest slot, before a late count arrives.
+                expression="app + lb",
                 label="Server errors",
                 return_data=True,
             ),

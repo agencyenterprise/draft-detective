@@ -102,7 +102,12 @@ class StackSettings(BaseModel):
         cleaned = [email.strip() for email in emails]
         if bad := [email for email in cleaned if not _EMAIL.match(email)]:
             raise ValueError(f"Not email addresses: {len(bad)} of alarmEmails")
-        return sorted({email.lower(): email for email in cleaned}.values())
+        # One spelling per address, the same whatever the order: a changed
+        # spelling would replace the subscription and ask to confirm again.
+        by_address: dict[str, str] = {}
+        for email in sorted(cleaned):
+            by_address.setdefault(email.lower(), email)
+        return sorted(by_address.values())
 
     @field_validator("app_secret_keys")
     @classmethod
