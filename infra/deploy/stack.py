@@ -4,9 +4,10 @@ import pulumi
 import pulumi_aws as aws
 
 from deploy.app_secrets import create_app_secrets
-from deploy.cdn import VPC_ORIGIN_UNSUPPORTED_ZONES, create_cdn
+from deploy.cdn import VPC_ORIGIN_UNSUPPORTED_ZONES, Cdn, create_cdn
 from deploy.compute import create_cluster
 from deploy.containers import ContainerInputs
+from deploy.dashboard import DashboardInputs, create_dashboard
 from deploy.database import create_database
 from deploy.images import create_images
 from deploy.loadbalancer import create_load_balancer
@@ -63,6 +64,19 @@ def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
         trusted_proxies=trusted_proxies(settings.vpc_cidr, settings.cloud_front),
     )
     service = create_service(inputs, cluster.cluster, uploads, load_balancer)
+    dashboard = create_dashboard(
+        DashboardInputs(
+            name=name,
+            region=inputs.region,
+            load_balancer=load_balancer,
+            cdn=public if isinstance(public, Cdn) else None,
+            cluster=cluster,
+            service=service,
+            database=database.instance,
+            uploads=uploads.file_system,
+            log_group=log_group,
+        )
+    )
 
     return {
         "frontendUrl": public.frontend_url,
@@ -71,6 +85,7 @@ def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
         "serviceName": service.name,
         "instanceGroupName": cluster.instances.name,
         "logGroupName": log_group.name,
+        "dashboardName": dashboard.dashboard_name,
         "databaseEndpoint": database.instance.address,
         "uploadsFileSystemId": uploads.file_system.id,
         "appSecretName": secrets.managed.name,

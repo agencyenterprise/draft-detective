@@ -60,6 +60,7 @@ What it creates, by module in `deploy/`:
 | `storage.py` | EFS file system and access point for uploads |
 | `images.py` | ECR repositories; builds and pushes both images on `pulumi up` |
 | `app_secrets.py` | Two Secrets Manager secrets: the app's keys (set by people) and what the stack generates |
+| `dashboard.py`, `dashboard_widgets.py` | A CloudWatch dashboard of metrics AWS already collects, and the API's latest error lines |
 
 ## Design choices
 
@@ -287,6 +288,16 @@ aws logs tail "$(pulumi stack output logGroupName)" --follow
 aws ssm start-session --target <instance id>   # a shell on the instance, no SSH
 pulumi destroy                  # remove everything (refused while protectData is true)
 ```
+
+The stack's CloudWatch dashboard (`pulumi stack output dashboardName`, under
+CloudWatch → Dashboards) shows whether the app is up, its traffic and response
+times, the instance's CPU and memory, the database and uploads, and the API's
+latest error lines. It charts only metrics AWS already collects, about 20 of
+them, so it costs nothing beyond itself: an account's first three dashboards of
+up to 50 metrics are free, and each one past that costs a few dollars a month.
+The error table runs a Logs Insights query each time the dashboard loads, billed
+by the log data it scans: a fraction of a cent at this app's volume. Server-error
+counts show no line while there are none: AWS records them only when one happens.
 
 The API logs at INFO. For more, set `appEnv.LOG_LEVEL` to `DEBUG` and deploy:
 the app's own debug lines and health checks then show too.
