@@ -31,7 +31,8 @@ How a request travels:
    the NAT gateway.
 5. At start, ECS pulls the images from **ECR** and reads the app's secrets from
    **Secrets Manager** into environment variables; the containers' output goes
-   to **CloudWatch Logs**.
+   to **CloudWatch Logs**, and a **CloudWatch dashboard** charts the stack's
+   metrics (see Day to day).
 
 How a deploy works:
 
