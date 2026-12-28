@@ -73,6 +73,12 @@ async def sse_stream(
                 async for event in events:
                     queue.put_nowait(event)
         except TimeoutError:
+            if timeout_event is None:
+                # The turn itself was stopped. With a timeout_event only this
+                # listener's stream ends, and the turn runs on.
+                logger.error(
+                    "chat turn stopped at its %s-second limit", turn_timeout_seconds
+                )
             queue.put_nowait(timeout_event or error_event(TIMEOUT_MESSAGE))
         except Exception as error:  # noqa: BLE001 - reported to the client as an event
             logger.exception("chat turn failed")

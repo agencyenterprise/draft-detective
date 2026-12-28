@@ -6,6 +6,7 @@ covers the database's version of it, stale claims included.
 
 import asyncio
 import json
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -209,7 +210,10 @@ async def test_a_failing_turn_ends_with_an_error_event(claims: MemoryClaims) -> 
 
 
 @pytest.mark.asyncio
-async def test_a_hung_turn_is_stopped_at_the_turn_limit(claims: MemoryClaims) -> None:
+async def test_a_hung_turn_is_stopped_at_the_turn_limit(
+    claims: MemoryClaims, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.ERROR, logger="lib.services.chat.detached_turn")
     agent = Agent(text("never"), delay=10)
     turn = await start_turn(THREAD, agent.run(), claims=claims, max_turn_seconds=0.05)
 
@@ -218,6 +222,9 @@ async def test_a_hung_turn_is_stopped_at_the_turn_limit(claims: MemoryClaims) ->
     ]
     assert agent.cancelled
     assert THREAD not in claims.held
+    assert [r.getMessage() for r in caplog.records] == [
+        "chat turn stopped at its 0.05-second limit"
+    ]
 
 
 @pytest.mark.asyncio

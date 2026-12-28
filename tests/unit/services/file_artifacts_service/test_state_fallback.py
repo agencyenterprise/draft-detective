@@ -12,6 +12,7 @@ import pytest
 
 from lib.services.file_artifacts_service.file_artifacts_service import (
     FileArtifactsService,
+    MainFileNotFoundError,
 )
 from lib.services.files.document import FileDocument
 from lib.workflows.document_processing.state import (
@@ -174,3 +175,28 @@ async def test_main_file_falls_back_to_the_processing_state() -> None:
         ),
     ):
         assert await service.get_main_file() == main
+
+
+FIND_MAIN_FILE = (
+    "lib.services.file_artifacts_service.file_artifacts_service.find_main_file"
+)
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_revision_without_a_main_file_is_not_found() -> None:
+    service = FileArtifactsService(PROJECT_ID, 2)
+    with (
+        patch(FIND_MAIN_FILE, AsyncMock(return_value=None)),
+        pytest.raises(MainFileNotFoundError, match="revision 1"),
+    ):
+        await service.get_main_file(revision=1)
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_revisions_failed_lookup_is_not_reported_as_missing() -> None:
+    service = FileArtifactsService(PROJECT_ID, 2)
+    with (
+        patch(FIND_MAIN_FILE, AsyncMock(side_effect=ConnectionError("db down"))),
+        pytest.raises(ConnectionError, match="db down"),
+    ):
+        await service.get_main_file(revision=1)

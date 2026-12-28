@@ -5,9 +5,11 @@ using pytest-asyncio fixtures with the FastMCP Client for in-memory testing.
 """
 
 import json
+import logging
 import uuid
+from collections.abc import Iterator
 from datetime import datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import pytest_asyncio
@@ -23,6 +25,7 @@ from mcp.types import TextContent
 # RuntimeError in test environments without OAuth credentials.
 import lib.api.mcp.auth as _mcp_auth_mod
 from lib.models.user import User, UserRole
+from lib.services.docx.service import UnsupportedMainFileError
 from lib.workflows.models import WorkflowRunType
 
 _orig_create_mcp_auth = _mcp_auth_mod.create_mcp_auth
@@ -288,3 +291,72 @@ async def test_list_workflow_types_category_workflows_are_valid_types(
             assert wf_type in valid_types, (
                 f"Unknown workflow type '{wf_type}' in category '{category['slug']}'"
             )
+
+
+# --- how a failed tool call is reported and logged ---
+
+
+class _Records(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.DEBUG)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+@pytest.fixture
+def fastmcp_log() -> Iterator[list[logging.LogRecord]]:
+    """fastmcp's own log records: its logger doesn't propagate to the root."""
+    handler = _Records()
+    fastmcp_logger = logging.getLogger("fastmcp")
+    fastmcp_logger.addHandler(handler)
+    yield handler.records
+    fastmcp_logger.removeHandler(handler)
+
+
+async def _export_failing_with(client: Client, error: Exception) -> CallToolResult:
+    with (
+        patch(
+            "lib.api.mcp.tools.files.get_project_access",
+            AsyncMock(return_value=(MagicMock(), MagicMock())),
+        ),
+        patch("lib.api.mcp.tools.files.generate_docx", AsyncMock(side_effect=error)),
+    ):
+        return await client.call_tool(
+            "export_project_docx",
+            {"project_id": str(uuid.uuid4())},
+            raise_on_error=False,
+        )
+
+
+def _tool_errors(records: list[logging.LogRecord]) -> list[logging.LogRecord]:
+    return [r for r in records if "Error calling tool" in r.getMessage()]
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_export_gives_the_plain_reason_and_one_warning(
+    authed_mcp_client: Client, fastmcp_log: list[logging.LogRecord]
+):
+    message = "Main file must be a .docx or .doc to generate reviewed DOCX"
+    result = await _export_failing_with(
+        authed_mcp_client, UnsupportedMainFileError(message)
+    )
+
+    assert result.is_error
+    assert _text_of(result) == message
+    (logged,) = _tool_errors(fastmcp_log)
+    assert logged.levelno == logging.WARNING
+    assert not logged.exc_info
+
+
+@pytest.mark.asyncio
+async def test_an_unexpected_export_failure_still_logs_an_error_with_its_traceback(
+    authed_mcp_client: Client, fastmcp_log: list[logging.LogRecord]
+):
+    result = await _export_failing_with(authed_mcp_client, RuntimeError("disk full"))
+
+    assert result.is_error
+    (logged,) = _tool_errors(fastmcp_log)
+    assert logged.levelno == logging.ERROR
+    assert logged.exc_info

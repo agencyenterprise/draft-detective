@@ -117,8 +117,7 @@ async def list_project_files(
         project_id, user=user, required_level=AccessLevel.READ
     )
 
-    with helpers.rejecting_bad_requests():
-        resolved_revision = resolve_revision(project, revision)
+    resolved_revision = resolve_revision(project, revision)
     files = await get_project_files_list_items(project.id)
     matches = await get_file_reference_matches(project_id, revision=resolved_revision)
     file_to_reference = {m.file_id: m.reference_id for m in matches}

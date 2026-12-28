@@ -220,18 +220,19 @@ class FileArtifactsService(FileArtifactsServiceType):
         markdown converted on demand — the state fallback only applies to the
         current revision.
         """
-        rev = revision if revision is not None else self.revision
+        if revision is not None:
+            # No fallback here, so a failed lookup is an error, not a missing file.
+            explicit = await find_main_file(self.project_id, revision)
+            if explicit is None:
+                raise MainFileNotFoundError(
+                    f"No main file found for revision {revision} in project {self.project_id}"
+                )
+            return await self._load_file_document_with_markdown(explicit)
+
         main_file = await self._try_load(
             f"main file for {self.project_id}",
-            lambda: find_main_file(self.project_id, rev),
+            lambda: find_main_file(self.project_id, self.revision),
         )
-
-        if revision is not None:
-            if main_file is None:
-                raise MainFileNotFoundError(
-                    f"No main file found for revision {rev} in project {self.project_id}"
-                )
-            return await self._load_file_document_with_markdown(main_file)
 
         if main_file and main_file.has_cached_markdown:
             logger.debug(

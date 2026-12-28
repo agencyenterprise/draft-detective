@@ -111,10 +111,9 @@ async def get_project(
     """
 
     user = await helpers.resolve_user(token)
-    with helpers.rejecting_bad_requests():
-        return await serialization.get_project_summary_json(
-            project_id, user, revision=revision, include_document=include_document
-        )
+    return await serialization.get_project_summary_json(
+        project_id, user, revision=revision, include_document=include_document
+    )
 
 
 @mcp.tool(
@@ -189,8 +188,7 @@ async def get_project_references(
     """
     user = await helpers.resolve_user(token)
     project, _ = await get_project_access(project_id, user=user)
-    with helpers.rejecting_bad_requests():
-        resolved_revision = resolve_revision(project, revision)
+    resolved_revision = resolve_revision(project, revision)
     references = await project_content.get_project_references(
         str(project.id), resolved_revision
     )
