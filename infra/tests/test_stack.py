@@ -42,6 +42,8 @@ class RecordingMocks(pulumi.runtime.Mocks):
             "result": "generated-secret",
             "latestVersion": 1,
             "domainName": f"{args.name}.cloudfront.net",
+            "arnSuffix": f"app/{args.name}/abc",
+            "identifier": args.inputs.get("identifier", args.name),
         }
         return f"{args.name}-id", outputs
 
@@ -374,3 +376,60 @@ def test_subnets_fit_a_small_vpc() -> None:
 def test_a_vpc_too_small_for_its_subnets_is_refused() -> None:
     with pytest.raises(ValueError, match="too small"):
         _subnet_cidrs("10.40.0.0/26")
+
+
+def _dashboard(resources: list) -> dict[str, Any]:
+    (dashboard,) = _of_type(resources, "aws:cloudwatch/dashboard:Dashboard")
+    return json.loads(dashboard["dashboardBody"])
+
+
+def _metric_lines(body: dict[str, Any]) -> list[list[Any]]:
+    return [
+        line
+        for widget in body["widgets"]
+        if widget["type"] == "metric"
+        for line in widget["properties"]["metrics"]
+    ]
+
+
+def test_dashboard_charts_this_stacks_resources(resources: list) -> None:
+    (alb,) = [
+        name
+        for kind, name, _ in resources
+        if kind == "aws:lb/loadBalancer:LoadBalancer"
+    ]
+    (log_group,) = _of_type(resources, "aws:cloudwatch/logGroup:LogGroup")
+    body = _dashboard(resources)
+    dimensions = {
+        value
+        for line in _metric_lines(body)
+        for value in line[2:]
+        if isinstance(value, str)
+    }
+    assert f"app/{alb}/abc" in dimensions
+    (errors,) = [w for w in body["widgets"] if w["type"] == "log"]
+    assert errors["properties"]["query"].startswith(f"SOURCE '{log_group['name']}'")
+
+
+def test_dashboard_reads_cloudfront_metrics_where_cloudfront_files_them(
+    resources: list,
+) -> None:
+    widgets = _dashboard(resources)["widgets"]
+    cloudfront = [
+        w
+        for w in widgets
+        if w["type"] == "metric"
+        and w["properties"]["metrics"][0][0] == "AWS/CloudFront"
+    ]
+    assert cloudfront and all(
+        w["properties"]["region"] == "us-east-1" for w in cloudfront
+    )
+
+
+def test_dashboard_stays_within_the_free_tiers_50_metrics(resources: list) -> None:
+    assert len(_metric_lines(_dashboard(resources))) <= 50
+
+
+def test_dashboard_name_is_unique_across_regions(resources: list) -> None:
+    (dashboard,) = _of_type(resources, "aws:cloudwatch/dashboard:Dashboard")
+    assert dashboard["dashboardName"].endswith("-us-gov-west-1")
