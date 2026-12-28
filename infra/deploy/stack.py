@@ -3,6 +3,7 @@
 import pulumi
 import pulumi_aws as aws
 
+from deploy.alarms import AlarmInputs, create_alarms
 from deploy.app_secrets import create_app_secrets
 from deploy.cdn import VPC_ORIGIN_UNSUPPORTED_ZONES, Cdn, create_cdn
 from deploy.compute import create_cluster
@@ -77,6 +78,16 @@ def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
             log_group=log_group,
         )
     )
+    alarms = create_alarms(
+        AlarmInputs(
+            name=name,
+            emails=settings.alarm_emails,
+            load_balancer=load_balancer,
+            cluster=cluster,
+            database=database.instance,
+            log_group=log_group,
+        )
+    )
 
     return {
         "frontendUrl": public.frontend_url,
@@ -86,6 +97,7 @@ def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
         "instanceGroupName": cluster.instances.name,
         "logGroupName": log_group.name,
         "dashboardName": dashboard.dashboard_name,
+        "alarmTopicArn": alarms.arn,
         "databaseEndpoint": database.instance.address,
         "uploadsFileSystemId": uploads.file_system.id,
         "appSecretName": secrets.managed.name,
