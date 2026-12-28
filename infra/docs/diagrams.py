@@ -212,7 +212,7 @@ def architecture() -> str:
             164,
             78,
             "CloudWatch",
-            ["logs, metrics", "and a dashboard"],
+            ["logs, metrics,", "dashboard, alarms"],
             PINK,
         )
     )
