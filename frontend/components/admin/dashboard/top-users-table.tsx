@@ -9,9 +9,7 @@ import { toDate } from './format';
 /** The people active in the selected window, and which source they used. */
 export function TopUsersTable({ users }: { users: ActiveUserItem[] }) {
   if (users.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">No assessments, Word add-in chats or MCP calls in this period.</p>
-    );
+    return <p className="text-sm text-muted-foreground">Nobody was active in this period.</p>;
   }
 
   return (

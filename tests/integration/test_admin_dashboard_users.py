@@ -1,7 +1,7 @@
 """Integration tests for the dashboard's Users tab: who used what.
 
-The people here never ran an assessment, which is what used to keep them off the
-list. Every assertion is on the fixtures' own users, so parallel tests can't move it.
+The people here never ran a current assessment, which is what used to keep them off
+the list. Every assertion is on the fixtures' own users, so parallel tests can't move it.
 """
 
 import uuid
@@ -22,8 +22,11 @@ from sqlmodel import col
 from lib.api.mcp.usage import ToolCallRecorder
 from lib.config.database import get_async_db_session
 from lib.models.conversation import Conversation, ConversationKind
+from lib.models.file import File, FileRole
 from lib.models.mcp_tool_call import MCPToolCall
+from lib.models.project import Project
 from lib.models.user import User, UserRole
+from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
 from lib.services.admin_dashboard import user_queries
 from lib.services.admin_dashboard.models import ActiveUserItem
 from lib.services.admin_dashboard.window import DashboardWindow
@@ -67,15 +70,19 @@ async def user() -> AsyncIterator[User]:
         await session.execute(
             delete(Conversation).where(col(Conversation.user_id) == person.id)
         )
+        # Their files and runs go with them.
+        await session.execute(delete(Project).where(col(Project.user_id) == person.id))
         await session.execute(delete(User).where(col(User.id) == person.id))
         await session.commit()
 
 
-async def _add_word_conversation(user: User, *messages: datetime) -> None:
-    """A Word conversation with a message at each of these times, if any."""
+async def _add_conversation(
+    user: User, *messages: datetime, kind: ConversationKind = ConversationKind.WORD
+) -> None:
+    """A conversation with a message at each of these times, if any."""
     conversation = Conversation(
         id=uuid.uuid4(),
-        kind=ConversationKind.WORD,
+        kind=kind,
         user_id=user.id,
         created_at=min(messages, default=NOW),
     )
@@ -94,6 +101,49 @@ async def _add_mcp_call(user: User, at: datetime) -> None:
         await session.commit()
 
 
+async def _add_project(user: User, at: datetime) -> uuid.UUID:
+    project = Project(
+        id=uuid.uuid4(), title="t", user_id=user.id, created_at=at, last_updated_at=at
+    )
+    async with get_async_db_session() as session:
+        session.add(project)
+        await session.commit()
+        return project.id
+
+
+async def _add_run(project_id: uuid.UUID, slug: str, at: datetime) -> None:
+    async with get_async_db_session() as session:
+        session.add(
+            WorkflowRun(
+                id=uuid.uuid4(),
+                project_id=project_id,
+                type=slug,
+                status=WorkflowRunStatus.COMPLETED,
+                langgraph_thread_id=str(uuid.uuid4()),
+                created_at=at,
+            )
+        )
+        await session.commit()
+
+
+async def _add_file(project_id: uuid.UUID, role: FileRole, at: datetime) -> None:
+    async with get_async_db_session() as session:
+        session.add(
+            File(
+                id=uuid.uuid4(),
+                project_id=project_id,
+                role=role,
+                file_name="f.md",
+                file_path="f.md",
+                file_type="text/markdown",
+                file_size=1,
+                content_hash="hash",
+                created_at=at,
+            )
+        )
+        await session.commit()
+
+
 async def _listed(user: User, ignored: list[uuid.UUID]) -> ActiveUserItem | None:
     async with get_async_db_session() as session:
         rows = await user_queries.get_top_users(
@@ -105,10 +155,10 @@ async def _listed(user: User, ignored: list[uuid.UUID]) -> ActiveUserItem | None
 @pytest.mark.asyncio
 async def test_a_word_only_user_is_listed_with_their_conversations(user: User) -> None:
     hour_ago = NOW - timedelta(hours=1)
-    await _add_word_conversation(user, hour_ago, hour_ago)
+    await _add_conversation(user, hour_ago, hour_ago)
     # Started earlier and continued in the window: used in it.
-    await _add_word_conversation(user, BEFORE_WINDOW, NOW - timedelta(hours=2))
-    await _add_word_conversation(user, BEFORE_WINDOW)
+    await _add_conversation(user, BEFORE_WINDOW, NOW - timedelta(hours=2))
+    await _add_conversation(user, BEFORE_WINDOW)
 
     row = await _listed(user, [])
 
@@ -122,7 +172,7 @@ async def test_a_word_only_user_is_listed_with_their_conversations(user: User) -
 
 @pytest.mark.asyncio
 async def test_sources_are_counted_apart_and_the_latest_use_wins(user: User) -> None:
-    await _add_word_conversation(user, NOW - timedelta(hours=3))
+    await _add_conversation(user, NOW - timedelta(hours=3))
     await _add_mcp_call(user, NOW - timedelta(hours=2))
     await _add_mcp_call(user, NOW - timedelta(hours=1))
     await _add_mcp_call(user, BEFORE_WINDOW)
@@ -135,16 +185,67 @@ async def test_sources_are_counted_apart_and_the_latest_use_wins(user: User) -> 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("slug", ["claim_extraction", "document_processing"])
+async def test_retired_and_internal_runs_move_last_active_but_no_count(
+    user: User, slug: str
+) -> None:
+    project_id = await _add_project(user, BEFORE_WINDOW)
+    await _add_run(project_id, "reviewer_2", NOW - timedelta(hours=2))
+    await _add_run(project_id, slug, NOW - timedelta(hours=1))
+
+    row = await _listed(user, [])
+
+    assert row is not None
+    assert (row.workflow_runs, row.projects) == (1, 1)
+    assert row.last_active_at == NOW - timedelta(hours=1)
+
+
+@pytest.mark.asyncio
+async def test_a_user_who_only_made_a_project_and_uploaded_is_listed(
+    user: User,
+) -> None:
+    project_id = await _add_project(user, NOW - timedelta(hours=3))
+
+    created = await _listed(user, [])
+    await _add_file(project_id, FileRole.SUPPORT, NOW - timedelta(hours=2))
+    # Fetched by the app, not by the person.
+    await _add_file(project_id, FileRole.SUPPORTING_CANDIDATE, NOW)
+    uploaded = await _listed(user, [])
+
+    assert created is not None and uploaded is not None
+    assert created.last_active_at == NOW - timedelta(hours=3)
+    assert uploaded.last_active_at == NOW - timedelta(hours=2)
+    assert (uploaded.workflow_runs, uploaded.projects) == (0, 0)
+    assert await _listed(user, [user.id]) is None
+
+
+@pytest.mark.asyncio
+async def test_web_chat_is_activity_but_not_a_word_conversation(user: User) -> None:
+    hour_ago = NOW - timedelta(hours=1)
+    await _add_conversation(user, hour_ago, kind=ConversationKind.WEB)
+    # Listed under whoever asked first, so it says nothing about this person.
+    await _add_conversation(user, NOW, kind=ConversationKind.TEAMS)
+
+    row = await _listed(user, [])
+
+    assert row is not None
+    assert (row.word_conversations, row.last_active_at) == (0, hour_ago)
+
+
+@pytest.mark.asyncio
 async def test_use_before_the_window_lists_nobody(user: User) -> None:
-    await _add_word_conversation(user, BEFORE_WINDOW)
+    await _add_conversation(user, BEFORE_WINDOW)
     await _add_mcp_call(user, BEFORE_WINDOW)
+    project_id = await _add_project(user, BEFORE_WINDOW)
+    await _add_run(project_id, "claim_extraction", BEFORE_WINDOW)
+    await _add_file(project_id, FileRole.MAIN, BEFORE_WINDOW)
 
     assert await _listed(user, []) is None
 
 
 @pytest.mark.asyncio
 async def test_a_conversation_nobody_wrote_in_is_not_use(user: User) -> None:
-    await _add_word_conversation(user)
+    await _add_conversation(user)
 
     assert await _listed(user, []) is None
 
@@ -155,7 +256,7 @@ async def test_a_message_after_the_window_does_not_hide_the_ones_in_it(
 ) -> None:
     """One sent while the dashboard is being computed lands past the window's end."""
     hour_ago = NOW - timedelta(hours=1)
-    await _add_word_conversation(user, hour_ago, NOW + timedelta(hours=1))
+    await _add_conversation(user, hour_ago, NOW + timedelta(hours=1))
 
     row = await _listed(user, [])
 
@@ -171,6 +272,7 @@ async def test_users_are_listed_without_langgraphs_tables() -> None:
             "users",
             "projects",
             "workflow_runs",
+            "files",
             "conversations",
             "mcp_tool_calls",
         ):

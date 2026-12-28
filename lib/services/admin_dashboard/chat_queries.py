@@ -211,10 +211,12 @@ async def _messages_by_kind(
     }
 
 
-async def word_conversations_by_user(
-    session: AsyncSession, window: DashboardWindow
-) -> Subquery:
-    """Per user, the Word conversations with a message in the window.
+async def chats_by_user(session: AsyncSession, window: DashboardWindow) -> Subquery:
+    """Per user, their Word conversations and last message in the window.
+
+    The last message is the latest on /chat or in Word, whose conversations belong
+    to whoever writes in them. Teams is left out: its conversation is listed under
+    whoever asked first, not under the sender (``_sender_not_ignored``).
 
     Counted from the messages, not the thread's ``last_turn_at``: that is also
     set on a thread nobody has written in, and moves past the window's end when
@@ -224,25 +226,28 @@ async def word_conversations_by_user(
     if not await _has_checkpoints(session):
         nobody = select(
             user_id,
-            cast(null(), Integer).label("conversations"),
+            cast(null(), Integer).label("word_conversations"),
             cast(null(), DateTime(timezone=True)).label("last_at"),
         ).where(false())
-        return nobody.subquery("word")
+        return nobody.subquery("chats")
 
     sent_at = _sent_at()
+    kind = col(Conversation.kind)
     return (
         _messages_from(window, ())
         .add_columns(
             user_id,
-            func.count(distinct(col(Conversation.id))).label("conversations"),
+            func.count(distinct(col(Conversation.id)))
+            .filter(kind == ConversationKind.WORD.value)
+            .label("word_conversations"),
             func.max(sent_at).label("last_at"),
         )
         .where(
-            col(Conversation.kind) == ConversationKind.WORD.value,
+            kind.in_([ConversationKind.WEB.value, ConversationKind.WORD.value]),
             _in_current(window, sent_at),
         )
         .group_by(col(Conversation.user_id))
-        .subquery("word")
+        .subquery("chats")
     )
 
 

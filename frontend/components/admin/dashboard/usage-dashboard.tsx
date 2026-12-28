@@ -222,8 +222,9 @@ export function UsageDashboard() {
               <CardHeader>
                 <CardTitle>Active users</CardTitle>
                 <CardDescription>
-                  People who ran an assessment, wrote in the Word add-in&apos;s chat or used Draft Detective through MCP
-                  in this period, most assessments first. Assessments and projects include those started through MCP.
+                  People who created a project, uploaded a file, ran an assessment, chatted on the web or in the Word
+                  add-in, or used Draft Detective through MCP in this period, most assessments first. Assessments and
+                  projects include those started through MCP.
                 </CardDescription>
               </CardHeader>
               <CardContent>

@@ -359,6 +359,8 @@ export type ActiveUserItem = {
   mcp_calls: number;
   /**
    * Last Active At
+   *
+   * Latest activity in the window: a run of any type, a project created, a file uploaded, a /chat or Word message, or an MCP call
    */
   last_active_at: Date;
 };
