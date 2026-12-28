@@ -2,8 +2,8 @@
 
 A question from someone the bot has no token for is parked here while they sign in, and
 taken back out by the card action that follows -- a different request, usually on a
-different worker. Production runs Uvicorn with ``--workers 4`` (``Dockerfile`` and
-``railway.toml``), so this cannot live in process memory. Same shape of problem as the
+different worker. Production runs Uvicorn with ``--workers 4``
+(``scripts/start_api.sh``), so this cannot live in process memory. Same shape of problem as the
 one ``mcp_oauth_kv`` exists for, and a separate table because this is a different
 subsystem with a different lifetime.
 

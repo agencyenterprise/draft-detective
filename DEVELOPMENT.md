@@ -226,7 +226,7 @@ Sign-in needs the same `AUTH_SECRET` in both files, and at least one provider co
 
 `pnpm dev` trusts the host it runs on, but a production build (`pnpm start`) doesn't: add `AUTH_URL=http://localhost:3000` to `frontend/.env` before running it, or every sign-in request fails with `UntrustedHost`.
 
-For production deployment, see [infra/README.md](infra/README.md) (AWS, with Pulumi) or [docs/railway-deployment.md](docs/railway-deployment.md) (Railway).
+For production deployment, see [infra/README.md](infra/README.md) (AWS, with Pulumi).
 
 
 ## Development Workflow
