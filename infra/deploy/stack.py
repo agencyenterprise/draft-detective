@@ -72,7 +72,6 @@ def create_stack(settings: StackSettings) -> dict[str, pulumi.Input[str]]:
             load_balancer=load_balancer,
             cdn=public if isinstance(public, Cdn) else None,
             cluster=cluster,
-            service=service,
             database=database.instance,
             uploads=uploads.file_system,
             log_group=log_group,

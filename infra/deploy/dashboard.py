@@ -1,7 +1,7 @@
 """A CloudWatch dashboard: is the app up, how busy is it, how full is the instance.
 
 Every figure comes from metrics AWS already collects (the load balancer,
-CloudFront, EC2, ECS with Container Insights, RDS, EFS), plus a table of the
+CloudFront, EC2, ECS, RDS, EFS), plus a table of the
 API's latest error lines from its logs. Nothing new is measured, so the
 dashboard costs only itself: free for an account's first three, then a few
 dollars a month (see the README).
@@ -29,7 +29,6 @@ class DashboardInputs(BaseModel):
     load_balancer: LoadBalancer
     cdn: Cdn | None
     cluster: Cluster
-    service: aws.ecs.Service
     database: aws.rds.Instance
     uploads: aws.efs.FileSystem
     log_group: aws.cloudwatch.LogGroup
@@ -43,7 +42,6 @@ def create_dashboard(inputs: DashboardInputs) -> aws.cloudwatch.Dashboard:
         api_target=inputs.load_balancer.api_target.arn_suffix,
         frontend_target=inputs.load_balancer.frontend_target.arn_suffix,
         cluster=inputs.cluster.cluster.name,
-        service=inputs.service.name,
         instances=inputs.cluster.instances.name,
         database=inputs.database.identifier,
         uploads=inputs.uploads.id,

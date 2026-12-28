@@ -92,8 +92,12 @@ def create_cluster(
     name = settings.name
     cluster = aws.ecs.Cluster(
         name,
+        # Off: its metrics cost about $10 a month and nothing here needs them.
+        # The dashboard and alarms use the ECS, EC2 and load balancer metrics
+        # AWS publishes for free. Set explicitly, so an account default can't
+        # turn it on.
         settings=[
-            aws.ecs.ClusterSettingArgs(name="containerInsights", value="enabled")
+            aws.ecs.ClusterSettingArgs(name="containerInsights", value="disabled")
         ],
     )
     template = _launch_template(settings, cluster, security_group_id)
