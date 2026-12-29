@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import pytest_asyncio
 from fastapi import BackgroundTasks
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, null, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col
 
@@ -30,7 +30,11 @@ from lib.services.workflow_runs.gates import (
     approve_gate,
     release_runs_awaiting_approval,
 )
-from lib.services.workflow_runs.start import get_waiting_run, start_or_join_run
+from lib.services.workflow_runs.start import (
+    RunRequest,
+    get_waiting_run,
+    start_or_join_run,
+)
 from lib.workflows.models import WorkflowGate
 from lib.workflows.registry import get_config_type
 
@@ -63,6 +67,15 @@ async def project_id() -> AsyncIterator[str]:
         await session.commit()
 
 
+async def _owner(project_id: str) -> uuid.UUID:
+    async with get_async_db_session() as session:
+        owner = await session.scalar(
+            select(col(Project.user_id)).where(col(Project.id) == project_id)
+        )
+    assert owner is not None
+    return owner
+
+
 async def _start(
     project_id: str,
     workflow_type: WorkflowRunType = ABBREVIATIONS,
@@ -71,9 +84,30 @@ async def _start(
     gated: bool = False,
     model: str | None = None,
 ):
-    return await start_or_join_run(
-        project_id, workflow_type, revision, model=model, gated=gated
+    """A start by the project's owner."""
+    config = get_config_type(workflow_type).model_validate(
+        {"project_id": project_id, "model": model}
     )
+    request = RunRequest(
+        config=config,  # type: ignore[arg-type]  # one of the WorkflowConfig union
+        revision=revision,
+        started_by=await _owner(project_id),
+    )
+    return await start_or_join_run(request, gated=gated)
+
+
+async def _release(project_id: str, revision: int = 1) -> list[WorkflowRun]:
+    """The owner approves: every run whose gates are now all met is released."""
+    return await release_runs_awaiting_approval(
+        project_id, revision, released_by=await _owner(project_id)
+    )
+
+
+async def _row(run_id: str) -> WorkflowRun:
+    async with get_async_db_session() as session:
+        run = await session.get(WorkflowRun, uuid.UUID(run_id))
+    assert run is not None
+    return run
 
 
 async def _set_status(run_id: str, status: WorkflowRunStatus) -> None:
@@ -200,7 +234,7 @@ async def test_a_start_racing_a_gate_approval_schedules_the_run_once(
 
     async def approve_and_release():
         await approve_gate(project_id, revision, WorkflowGate.REFERENCE_REVIEW)
-        return await release_runs_awaiting_approval(project_id, revision)
+        return await _release(project_id, revision)
 
     results = await asyncio.gather(
         _start(project_id, CLAIM, revision=revision, gated=True),
@@ -237,8 +271,9 @@ async def test_one_running_run_per_type(project_id):
 
 @pytest.mark.asyncio
 async def test_start_workflow_run_queues_one_behind_a_running_run(project_id):
-    """Through the API's start path: the second start queues a run and
-    schedules it; the third joins it and schedules nothing."""
+    """Through the API's start path: the second start queues a run, which records
+    its config and starter, and schedules it; the third joins it and schedules
+    nothing."""
     project = MagicMock(id=uuid.UUID(project_id), current_revision=1)
     config = get_config_type(ABBREVIATIONS)(project_id=project_id)
     background_tasks = BackgroundTasks()
@@ -253,7 +288,7 @@ async def test_start_workflow_run_queues_one_behind_a_running_run(project_id):
         ),
         patch("lib.api.services.workflow_runner._assert_api_key_available"),
     ):
-        user = MagicMock()
+        user = MagicMock(id=await _owner(project_id))
         first = await start_workflow_run(config, user, background_tasks)
         await _set_status(first, WorkflowRunStatus.RUNNING)
         second = await start_workflow_run(config, user, background_tasks)
@@ -264,6 +299,9 @@ async def test_start_workflow_run_queues_one_behind_a_running_run(project_id):
         first,
         second,
     ]
+    queued = await _row(second)
+    assert queued.started_by_user_id == user.id
+    assert queued.config_json == config.model_dump(mode="json")
     assert await _statuses(project_id, ABBREVIATIONS) == [
         WorkflowRunStatus.RUNNING,
         WorkflowRunStatus.PENDING,
@@ -320,7 +358,7 @@ def _released_meanwhile(run_id: str, status: WorkflowRunStatus) -> Any:
     """A claim that loses because another request released the run first and
     its runner moved it on to ``status``."""
 
-    async def lose_claim(claimed_id: str) -> bool:
+    async def lose_claim(claimed_id: str, released_by: uuid.UUID) -> bool:
         assert claimed_id == run_id
         await _set_status(run_id, status)
         return False
@@ -379,7 +417,7 @@ async def test_a_parked_run_released_by_an_approval_right_after_insert(project_i
 
     async def approve_meanwhile(*args: object) -> list[WorkflowGate]:
         await approve_gate(project_id, 1, WorkflowGate.REFERENCE_REVIEW)
-        released.extend(await release_runs_awaiting_approval(project_id, 1))
+        released.extend(await _release(project_id))
         return []
 
     with patch(
@@ -391,3 +429,111 @@ async def test_a_parked_run_released_by_an_approval_right_after_insert(project_i
     assert [str(run.id) for run in released] == [start.run_id]
     assert start.status == WorkflowRunStatus.PENDING
     assert start.created and not start.schedule
+
+
+@pytest.mark.asyncio
+async def test_a_new_run_carries_its_config_and_starter_and_a_join_keeps_them(
+    project_id,
+):
+    first = await _start(project_id, model="openai:gpt-6.1-sol")
+    joined = await _start(project_id, model="openai:gpt-6-luna")
+
+    run = await _row(first.run_id)
+    assert joined.run_id == first.run_id
+    assert run.started_by_user_id == await _owner(project_id)
+    assert run.config_json is not None
+    assert run.config_json["model"] == "openai:gpt-6.1-sol"
+    assert run.config_json["type"] == ABBREVIATIONS.value
+    assert "openai_api_key" not in run.config_json
+
+
+@pytest.mark.asyncio
+async def test_a_released_run_keeps_its_config_and_runs_for_whoever_released_it(
+    project_id,
+):
+    parked = await _start(project_id, CLAIM, gated=True, model="openai:gpt-6.1-sol")
+    approver = User(
+        id=uuid.uuid4(),
+        email=f"approver-{uuid.uuid4()}@example.com",
+        name="approver",
+        role=UserRole.USER,
+        show_experimental_features=False,
+    )
+    async with get_async_db_session() as session:
+        session.add(approver)
+        await session.commit()
+    try:
+        await approve_gate(project_id, 1, WorkflowGate.REFERENCE_REVIEW)
+        await release_runs_awaiting_approval(project_id, 1, released_by=approver.id)
+        run = await _row(parked.run_id)
+    finally:
+        async with get_async_db_session() as session:
+            await session.execute(delete(User).where(col(User.id) == approver.id))
+            await session.commit()
+
+    assert run.status == WorkflowRunStatus.PENDING
+    assert run.started_by_user_id == approver.id
+    assert run.config_json is not None
+    assert run.config_json["model"] == "openai:gpt-6.1-sol"
+
+
+@pytest.mark.asyncio
+async def test_an_initial_state_is_stored_on_the_new_run(project_id):
+    config = get_config_type(REVIEW_ASSISTANT).model_validate(
+        {"project_id": project_id, "outputs": ["reviewer_response_memos"]}
+    )
+    state = {"type": REVIEW_ASSISTANT.value, "config": config.model_dump(mode="json")}
+    start = await start_or_join_run(
+        RunRequest(
+            config=config,  # type: ignore[arg-type]  # one of the WorkflowConfig union
+            revision=1,
+            started_by=await _owner(project_id),
+            initial_state=state,
+        ),
+        gated=False,
+    )
+
+    async with get_async_db_session() as session:
+        stored = await session.scalar(
+            select(col(WorkflowRun.state_json)).where(
+                col(WorkflowRun.id) == uuid.UUID(start.run_id)
+            )
+        )
+    assert stored == state
+
+
+async def _is_sql_null(run_id: uuid.UUID, column: Any) -> bool:
+    async with get_async_db_session() as session:
+        found = await session.scalar(
+            select(col(WorkflowRun.id)).where(
+                col(WorkflowRun.id) == run_id, column.is_(null())
+            )
+        )
+    return found is not None
+
+
+@pytest.mark.asyncio
+async def test_a_start_without_an_initial_state_leaves_it_sql_null(project_id):
+    start = await _start(project_id)
+
+    assert await _is_sql_null(uuid.UUID(start.run_id), col(WorkflowRun.state_json))
+
+
+@pytest.mark.asyncio
+async def test_a_run_created_without_a_config_stores_sql_null(project_id):
+    """Not JSON null, which IS NULL would miss."""
+    run = WorkflowRun(
+        id=uuid.uuid4(),
+        project_id=uuid.UUID(project_id),
+        type=ABBREVIATIONS,
+        langgraph_thread_id=str(uuid.uuid4()),
+        status=WorkflowRunStatus.COMPLETED,
+        revision=1,
+        config_json=None,
+    )
+    run_id = run.id
+    async with get_async_db_session() as session:
+        session.add(run)
+        await session.commit()
+
+    assert await _is_sql_null(run_id, col(WorkflowRun.config_json))

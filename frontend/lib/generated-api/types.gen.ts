@@ -5959,6 +5959,20 @@ export type WorkflowRun = {
   state_json?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Started By User Id
+   *
+   * Whose API key and traces the run uses: the user who started it, or who released it from AWAITING_APPROVAL.
+   */
+  started_by_user_id?: string | null;
+  /**
+   * Config Json
+   *
+   * The run's WorkflowConfig, for the config class of `type`.
+   */
+  config_json?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /**
@@ -6019,7 +6033,8 @@ export type WorkflowRunFailureReason = (typeof WorkflowRunFailureReason)[keyof t
  * WorkflowRunPublic
  *
  * A workflow run as exposed in project responses: every column of
- * ``WorkflowRun`` except ``state_json``.
+ * ``WorkflowRun`` except ``state_json``, ``config_json`` and
+ * ``started_by_user_id``.
  *
  * Responses that embed a run also carry its hydrated ``state``, so the raw
  * JSON would only duplicate it (1.5 MB each on a fully analysed project).

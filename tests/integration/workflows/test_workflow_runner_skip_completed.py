@@ -11,7 +11,7 @@ from lib.api.services.workflow_runner import start_multiple_workflow_runs
 from lib.models.project import AccessLevel
 from lib.models.user import User
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus, WorkflowRunType
-from lib.services.workflow_runs.start import RunStart
+from lib.services.workflow_runs.start import RunRequest, RunStart
 from lib.workflows.registry import get_config_type
 
 
@@ -41,12 +41,12 @@ def create_run(
     )
 
 
-async def _created_run(project_id, workflow_type, revision, *, model, gated):
+async def _created_run(request: RunRequest, *, gated: bool) -> RunStart:
     return RunStart(
         run_id=str(uuid4()),
         thread_id=str(uuid4()),
         status=WorkflowRunStatus.PENDING,
-        model=model,
+        model=request.config.model,
         schedule=True,
         created=True,
     )
@@ -54,7 +54,7 @@ async def _created_run(project_id, workflow_type, revision, *, model, gated):
 
 def _started_types(mock_create) -> set[WorkflowRunType]:
     """The types start_or_join_run was asked to create or join."""
-    return {call.args[1] for call in mock_create.call_args_list}
+    return {call.args[0].config.type for call in mock_create.call_args_list}
 
 
 def create_mock_config(project_id: str, workflow_type: WorkflowRunType):

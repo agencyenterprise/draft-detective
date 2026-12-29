@@ -1,8 +1,8 @@
 """The Review Assistant endpoints: the access they demand and the order of the steps.
 
 Starting a request needs write access and documents that belong to the
-project, and both are checked before a run starts. A started run gets its
-request recorded straight away. Listing needs only read access. The services
+project, and both are checked before a run starts. A started run is created
+with its request in its state. Listing needs only read access. The services
 have their own tests, so here they are stubbed and only the routing is under test.
 """
 
@@ -19,6 +19,7 @@ from lib.api.routers import review_assistant
 from lib.models.project import AccessLevel
 from lib.models.user import User, UserRole
 from lib.workflows.models import WorkflowRunType
+from lib.workflows.review_assistant.state import ReviewAssistantState
 
 CALLER = uuid.uuid4()
 PROJECT = str(uuid.uuid4())
@@ -50,7 +51,6 @@ def steps(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         "get_project_access": AsyncMock(return_value=(MagicMock(), AccessLevel.WRITE)),
         "assert_project_files": AsyncMock(),
         "start_workflow_run": AsyncMock(return_value=RUN),
-        "record_request": AsyncMock(),
         "list_review_assistant_requests": AsyncMock(return_value=[]),
     }
     for name, stub in stubs.items():
@@ -66,7 +66,7 @@ def _start(
     return _client().post(PATH, json=body)
 
 
-def test_a_request_starts_with_its_repeats_dropped_and_is_recorded_on_its_run(
+def test_a_request_starts_with_its_repeats_dropped_and_its_request_in_its_state(
     steps: MagicMock,
 ) -> None:
     response = _start(files=["f1", "f2", "f1"], outputs=[MEMOS, SUMMARY, MEMOS])
@@ -82,14 +82,14 @@ def test_a_request_starts_with_its_repeats_dropped_and_is_recorded_on_its_run(
         "get_project_access",
         "assert_project_files",
         "start_workflow_run",
-        "record_request",
     ]
     config = steps.start_workflow_run.await_args.kwargs["config"]
     assert (config.project_id, config.input_file_ids) == (PROJECT, ["f1", "f2"])
     assert [o.value for o in config.outputs] == [MEMOS, SUMMARY]
     assert steps.start_workflow_run.await_args.kwargs["user"].id == CALLER
     steps.assert_project_files.assert_awaited_once_with(PROJECT, ["f1", "f2"])
-    steps.record_request.assert_awaited_once_with(RUN, config)
+    state = steps.start_workflow_run.await_args.kwargs["initial_state"]
+    assert ReviewAssistantState.model_validate(state).config == config
 
 
 def test_starting_a_request_needs_write_access(steps: MagicMock) -> None:
@@ -113,7 +113,6 @@ def test_documents_outside_the_project_stop_the_run_before_it_starts(
 
     assert response.status_code == 400
     steps.start_workflow_run.assert_not_awaited()
-    steps.record_request.assert_not_awaited()
 
 
 @pytest.mark.parametrize(

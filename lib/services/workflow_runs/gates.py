@@ -136,18 +136,23 @@ async def get_runs_awaiting_approval(
         return list((await session.execute(stmt)).scalars().all())
 
 
-async def claim_run_awaiting_approval(run_id: str) -> bool:
+async def claim_run_awaiting_approval(run_id: str, released_by: uuid.UUID) -> bool:
     """Move one run from AWAITING_APPROVAL to PENDING, if it is still waiting.
 
     Returns whether this call moved it. False means a concurrent approval
     already released it (and scheduled it), or it was cancelled meanwhile; the
     caller must not schedule it then.
     """
-    return bool(await _move_awaiting_runs_to_pending([uuid.UUID(run_id)]))
+    return bool(await _move_awaiting_runs_to_pending([uuid.UUID(run_id)], released_by))
 
 
-async def _move_awaiting_runs_to_pending(run_ids: list[uuid.UUID]) -> list[uuid.UUID]:
-    """Conditionally move runs to PENDING and return the ids this call moved."""
+async def _move_awaiting_runs_to_pending(
+    run_ids: list[uuid.UUID], released_by: uuid.UUID
+) -> list[uuid.UUID]:
+    """Conditionally move runs to PENDING and return the ids this call moved.
+
+    The releasing user becomes the one the run runs for (its API key and traces).
+    """
     async with get_async_db_session() as session:
         stmt = (
             update(WorkflowRun)
@@ -159,7 +164,7 @@ async def _move_awaiting_runs_to_pending(run_ids: list[uuid.UUID]) -> list[uuid.
                     col(WorkflowRun.status) == WorkflowRunStatus.AWAITING_APPROVAL,
                 )
             )
-            .values(status=WorkflowRunStatus.PENDING)
+            .values(status=WorkflowRunStatus.PENDING, started_by_user_id=released_by)
             .returning(col(WorkflowRun.id))
         )
         moved_ids = list((await session.execute(stmt)).scalars().all())
@@ -168,7 +173,7 @@ async def _move_awaiting_runs_to_pending(run_ids: list[uuid.UUID]) -> list[uuid.
 
 
 async def release_runs_awaiting_approval(
-    project_id: str, revision: int
+    project_id: str, revision: int, released_by: uuid.UUID
 ) -> list[WorkflowRun]:
     """Move every run awaiting approval whose gates are all satisfied to PENDING.
 
@@ -184,7 +189,7 @@ async def release_runs_awaiting_approval(
     if not candidates:
         return []
 
-    released_ids = await _move_awaiting_runs_to_pending(list(candidates))
+    released_ids = await _move_awaiting_runs_to_pending(list(candidates), released_by)
 
     released: list[WorkflowRun] = []
     for run_id in released_ids:
