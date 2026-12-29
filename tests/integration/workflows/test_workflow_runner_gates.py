@@ -133,7 +133,7 @@ class Harness:
     async def _get_run(self, project_id, workflow_type, **kwargs):
         return self.existing.get(workflow_type)
 
-    def _config(self, project, workflow_type, openai_api_key=None, model=None):
+    def _config(self, project, workflow_type, model=None):
         return get_config_type(workflow_type)(
             project_id=str(self.project.id), model=model
         )

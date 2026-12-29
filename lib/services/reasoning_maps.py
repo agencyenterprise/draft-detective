@@ -140,8 +140,7 @@ async def source_hash(project: Project) -> str:
 
 
 def same_request(a: ReasoningMapConfig, b: ReasoningMapConfig) -> bool:
-    # The runner replaces the key with a redaction marker before persisting.
-    ignored = {"report_thread_id", "openai_api_key"}
+    ignored = {"report_thread_id"}
     return a.model_dump(exclude=ignored) == b.model_dump(exclude=ignored)
 
 

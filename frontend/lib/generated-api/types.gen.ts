@@ -121,12 +121,6 @@ export type AbbreviationScanV2Config = {
    */
   project_id: string;
   /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
-  /**
    * Publication Date
    *
    * Publication date of the document (YYYY-MM-DD format)
@@ -249,12 +243,6 @@ export type AboutThisGerConfig = {
    * The ID of the project that this workflow run should be associated with
    */
   project_id: string;
-  /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
   /**
    * Publication Date
    *
@@ -1604,12 +1592,6 @@ export type ClaimReferenceValidationV2Config = {
    */
   project_id: string;
   /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
-  /**
    * Publication Date
    *
    * Publication date of the document (YYYY-MM-DD format)
@@ -2160,12 +2142,6 @@ export type DocumentProcessingWorkflowConfig = {
    */
   project_id: string;
   /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
-  /**
    * Publication Date
    *
    * Publication date of the document (YYYY-MM-DD format)
@@ -2232,12 +2208,6 @@ export type DocumentSummarizationWorkflowConfig = {
    * The ID of the project that this workflow run should be associated with
    */
   project_id: string;
-  /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
   /**
    * Publication Date
    *
@@ -4181,12 +4151,6 @@ export type ReasoningMapConfig = {
    */
   project_id: string;
   /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
-  /**
    * Publication Date
    *
    * Publication date of the document (YYYY-MM-DD format)
@@ -4380,12 +4344,6 @@ export type ReferenceDownloaderWorkflowConfig = {
    */
   project_id: string;
   /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
-  /**
    * Publication Date
    *
    * Publication date of the document (YYYY-MM-DD format)
@@ -4421,12 +4379,6 @@ export type ReferenceExtractionConfig = {
    * The ID of the project that this workflow run should be associated with
    */
   project_id: string;
-  /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
   /**
    * Publication Date
    *
@@ -4639,12 +4591,6 @@ export type ReferenceFileMatchingConfig = {
    */
   project_id: string;
   /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
-  /**
    * Publication Date
    *
    * Publication date of the document (YYYY-MM-DD format)
@@ -4818,12 +4764,6 @@ export type ReferenceValidationV2WorkflowConfig = {
    */
   project_id: string;
   /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
-  /**
    * Publication Date
    *
    * Publication date of the document (YYYY-MM-DD format)
@@ -4901,12 +4841,6 @@ export type ReviewAssistantConfig = {
    * The ID of the project that this workflow run should be associated with
    */
   project_id: string;
-  /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
   /**
    * Publication Date
    *
@@ -5095,12 +5029,6 @@ export type Reviewer2Config = {
    * The ID of the project that this workflow run should be associated with
    */
   project_id: string;
-  /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
   /**
    * Publication Date
    *
@@ -5335,12 +5263,6 @@ export type SimpleDeepAgentConfig = {
    */
   project_id: string;
   /**
-   * Openai Api Key
-   *
-   * The OpenAI API key to use for this workflow execution
-   */
-  openai_api_key?: string | null;
-  /**
    * Publication Date
    *
    * Publication date of the document (YYYY-MM-DD format)
@@ -5406,10 +5328,6 @@ export type StartMultipleWorkflowsRequest = {
    * Workflow Types
    */
   workflow_types: Array<WorkflowRunType>;
-  /**
-   * Openai Api Key
-   */
-  openai_api_key?: string | null;
   /**
    * Model
    *

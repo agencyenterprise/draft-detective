@@ -164,10 +164,10 @@ def test_web_search_is_refused_for_a_provider_without_a_declaration(provider: st
 
 def test_create_context_resolves_the_configured_model():
     config = MagicMock()
-    config.openai_api_key = "sk-test"
     config.project_id = "test-project"
     config.model = "openai:gpt-6.1-sol"
     with (
+        patch("lib.workflows.runner.env_config.OPENAI_API_KEY", "sk-test"),
         patch("lib.workflows.runner.VectorStoreService", return_value=None),
         patch(
             "lib.workflows.runner.FileArtifactsService",

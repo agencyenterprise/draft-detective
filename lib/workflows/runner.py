@@ -146,9 +146,6 @@ async def run_workflow_from_config(
         config, workflow_run_id=workflow_run_id, user=user, revision=revision
     )
 
-    # Redact the OpenAI API key from the config so it doesn't get saved in the state
-    config.openai_api_key = "[REDACTED]"
-
     # The run may already be RUNNING (it claimed the same-type queue), so it
     # beats while it prepares; graph nodes take over the heartbeat after this.
     async with heartbeat_while_preparing(workflow_run_id):
@@ -403,17 +400,18 @@ def create_context(
     """
     Create workflow context.
 
-    Key resolution: per-request key > user's stored key > server env var.
+    Key resolution: the user's stored key > the server's (OPENAI_API_KEY).
     Each workflow's config class declares whether it requires an API key via requires_api_key().
     Workflows that don't use LLMs (data manipulation only) can return False.
     """
     user_stored_key = get_user_decrypted_api_key(user) if user else None
-    openai_api_key = (
-        config.openai_api_key or user_stored_key or env_config.OPENAI_API_KEY
-    )
+    openai_api_key = user_stored_key or env_config.OPENAI_API_KEY
 
     if not openai_api_key and config.requires_api_key():
-        raise ValueError("No OpenAI API key found in config or environment variables")
+        raise ValueError(
+            "No OpenAI API key specified: the user who started the run has none in "
+            "their settings, and the server has no OPENAI_API_KEY"
+        )
 
     # Only initialize vector store if we have an API key (needed for embeddings)
     vector_store = (

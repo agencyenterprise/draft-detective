@@ -425,9 +425,6 @@ async def start_workflow_types(project_id: str, workflow_types: list[str]) -> No
         "project_id": project_id,
         "workflow_types": workflow_types,
     }
-    openai_api_key = os.environ.get("EVAL_API_OPENAI_API_KEY")
-    if openai_api_key:
-        payload["openai_api_key"] = openai_api_key
     model = requested_model()
     if model:
         payload["model"] = model

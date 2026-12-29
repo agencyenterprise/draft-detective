@@ -24,7 +24,6 @@ class StartMultipleWorkflowsRequest(BaseModel):
 
     project_id: str
     workflow_types: list[WorkflowRunType]
-    openai_api_key: str | None = None
     model: str | None = Field(
         default=None,
         description=(
