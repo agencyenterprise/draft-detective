@@ -38,14 +38,14 @@ def _create_context(
 )
 def test_the_users_key_wins_over_the_servers(
     user_key: str | None, server_key: str | None, expected: str
-):
+) -> None:
     assert _create_context(user_key, server_key).openai_api_key == expected
 
 
-def test_a_run_that_needs_a_key_fails_without_one():
+def test_a_run_that_needs_a_key_fails_without_one() -> None:
     with pytest.raises(ValueError, match="No OpenAI API key specified"):
         _create_context(None, None)
 
 
-def test_a_run_that_needs_no_key_starts_without_one():
+def test_a_run_that_needs_no_key_starts_without_one() -> None:
     assert _create_context(None, None, requires_key=False).openai_api_key is None
