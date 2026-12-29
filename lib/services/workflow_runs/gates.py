@@ -195,6 +195,7 @@ async def release_runs_awaiting_approval(
     for run_id in released_ids:
         run = candidates[run_id]
         run.status = WorkflowRunStatus.PENDING
+        run.started_by_user_id = released_by
         released.append(run)
     if released:
         logger.info(

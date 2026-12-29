@@ -464,7 +464,9 @@ async def test_a_released_run_keeps_its_config_and_runs_for_whoever_released_it(
         await session.commit()
     try:
         await approve_gate(project_id, 1, WorkflowGate.REFERENCE_REVIEW)
-        await release_runs_awaiting_approval(project_id, 1, released_by=approver.id)
+        [released] = await release_runs_awaiting_approval(
+            project_id, 1, released_by=approver.id
+        )
         run = await _row(parked.run_id)
     finally:
         async with get_async_db_session() as session:
@@ -472,7 +474,7 @@ async def test_a_released_run_keeps_its_config_and_runs_for_whoever_released_it(
             await session.commit()
 
     assert run.status == WorkflowRunStatus.PENDING
-    assert run.started_by_user_id == approver.id
+    assert run.started_by_user_id == released.started_by_user_id == approver.id
     assert run.config_json is not None
     assert run.config_json["model"] == "openai:gpt-6.1-sol"
 
