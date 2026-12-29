@@ -272,11 +272,16 @@ async def test_release_moves_awaiting_runs_to_pending_once_approved(seeder):
     )
 
     # Nothing approved yet: the run keeps waiting.
-    assert await release_runs_awaiting_approval(str(project.id), 1) == []
+    assert (
+        await release_runs_awaiting_approval(str(project.id), 1, released_by=user.id)
+        == []
+    )
     assert await _status_of(awaiting_id) == WorkflowRunStatus.AWAITING_APPROVAL
 
     await approve_gate(str(project.id), 1, WorkflowGate.REFERENCE_REVIEW, user.id)
-    released = await release_runs_awaiting_approval(str(project.id), 1)
+    released = await release_runs_awaiting_approval(
+        str(project.id), 1, released_by=user.id
+    )
 
     assert [r.id for r in released] == [awaiting_id]
     assert released[0].status == WorkflowRunStatus.PENDING
@@ -306,7 +311,9 @@ async def test_release_leaves_other_revisions_and_non_awaiting_runs_alone(seeder
     )
 
     await approve_gate(str(project.id), 1, WorkflowGate.REFERENCE_REVIEW, user.id)
-    released = await release_runs_awaiting_approval(str(project.id), 1)
+    released = await release_runs_awaiting_approval(
+        str(project.id), 1, released_by=user.id
+    )
 
     assert [r.id for r in released] == [rev1_awaiting]
     assert await _status_of(rev1_awaiting) == WorkflowRunStatus.PENDING
@@ -331,8 +338,12 @@ async def test_release_is_a_no_op_when_run_twice(seeder):
     )
     await approve_gate(str(project.id), 1, WorkflowGate.REFERENCE_REVIEW, user.id)
 
-    first = await release_runs_awaiting_approval(str(project.id), 1)
-    second = await release_runs_awaiting_approval(str(project.id), 1)
+    first = await release_runs_awaiting_approval(
+        str(project.id), 1, released_by=user.id
+    )
+    second = await release_runs_awaiting_approval(
+        str(project.id), 1, released_by=user.id
+    )
 
     assert len(first) == 1
     assert second == []
@@ -353,12 +364,15 @@ async def test_claim_moves_one_awaiting_run_to_pending_exactly_once(seeder):
         ],
     )
 
-    assert await claim_run_awaiting_approval(str(awaiting_id)) is True
+    assert await claim_run_awaiting_approval(str(awaiting_id), user.id) is True
     assert await _status_of(awaiting_id) == WorkflowRunStatus.PENDING
     # A second claimant (or a batch release) finds nothing left to move.
-    assert await claim_run_awaiting_approval(str(awaiting_id)) is False
+    assert await claim_run_awaiting_approval(str(awaiting_id), user.id) is False
     await approve_gate(str(project.id), 1, WorkflowGate.REFERENCE_REVIEW, user.id)
-    assert await release_runs_awaiting_approval(str(project.id), 1) == []
+    assert (
+        await release_runs_awaiting_approval(str(project.id), 1, released_by=user.id)
+        == []
+    )
 
 
 @pytest.mark.asyncio
@@ -381,10 +395,10 @@ async def test_claim_loses_to_a_batch_release_and_to_a_cancel(seeder):
         ],
     )
     await approve_gate(str(project.id), 1, WorkflowGate.REFERENCE_REVIEW, user.id)
-    await release_runs_awaiting_approval(str(project.id), 1)
+    await release_runs_awaiting_approval(str(project.id), 1, released_by=user.id)
 
-    assert await claim_run_awaiting_approval(str(released_id)) is False
-    assert await claim_run_awaiting_approval(str(cancelled_id)) is False
+    assert await claim_run_awaiting_approval(str(released_id), user.id) is False
+    assert await claim_run_awaiting_approval(str(cancelled_id), user.id) is False
     assert await _status_of(cancelled_id) == WorkflowRunStatus.CANCELLED
 
 
@@ -422,7 +436,9 @@ async def test_batch_release_is_not_reaped_as_a_stale_pending_run(seeder):
     run_id = await _park_long_ago(seeder, project)
 
     await approve_gate(str(project.id), 1, WorkflowGate.REFERENCE_REVIEW, user.id)
-    released = await release_runs_awaiting_approval(str(project.id), 1)
+    released = await release_runs_awaiting_approval(
+        str(project.id), 1, released_by=user.id
+    )
 
     assert [r.id for r in released] == [run_id]
     assert run_id not in {
@@ -454,7 +470,7 @@ async def test_claimed_run_is_not_reaped_as_a_stale_pending_run(seeder):
     project = await seeder.project(user)
     run_id = await _park_long_ago(seeder, project)
 
-    assert await claim_run_awaiting_approval(str(run_id)) is True
+    assert await claim_run_awaiting_approval(str(run_id), user.id) is True
 
     assert run_id not in {
         r.id for r in await _find_stuck_runs(60.0, PENDING_GRACE_SECONDS)

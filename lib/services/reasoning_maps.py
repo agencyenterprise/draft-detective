@@ -145,7 +145,11 @@ def same_request(a: ReasoningMapConfig, b: ReasoningMapConfig) -> bool:
 
 
 async def reserve(
-    project: Project, config: ReasoningMapConfig, regenerate: bool
+    project: Project,
+    config: ReasoningMapConfig,
+    regenerate: bool,
+    *,
+    started_by: uuid.UUID,
 ) -> tuple[WorkflowRun, bool]:
     """Hold the project row through matching and insertion. All map starts pass here."""
     state = col(WorkflowRun.state_json)
@@ -193,6 +197,8 @@ async def reserve(
             status=WorkflowRunStatus.PENDING,
             langgraph_thread_id=str(uuid.uuid4()),
             state_json=ReasoningMapState(config=config).model_dump(mode="json"),
+            started_by_user_id=started_by,
+            config_json=config.model_dump(mode="json"),
         )
         session.add(run)
         await session.commit()

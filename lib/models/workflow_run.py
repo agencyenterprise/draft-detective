@@ -193,6 +193,26 @@ class WorkflowRun(SQLModel, table=True):
             "the WorkflowState subclass for `type`."
         ),
     )
+    # What a separate process would need to run the row, written when the run is
+    # created (lib.services.workflow_runs.start). Null on older runs.
+    started_by_user_id: uuid.UUID | None = Field(
+        sa_column=Column(
+            UUID(as_uuid=True),
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        default=None,
+        description=(
+            "Whose API key and traces the run uses: the user who started it, or "
+            "who released it from AWAITING_APPROVAL."
+        ),
+    )
+    config_json: dict[str, Any] | None = Field(
+        # None is SQL NULL, not JSON null, so IS NULL finds the runs without one.
+        sa_column=Column(JSONB(none_as_null=True), nullable=True),
+        default=None,
+        description="The run's WorkflowConfig, for the config class of `type`.",
+    )
 
     @field_validator("type", mode="before")
     @classmethod
@@ -224,7 +244,8 @@ def _coerce_type_to_enum(v: Any):
 
 class WorkflowRunPublic(BaseModel):
     """A workflow run as exposed in project responses: every column of
-    ``WorkflowRun`` except ``state_json``.
+    ``WorkflowRun`` except ``state_json``, ``config_json`` and
+    ``started_by_user_id``.
 
     Responses that embed a run also carry its hydrated ``state``, so the raw
     JSON would only duplicate it (1.5 MB each on a fully analysed project).

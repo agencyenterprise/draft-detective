@@ -11,10 +11,14 @@ and every later start joins that one.
 A waiting run is scheduled exactly once: by the start that created it PENDING,
 or by whoever moves it from AWAITING_APPROVAL to PENDING, which is one
 conditional update that only one caller wins.
+
+The row records the run's config and the user it runs for (``config_json``,
+``started_by_user_id``).
 """
 
 import logging
 import uuid
+from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -27,6 +31,7 @@ from lib.models.workflow_run import (
     WorkflowRun,
     WorkflowRunStatus,
 )
+from lib.services.text.sanitization import sanitize_for_postgres
 from lib.services.workflow_runs.gates import (
     claim_run_awaiting_approval,
     get_unsatisfied_gates,
@@ -34,6 +39,7 @@ from lib.services.workflow_runs.gates import (
 from lib.services.workflow_runs.service import get_workflow_run_status
 from lib.workflows.models import WorkflowRunType
 from lib.workflows.registry import get_workflow_manifest
+from lib.workflows.workflow_types import WorkflowConfig
 
 logger = logging.getLogger(__name__)
 
@@ -58,54 +64,53 @@ class RunStart(BaseModel):
     created: bool
 
 
-async def start_or_join_run(
-    project_id: str,
-    workflow_type: WorkflowRunType,
-    revision: int,
-    *,
-    model: str | None,
-    gated: bool,
-) -> RunStart:
+class RunRequest(BaseModel):
+    """What a start asks for: the config to run, on which revision, for whom."""
+
+    config: WorkflowConfig
+    revision: int
+    started_by: uuid.UUID
+    # A state to store on a new run straight away, before the runner writes its
+    # own: the Review Assistant keeps its request there for its list.
+    initial_state: dict[str, Any] | None = None
+
+
+async def start_or_join_run(request: RunRequest, *, gated: bool) -> RunStart:
     """Create the waiting run of this type, or join the one that exists.
 
     ``gated`` says whether an unapproved gate holds the workflow back: the run
     is then parked in AWAITING_APPROVAL. Ungated, a joined AWAITING_APPROVAL
     run is released to PENDING, and scheduled by this start if it wins the
-    move.
+    move. A joined run's row keeps the config and model it was created with.
     """
     for _ in range(MAX_START_ATTEMPTS):
-        start = await _attempt(project_id, workflow_type, revision, model, gated)
+        start = await _attempt(request, gated)
         if start is not None:
             return start
     raise RuntimeError(
-        f"Could not create or join a {workflow_type.value} run for project "
-        f"{project_id} revision {revision}"
+        f"Could not create or join a {request.config.type.value} run for project "
+        f"{request.config.project_id} revision {request.revision}"
     )
 
 
-async def _attempt(
-    project_id: str,
-    workflow_type: WorkflowRunType,
-    revision: int,
-    model: str | None,
-    gated: bool,
-) -> RunStart | None:
+async def _attempt(request: RunRequest, gated: bool) -> RunStart | None:
     status = WorkflowRunStatus.AWAITING_APPROVAL if gated else WorkflowRunStatus.PENDING
-    created = await _insert_waiting_run(
-        project_id, workflow_type, revision, status, model
-    )
+    created = await _insert_waiting_run(request, status)
     if created is not None:
         if gated:
-            return await _release_if_gate_approved_meanwhile(created)
+            return await _release_if_gate_approved_meanwhile(
+                created, request.started_by
+            )
         return _start_of(created, schedule=True, created=True)
 
-    waiting = await get_waiting_run(project_id, workflow_type, revision)
+    config = request.config
+    waiting = await get_waiting_run(config.project_id, config.type, request.revision)
     if waiting is None:
         return None  # It left the slot after our insert: try again.
     if waiting.status == WorkflowRunStatus.PENDING or gated:
         return _start_of(waiting, schedule=False, created=False)
     # Parked behind a gate that is approved by now: release it here.
-    if await claim_run_awaiting_approval(str(waiting.id)):
+    if await claim_run_awaiting_approval(str(waiting.id), request.started_by):
         waiting.status = WorkflowRunStatus.PENDING
         return _start_of(waiting, schedule=True, created=False)
     # A concurrent approval released it (it may be running or done by now):
@@ -117,7 +122,9 @@ async def _attempt(
     return _start_of(waiting, schedule=False, created=False)
 
 
-async def _release_if_gate_approved_meanwhile(run: WorkflowRun) -> RunStart:
+async def _release_if_gate_approved_meanwhile(
+    run: WorkflowRun, released_by: uuid.UUID
+) -> RunStart:
     """Close the race with a gate approval that read the waiting runs before
     this one was inserted: whichever of the two looks last releases it, and the
     conditional move lets only one of them schedule it."""
@@ -126,7 +133,7 @@ async def _release_if_gate_approved_meanwhile(run: WorkflowRun) -> RunStart:
     )
     if still_gated:
         return _start_of(run, schedule=False, created=True)
-    if await claim_run_awaiting_approval(str(run.id)):
+    if await claim_run_awaiting_approval(str(run.id), released_by):
         run.status = WorkflowRunStatus.PENDING
         return _start_of(run, schedule=True, created=True)
     # The approval released it first (or a cancel ended it): report where it
@@ -138,11 +145,7 @@ async def _release_if_gate_approved_meanwhile(run: WorkflowRun) -> RunStart:
 
 
 async def _insert_waiting_run(
-    project_id: str,
-    workflow_type: WorkflowRunType,
-    revision: int,
-    status: WorkflowRunStatus,
-    model: str | None,
+    request: RunRequest, status: WorkflowRunStatus
 ) -> WorkflowRun | None:
     """Insert the run, or return None when a waiting run already holds the slot.
 
@@ -150,17 +153,27 @@ async def _insert_waiting_run(
     forward via prior_self_state (read at execution time in the runner)
     instead of thread reuse.
     """
+    config = request.config
+    # Left out when there is none: an explicit None would store JSON null.
+    initial = (
+        {"state_json": sanitize_for_postgres(request.initial_state)}
+        if request.initial_state is not None
+        else {}
+    )
     stmt = (
         pg_insert(WorkflowRun)
         .values(
             id=uuid.uuid4(),
-            project_id=uuid.UUID(project_id),
-            type=workflow_type.value,
+            project_id=uuid.UUID(config.project_id),
+            type=config.type.value,
             langgraph_thread_id=str(uuid.uuid4()),
             status=status,
-            revision=revision,
-            model=model,
-            independent_run=get_workflow_manifest(workflow_type).independent_runs,
+            revision=request.revision,
+            model=config.model,
+            independent_run=get_workflow_manifest(config.type).independent_runs,
+            started_by_user_id=request.started_by,
+            config_json=sanitize_for_postgres(config.model_dump(mode="json")),
+            **initial,
         )
         .on_conflict_do_nothing()
         .returning(WorkflowRun)

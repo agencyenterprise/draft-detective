@@ -144,7 +144,12 @@ async def test_unbound_report_cannot_clear_old_work(
 @pytest.mark.asyncio
 async def test_map_history_does_not_change_project_list(user: User) -> None:
     project = await ready_project(user, ProjectKind.REVIEW)
-    await reserve(project, ReasoningMapConfig(project_id=str(project.id)), False)
+    await reserve(
+        project,
+        ReasoningMapConfig(project_id=str(project.id)),
+        False,
+        started_by=user.id,
+    )
     [row] = (await get_user_projects(user)).items
     assert [r.type for r in row.workflow_runs] == [WorkflowRunType.DOCUMENT_PROCESSING]
     assert len(await history(project.id, 1)) == 1

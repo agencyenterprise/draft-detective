@@ -10,6 +10,7 @@ rules are ``lib/services/workflow_runs/``. See docs/workflow-runs.md.
 
 import asyncio
 import logging
+from typing import Any
 
 from fastapi import BackgroundTasks, HTTPException
 from pydantic import BaseModel
@@ -39,7 +40,7 @@ from lib.services.workflow_runs.service import (
     get_project_workflow_run_by_type,
     get_workflow_run_status,
 )
-from lib.services.workflow_runs.start import start_or_join_run
+from lib.services.workflow_runs.start import RunRequest, start_or_join_run
 from lib.workflows.config_factory import create_workflow_config
 from lib.workflows.dependency_resolver import resolve_workflow_dependencies
 from lib.workflows.models import WorkflowGate
@@ -355,11 +356,9 @@ async def _prepare_workflow_items(
                 approved_gates.add(gate)
             unsatisfied_gates = []
 
+        config = create_workflow_config(project, workflow_type, model=request.model)
         start = await start_or_join_run(
-            request.project_id,
-            workflow_type,
-            revision,
-            model=request.model,
+            RunRequest(config=config, revision=revision, started_by=user.id),
             gated=bool(unsatisfied_gates),
         )
         workflow_run_ids.append(start.run_id)
@@ -377,7 +376,7 @@ async def _prepare_workflow_items(
 
         auto_run_items.append(
             AutoRunWorkflowItem(
-                config=create_workflow_config(project, workflow_type, start.model),
+                config=config.model_copy(update={"model": start.model}),
                 thread_id=start.thread_id,
                 workflow_run_id=start.run_id,
             )
@@ -395,8 +394,12 @@ async def _prepare_workflow_items(
 
 
 async def start_workflow_run(
-    config: WorkflowConfig, user: User, background_tasks: BackgroundTasks
-):
+    config: WorkflowConfig,
+    user: User,
+    background_tasks: BackgroundTasks,
+    *,
+    initial_state: dict[str, Any] | None = None,
+) -> str:
     """
     Start a workflow run: create a PENDING run and add a background task that
     runs it with the dependency check. A workflow held behind an unapproved
@@ -413,6 +416,7 @@ async def start_workflow_run(
         config: The workflow config to run
         user: The user running the workflow
         background_tasks: The background tasks to run the workflow in
+        initial_state: A state to store on a new run straight away
 
     Returns:
         The ID of the run that serves this start
@@ -437,10 +441,12 @@ async def start_workflow_run(
         config.project_id, revision, config.type
     )
     start = await start_or_join_run(
-        config.project_id,
-        config.type,
-        revision,
-        model=config.model,
+        RunRequest(
+            config=config,
+            revision=revision,
+            started_by=user.id,
+            initial_state=initial_state,
+        ),
         gated=bool(unsatisfied_gates),
     )
     if start.status == WorkflowRunStatus.AWAITING_APPROVAL:
@@ -649,7 +655,9 @@ async def approve_project_gate(
     revision = project.current_revision
 
     await approve_gate(project_id, revision, gate, approved_by_user_id=user.id)
-    released_runs = await release_runs_awaiting_approval(project_id, revision)
+    released_runs = await release_runs_awaiting_approval(
+        project_id, revision, released_by=user.id
+    )
 
     # Configs are rebuilt from the project, except the model override, which is
     # kept on the run for exactly this.

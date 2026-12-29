@@ -27,7 +27,7 @@ from lib.api.services.workflow_runner import (
 from lib.models.project import AccessLevel
 from lib.models.user import User
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus, WorkflowRunType
-from lib.services.workflow_runs.start import RunStart
+from lib.services.workflow_runs.start import RunRequest, RunStart
 from lib.workflows.claim_reference_validation_v2.state import (
     ClaimReferenceValidationV2Config,
 )
@@ -112,9 +112,8 @@ class Harness:
     async def _approve(self, project_id, revision, gate, approved_by_user_id=None):
         self.approved.add(gate)
 
-    async def _start_or_join(
-        self, project_id, workflow_type, revision, *, model, gated
-    ):
+    async def _start_or_join(self, request: RunRequest, *, gated: bool) -> RunStart:
+        workflow_type, model = request.config.type, request.config.model
         if workflow_type in self.joins:
             return self.joins[workflow_type]
         status = (
@@ -603,7 +602,7 @@ async def test_approve_project_gate_schedules_released_runs():
     approve.assert_awaited_once_with(
         str(project.id), 1, WorkflowGate.REFERENCE_REVIEW, approved_by_user_id=user.id
     )
-    release.assert_awaited_once_with(str(project.id), 1)
+    release.assert_awaited_once_with(str(project.id), 1, released_by=user.id)
     assert run_ids == [str(released.id)]
     assert len(background_tasks.tasks) == 1
     (item,) = _scheduled_items(background_tasks)
