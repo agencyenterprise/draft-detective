@@ -83,7 +83,6 @@ async def run_workflow_with_mocks(
     request = StartMultipleWorkflowsRequest(
         project_id=project_id_str,
         workflow_types=[test_context["workflow_type"]],
-        openai_api_key="test-api-key",
     )
 
     runs = {
@@ -96,7 +95,7 @@ async def run_workflow_with_mocks(
     async def mock_get_run(proj_id, workflow_type, **kwargs):
         return runs.get(workflow_type, None)
 
-    def mock_config_factory(project, workflow_type, openai_api_key=None, model=None):
+    def mock_config_factory(project, workflow_type, model=None):
         return create_mock_config(project_id_str, workflow_type)
 
     # Create a mock project object
@@ -105,6 +104,10 @@ async def run_workflow_with_mocks(
     mock_project.current_revision = 1
 
     with (
+        patch(
+            "lib.api.services.workflow_runner.env_config.OPENAI_API_KEY",
+            "test-api-key",
+        ),
         patch(
             "lib.api.services.workflow_runner.get_project_access",
             new=AsyncMock(return_value=(mock_project, AccessLevel.WRITE)),

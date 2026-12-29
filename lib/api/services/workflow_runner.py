@@ -116,16 +116,14 @@ class WorkflowGateRequiredError(Exception):
 logger = logging.getLogger(__name__)
 
 
-def _assert_api_key_available(
-    user: User, request_key: str | None, requires_key: bool
-) -> None:
-    """Raise HTTP 422 when a workflow needs an API key but none is configured."""
+def _assert_api_key_available(user: User, requires_key: bool) -> None:
+    """Raise HTTP 422 when a workflow needs an API key but none is configured.
+
+    Looks where the run itself will: see create_context in lib/workflows/runner.py.
+    """
     if not requires_key:
         return
-    has_api_key = bool(
-        request_key or get_user_decrypted_api_key(user) or env_config.OPENAI_API_KEY
-    )
-    if not has_api_key:
+    if not (get_user_decrypted_api_key(user) or env_config.OPENAI_API_KEY):
         raise HTTPException(
             status_code=422,
             detail="No OpenAI API key configured. Please add your API key in account settings.",
@@ -275,7 +273,7 @@ async def _prepare_workflow_items(
     any_requires_key = any(
         get_config_type(wt).requires_api_key() for wt in resolved_workflow_types
     )
-    _assert_api_key_available(user, request.openai_api_key, any_requires_key)
+    _assert_api_key_available(user, any_requires_key)
     _assert_model_override_allowed(request.model)
 
     workflow_run_ids: list[str] = []
@@ -379,9 +377,7 @@ async def _prepare_workflow_items(
 
         auto_run_items.append(
             AutoRunWorkflowItem(
-                config=create_workflow_config(
-                    project, workflow_type, request.openai_api_key, start.model
-                ),
+                config=create_workflow_config(project, workflow_type, start.model),
                 thread_id=start.thread_id,
                 workflow_run_id=start.run_id,
             )
@@ -428,7 +424,7 @@ async def start_workflow_run(
 
     if config.type == WorkflowRunType.REASONING_MAP:
         raise HTTPException(422, "Use the project reasoning map endpoint.")
-    _assert_api_key_available(user, config.openai_api_key, config.requires_api_key())
+    _assert_api_key_available(user, config.requires_api_key())
     _assert_model_override_allowed(config.model)
 
     await assert_project_has_main_file(config.project_id, project.current_revision)
@@ -485,7 +481,7 @@ async def start_multiple_workflow_runs(
 
     Args:
         workflow_types: List of workflow types to run
-        request: Request containing project_id and optional openai_api_key
+        request: Request containing project_id and optional model override
         user: User running the workflows
         background_tasks: FastAPI background tasks
 
@@ -547,7 +543,7 @@ async def run_multiple_workflows_blocking(
 
     Args:
         workflow_types: List of workflow types to run (dependencies resolved automatically)
-        request: Request containing project_id and optional openai_api_key
+        request: Request containing project_id and optional model override
         user: User running the workflows
         approve_human_steps: When True, record every unsatisfied approval gate
             of the resolved workflows as approved by the user, for the
@@ -655,10 +651,8 @@ async def approve_project_gate(
     await approve_gate(project_id, revision, gate, approved_by_user_id=user.id)
     released_runs = await release_runs_awaiting_approval(project_id, revision)
 
-    # Configs are rebuilt from the project; the per-request API key (if any)
-    # was only ever used to check availability at start time. Resolution at
-    # run time falls back to the user's stored key or the server key. The model
-    # override is the one exception: it is kept on the run for exactly this.
+    # Configs are rebuilt from the project, except the model override, which is
+    # kept on the run for exactly this.
     items = [
         AutoRunWorkflowItem(
             config=create_workflow_config(

@@ -110,10 +110,6 @@ class BaseWorkflowConfig(BaseModel):
     project_id: str = Field(
         description="The ID of the project that this workflow run should be associated with",
     )
-    openai_api_key: str | None = Field(
-        default=None,
-        description="The OpenAI API key to use for this workflow execution",
-    )
     publication_date: str | None = Field(
         default=None, description="Publication date of the document (YYYY-MM-DD format)"
     )
