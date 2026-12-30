@@ -22,7 +22,9 @@ from lib.services.docx.manipulator import (
 from lib.services.docx.paragraph_line_mapper import build_paragraph_line_ranges
 from lib.services.file_artifacts_service.file_artifacts_service import (
     FileArtifactsService,
+    MainFileNotFoundError,
 )
+from lib.services.files.service import find_main_file, get_file_by_id
 from lib.services.issue_persistence import get_project_issues
 from lib.services.projects.revisions import resolve_existing_revision
 from lib.services.projects.service import get_project_by_id
@@ -67,7 +69,9 @@ async def generate_docx(
             shown all have to come from the same one.
 
     Returns:
-        ``(file_path, filename)`` for the generated file.
+        ``(file_path, filename)`` for the generated file. The caller deletes it
+        once delivered (see ``lib.services.docx.export_files``), except for
+        ``"original"``, whose path is the stored upload.
     """
     project = await get_project_by_id(project_id)
     if project is None:
@@ -76,6 +80,16 @@ async def generate_docx(
     # the current one: the issues and counts it is paired with belong to it.
     revision = resolve_existing_revision(project, revision)
 
+    if docx_type == "original":
+        # The row is enough: loading the document would convert it for its markdown.
+        original = await find_main_file(project_id, revision)
+        if original is None:
+            raise MainFileNotFoundError(
+                f"No main file found for revision {revision} in project {project_id}"
+            )
+        logger.info(f"Serving original DOCX for {project_id}")
+        return original.file_path, original.file_name
+
     file_artifacts = FileArtifactsService(project_id, revision=revision)
     # Asked for by name, not left to the service's default: without an explicit
     # revision `get_main_file` falls back to the document-processing state when
@@ -83,16 +97,13 @@ async def generate_docx(
     # revision. A historical export would then pair this revision's issues with
     # the current revision's file.
     main_file = await file_artifacts.get_main_file(revision=revision)
-
-    if docx_type == "original":
-        logger.info(f"Serving original DOCX for {project_id}")
-        return main_file.file_path, main_file.file_name
+    stored_file = await get_file_by_id(main_file.file_id)
 
     # After the "original" early-return above, docx_type is a DocxManipulatorType.
     assert isinstance(docx_type, DocxManipulatorType)
 
     # Validate file is a DOCX
-    main_file_path = main_file.file_path.lower()
+    main_file_path = stored_file.file_path.lower()
     if not main_file_path.endswith(".docx") and not main_file_path.endswith(".doc"):
         raise UnsupportedMainFileError(
             "Main file must be a .docx or .doc to generate reviewed DOCX"
@@ -100,7 +111,7 @@ async def generate_docx(
 
     # A Word 97 binary is read through the LibreOffice conversion ingestion
     # made its markdown from; the output is a .docx either way.
-    async with readable_docx(main_file) as docx_path:
+    async with readable_docx(stored_file) as docx_path:
         # Build paragraph → (start_line, end_line) map via marker injection. This is
         # authoritative (no fuzzy matching) and resolves each issue's line range to a
         # target docx paragraph. The persisted

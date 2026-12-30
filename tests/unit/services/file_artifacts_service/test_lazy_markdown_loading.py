@@ -40,7 +40,6 @@ def _document(file: File, markdown: str) -> FileDocument:
     return FileDocument(
         file_id=str(file.id),
         file_name=file.file_name,
-        file_path=file.file_path,
         file_type=file.file_type,
         markdown=markdown,
         markdown_token_count=1,
@@ -61,7 +60,7 @@ async def test_uncached_file_goes_through_the_pipeline_converter_and_is_cached()
         patch(f"{MODULE}.convert_file_document_to_markdown", new=converter),
         patch(f"{MODULE}.update_file_artifacts", new=AsyncMock()) as cache,
     ):
-        document = await service._load_file_document_with_markdown(file)
+        document = await service.load_document_with_markdown(file)
 
     assert document.markdown == "Author response: done."
     assert converter.await_args is not None
@@ -84,7 +83,7 @@ async def test_cached_file_is_not_converted_again():
         ),
         patch(f"{MODULE}.convert_file_document_to_markdown", new=converter),
     ):
-        document = await service._load_file_document_with_markdown(file)
+        document = await service.load_document_with_markdown(file)
 
     assert document.markdown == "Cached reply."
     converter.assert_not_awaited()

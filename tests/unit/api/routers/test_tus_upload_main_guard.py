@@ -29,7 +29,7 @@ def _project() -> Project:
 
 async def _upload_main(rows: list[File]) -> AsyncMock:
     """Complete a main upload against these rows; return the finalize mock."""
-    finalize = AsyncMock(return_value=(file_row(PROJECT_ID, FileRole.MAIN, 2), False))
+    finalize = AsyncMock(return_value=file_row(PROJECT_ID, FileRole.MAIN, 2))
     user = User(id=uuid.uuid4(), email="u@example.com")
     handler = _get_completion_hook(current_user=user)
     with (
@@ -38,7 +38,7 @@ async def _upload_main(rows: list[File]) -> AsyncMock:
             f"{MODULE}.get_project_access",
             AsyncMock(return_value=(_project(), None)),
         ),
-        patch(f"{MODULE}.finalize_file_from_path", finalize),
+        patch(f"{MODULE}.finalize_file", finalize),
     ):
         await handler(
             "/nonexistent/upload",

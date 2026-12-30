@@ -13,8 +13,8 @@ from lib.services.review_assistant_requests import (
     StartReviewAssistantRequest,
     assert_project_files,
     list_review_assistant_requests,
-    record_request,
     request_config,
+    request_state,
 )
 
 router = APIRouter(tags=["review-assistant"])
@@ -36,9 +36,11 @@ async def start_review_assistant_request_endpoint(
     await assert_project_files(project_id, config.input_file_ids)
 
     workflow_run_id = await start_workflow_run(
-        config=config, user=user, background_tasks=background_tasks
+        config=config,
+        user=user,
+        background_tasks=background_tasks,
+        initial_state=request_state(config),
     )
-    await record_request(workflow_run_id, config)
     return StartWorkflowResponse(
         project_id=project_id,
         workflow_run_id=workflow_run_id,

@@ -17,7 +17,6 @@ def _document(file_id: str) -> FileDocument:
     return FileDocument(
         file_id=file_id,
         file_name=f"{file_id}.md",
-        file_path=f"/uploads/{file_id}.md",
         file_type="text/markdown",
         markdown=f"# {file_id}",
         markdown_token_count=1,

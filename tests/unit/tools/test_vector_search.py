@@ -1,10 +1,11 @@
 """Unit tests for the vector_search tool."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from lib.agents.tools.vector_search import format_passages_with_lines, vector_search
+from lib.models.file import FileRole
 from lib.services.vector_store import RetrievedPassage
 
 
@@ -196,24 +197,17 @@ class TestVectorSearch:
 
     FILE_ID = "test-file-id"
 
-    def _create_mock_runtime(
-        self,
-        supporting_files=None,
-        vector_store=None,
-        side_effect=None,
-    ):
-        """Helper to create a mock ToolRuntime."""
+    def _create_mock_runtime(self, file=None, vector_store=None, side_effect=None):
+        """A runtime whose project has ``file`` as its supporting file, or none."""
+        row = MagicMock(content_hash="abc123", file_path="/files/abc123.pdf")
+        service = MagicMock()
+        service.find_project_file = AsyncMock(
+            return_value=row if file else None, side_effect=side_effect
+        )
+        service.load_document_with_markdown = AsyncMock(return_value=file)
+
         mock_runtime = MagicMock()
-
-        if side_effect:
-            mock_runtime.context.file_artifacts_service.get_project_files = AsyncMock(
-                side_effect=side_effect
-            )
-        else:
-            mock_runtime.context.file_artifacts_service.get_project_files = AsyncMock(
-                return_value=supporting_files or []
-            )
-
+        mock_runtime.context.file_artifacts_service = service
         mock_runtime.context.vector_store = vector_store
         return mock_runtime
 
@@ -222,14 +216,12 @@ class TestVectorSearch:
         file_id="test-file-id",
         file_name="doc.pdf",
         markdown="content",
-        file_path="/files/abc123",
     ):
         """Helper to create a mock supporting file."""
         mock_file = MagicMock()
         mock_file.file_id = file_id
         mock_file.file_name = file_name
         mock_file.markdown = markdown
-        mock_file.file_path = file_path
         return mock_file
 
     @pytest.mark.asyncio
@@ -268,31 +260,21 @@ class TestVectorSearch:
         assert "Vector store is not available" in result
 
     @pytest.mark.asyncio
-    async def test_returns_error_when_file_not_found(self):
-        """Test error message when file_id doesn't match any supporting file."""
-        mock_vector_store = MagicMock()
-        mock_file = self._create_mock_file(file_id="other-file-id")
-        mock_runtime = self._create_mock_runtime(
-            supporting_files=[mock_file],
-            vector_store=mock_vector_store,
-        )
+    async def test_a_file_that_is_not_a_supporting_one_is_not_searched(self):
+        """An id outside the project's supporting files gives an error, no search."""
+        mock_vector_store = AsyncMock()
+        mock_runtime = self._create_mock_runtime(vector_store=mock_vector_store)
 
         result = await vector_search.coroutine(self.FILE_ID, "query", 10, mock_runtime)
 
+        service = mock_runtime.context.file_artifacts_service
+        service.find_project_file.assert_awaited_once_with(
+            self.FILE_ID, [FileRole.SUPPORT]
+        )
+        service.load_document_with_markdown.assert_not_called()
         assert f"No supporting file found with file_id '{self.FILE_ID}'" in result
-
-    @pytest.mark.asyncio
-    async def test_returns_error_when_no_supporting_files(self):
-        """Test error message when there are no supporting files."""
-        mock_vector_store = MagicMock()
-        mock_runtime = self._create_mock_runtime(
-            supporting_files=[],
-            vector_store=mock_vector_store,
-        )
-
-        result = await vector_search.coroutine(self.FILE_ID, "query", 10, mock_runtime)
-
-        assert "No supporting file found" in result
+        mock_vector_store.ensure_collection_indexed.assert_not_called()
+        mock_vector_store.retrieve_relevant_passages.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_returns_no_passages_message(self):
@@ -303,23 +285,11 @@ class TestVectorSearch:
         mock_vector_store.retrieve_relevant_passages = AsyncMock(return_value=[])
 
         mock_runtime = self._create_mock_runtime(
-            supporting_files=[mock_file],
+            file=mock_file,
             vector_store=mock_vector_store,
         )
 
-        with (
-            patch(
-                "lib.agents.tools.vector_search.get_file_hash_from_path",
-                return_value="hash123",
-            ),
-            patch(
-                "lib.agents.tools.vector_search.get_collection_id",
-                return_value="col_123",
-            ),
-        ):
-            result = await vector_search.coroutine(
-                self.FILE_ID, "query", 10, mock_runtime
-            )
+        result = await vector_search.coroutine(self.FILE_ID, "query", 10, mock_runtime)
 
         assert "No relevant passages found in 'doc.pdf'" in result
 
@@ -337,23 +307,11 @@ class TestVectorSearch:
         mock_vector_store.retrieve_relevant_passages = AsyncMock(return_value=passages)
 
         mock_runtime = self._create_mock_runtime(
-            supporting_files=[mock_file],
+            file=mock_file,
             vector_store=mock_vector_store,
         )
 
-        with (
-            patch(
-                "lib.agents.tools.vector_search.get_file_hash_from_path",
-                return_value="hash123",
-            ),
-            patch(
-                "lib.agents.tools.vector_search.get_collection_id",
-                return_value="col_123",
-            ),
-        ):
-            result = await vector_search.coroutine(
-                self.FILE_ID, "query", 10, mock_runtime
-            )
+        result = await vector_search.coroutine(self.FILE_ID, "query", 10, mock_runtime)
 
         assert "Showing 1 most similar passages in 'doc.pdf'" in result
         assert "4:match line" in result
@@ -369,29 +327,19 @@ class TestVectorSearch:
         mock_vector_store.retrieve_relevant_passages = AsyncMock(return_value=[])
 
         mock_runtime = self._create_mock_runtime(
-            supporting_files=[mock_file],
+            file=mock_file,
             vector_store=mock_vector_store,
         )
 
-        with (
-            patch(
-                "lib.agents.tools.vector_search.get_file_hash_from_path",
-                return_value="hash123",
-            ),
-            patch(
-                "lib.agents.tools.vector_search.get_collection_id",
-                return_value="col_123",
-            ),
-        ):
-            await vector_search.coroutine(self.FILE_ID, "query", 5, mock_runtime)
+        await vector_search.coroutine(self.FILE_ID, "query", 5, mock_runtime)
 
         mock_vector_store.ensure_collection_indexed.assert_called_once_with(
-            collection_id="col_123",
+            collection_id="doc_chunks_abc123.pdf",
             markdown_content=markdown,
             file_name="doc.pdf",
         )
         mock_vector_store.retrieve_relevant_passages.assert_called_once_with(
-            query="query", collection_id="col_123", top_k=5
+            query="query", collection_id="doc_chunks_abc123.pdf", top_k=5
         )
 
     @pytest.mark.asyncio

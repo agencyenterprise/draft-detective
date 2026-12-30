@@ -1,6 +1,7 @@
 """The Review Assistant workflow: mounting its inputs and collecting its reports."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from deepagents.backends.utils import file_data_to_string
@@ -27,19 +28,34 @@ from lib.workflows.simple_deep_agent.agent_types import (
     DeepAgentRun,
     ReportNotWrittenError,
 )
+from tests.memory_storage import MemoryStorage
 from tests.unit.services.docx.lean_docx import new_document
 
 PLAN = ReviewAssistantOutput.REVISION_PLANNING_SUMMARY
 COVERAGE = ReviewAssistantOutput.REVIEWER_COVERAGE_REPORT
 
 
-def _document(
-    file_id: str, name: str, path: str = "", markdown: str = "text"
-) -> FileDocument:
+# What the `File` rows would say, by file id.
+_STORED_PATHS: dict[str, str] = {}
+
+
+@pytest.fixture(autouse=True)
+def _stored_paths():
+    async def get_stored_path(file_id: str) -> str:
+        return _STORED_PATHS[file_id]
+
+    module = "lib.workflows.review_assistant.inputs"
+    with patch(f"{module}.get_stored_path", new=get_stored_path):
+        yield
+    _STORED_PATHS.clear()
+
+
+def _document(file_id: str, name: str, markdown: str = "text") -> FileDocument:
+    """A document whose row points at the stored file of the same name, if any."""
+    _STORED_PATHS[file_id] = name
     return FileDocument(
         file_id=file_id,
         file_name=name,
-        file_path=path or f"/nowhere/{name}",
         file_type="",
         markdown=markdown,
         markdown_token_count=1,
@@ -47,7 +63,7 @@ def _document(
 
 
 @pytest.fixture
-def commented_docx(tmp_path: Path) -> Path:
+def commented_docx(tmp_path: Path, storage: MemoryStorage) -> str:
     document = new_document()
     document.add_paragraph("The survey reached 400 households.")
     path = tmp_path / "draft with comments.docx"
@@ -60,7 +76,8 @@ def commented_docx(tmp_path: Path) -> Path:
         doc.save()
     finally:
         doc.close()
-    return path
+    storage.put(path.name, path.read_bytes())
+    return path.name
 
 
 def _config(*outputs: ReviewAssistantOutput) -> ReviewAssistantConfig:
@@ -71,15 +88,14 @@ def _config(*outputs: ReviewAssistantOutput) -> ReviewAssistantConfig:
 
 @pytest.mark.asyncio
 async def test_each_document_gets_a_numbered_folder_with_its_text(
-    commented_docx: Path,
+    commented_docx: str,
 ) -> None:
     mounted = await mount_review_inputs(
         [
             _document("memo", "Reviewer memo.pdf", markdown="# Memo"),
             _document(
                 "draft",
-                commented_docx.name,
-                path=str(commented_docx),
+                commented_docx,
                 markdown="# Draft",
             ),
         ]
@@ -98,11 +114,9 @@ async def test_each_document_gets_a_numbered_folder_with_its_text(
 
 @pytest.mark.asyncio
 async def test_a_word_file_brings_its_comments_beside_its_text(
-    commented_docx: Path,
+    commented_docx: str,
 ) -> None:
-    mounted = await mount_review_inputs(
-        [_document("draft", commented_docx.name, path=str(commented_docx))]
-    )
+    mounted = await mount_review_inputs([_document("draft", commented_docx)])
     folder = mounted.inputs[0].folder
 
     comments = file_data_to_string(mounted.files[f"{folder}/comments.md"])
@@ -116,7 +130,10 @@ async def test_a_word_file_brings_its_comments_beside_its_text(
 
 
 @pytest.mark.asyncio
-async def test_a_word_file_that_will_not_parse_keeps_its_text() -> None:
+async def test_a_word_file_that_will_not_parse_keeps_its_text(
+    storage: MemoryStorage,
+) -> None:
+    storage.put("broken.docx", b"not a Word file")
     mounted = await mount_review_inputs(
         [_document("bad", "broken.docx", markdown="still here")]
     )

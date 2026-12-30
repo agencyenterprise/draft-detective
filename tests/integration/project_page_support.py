@@ -18,6 +18,7 @@ from sqlmodel import col
 
 from lib.api.routers.project_views import get_project_overview_endpoint
 from lib.config.database import get_async_db_session
+from lib.models.file import File, FileRole
 from lib.models.issue import Issue, IssueStatus
 from lib.models.project import Project
 from lib.models.share_link import ShareLink
@@ -170,7 +171,7 @@ async def page() -> AsyncIterator[dict[str, Any]]:
         _run(
             project.id,
             WorkflowRunType.DOCUMENT_PROCESSING,
-            {"type": "document_processing", "file": {"file_path": "up/Main.DOCX"}},
+            {"type": "document_processing", "file": {"file_name": "Main.docx"}},
             revision=2,
         ),
         _run(
@@ -229,6 +230,19 @@ async def page() -> AsyncIterator[dict[str, Any]]:
         status=IssueStatus.ARCHIVED,
     )
 
+    main_file = File(
+        id=uuid.uuid4(),
+        project_id=project.id,
+        file_name="Main.docx",
+        file_path="up/Main.DOCX",
+        file_type="application/octet-stream",
+        file_size=1,
+        content_hash=uuid.uuid4().hex,
+        role=FileRole.MAIN,
+        revision=2,
+        uploaded_by=owner.id,
+    )
+
     share = ShareLink(
         id=uuid.uuid4(),
         token=uuid.uuid4().hex,
@@ -245,7 +259,7 @@ async def page() -> AsyncIterator[dict[str, Any]]:
         session.add(project)
         await session.commit()
     async with get_async_db_session() as session:
-        session.add_all([*runs, share])
+        session.add_all([*runs, share, main_file])
         await session.commit()
     async with get_async_db_session() as session:
         session.add_all([issue, archived])
@@ -257,6 +271,7 @@ async def page() -> AsyncIterator[dict[str, Any]]:
         "project_id": str(project.id),
         "assessment_id": str(assessment_id),
         "issue_id": issue.id,
+        "main_file_id": main_file.id,
         "token": share.token,
         "share_id": share.id,
     }

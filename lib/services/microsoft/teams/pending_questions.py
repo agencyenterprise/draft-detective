@@ -3,9 +3,9 @@
 When someone without a token asks the bot something, the question is parked here and
 they are shown a sign-in card (``sign_in.py``). It is taken back out by the card action
 that follows the sign-in -- a *different request*, which in production usually lands on
-a *different process*, since Uvicorn is launched with ``--workers 4``. Process memory
-cannot span that, so first-time sign-in would fail about three times in four, and only
-once deployed: a single-process dev server never shows it.
+a *different process*, since production runs several Uvicorn workers. Process memory
+cannot span that, so first-time sign-in would fail whenever the card action reached
+another worker, and only once deployed: a single-process dev server never shows it.
 
 One short transaction per operation, no locks. Each question gets a fresh id, so a
 park never collides with another.

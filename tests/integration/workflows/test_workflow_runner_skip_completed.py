@@ -11,7 +11,7 @@ from lib.api.services.workflow_runner import start_multiple_workflow_runs
 from lib.models.project import AccessLevel
 from lib.models.user import User
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus, WorkflowRunType
-from lib.services.workflow_runs.start import RunStart
+from lib.services.workflow_runs.start import RunRequest, RunStart
 from lib.workflows.registry import get_config_type
 
 
@@ -41,12 +41,12 @@ def create_run(
     )
 
 
-async def _created_run(project_id, workflow_type, revision, *, model, gated):
+async def _created_run(request: RunRequest, *, gated: bool) -> RunStart:
     return RunStart(
         run_id=str(uuid4()),
         thread_id=str(uuid4()),
         status=WorkflowRunStatus.PENDING,
-        model=model,
+        model=request.config.model,
         schedule=True,
         created=True,
     )
@@ -54,7 +54,7 @@ async def _created_run(project_id, workflow_type, revision, *, model, gated):
 
 def _started_types(mock_create) -> set[WorkflowRunType]:
     """The types start_or_join_run was asked to create or join."""
-    return {call.args[1] for call in mock_create.call_args_list}
+    return {call.args[0].config.type for call in mock_create.call_args_list}
 
 
 def create_mock_config(project_id: str, workflow_type: WorkflowRunType):
@@ -83,7 +83,6 @@ async def run_workflow_with_mocks(
     request = StartMultipleWorkflowsRequest(
         project_id=project_id_str,
         workflow_types=[test_context["workflow_type"]],
-        openai_api_key="test-api-key",
     )
 
     runs = {
@@ -96,7 +95,7 @@ async def run_workflow_with_mocks(
     async def mock_get_run(proj_id, workflow_type, **kwargs):
         return runs.get(workflow_type, None)
 
-    def mock_config_factory(project, workflow_type, openai_api_key=None, model=None):
+    def mock_config_factory(project, workflow_type, model=None):
         return create_mock_config(project_id_str, workflow_type)
 
     # Create a mock project object
@@ -105,6 +104,10 @@ async def run_workflow_with_mocks(
     mock_project.current_revision = 1
 
     with (
+        patch(
+            "lib.api.services.workflow_runner.env_config.OPENAI_API_KEY",
+            "test-api-key",
+        ),
         patch(
             "lib.api.services.workflow_runner.get_project_access",
             new=AsyncMock(return_value=(mock_project, AccessLevel.WRITE)),

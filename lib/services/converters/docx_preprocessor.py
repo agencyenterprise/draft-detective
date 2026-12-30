@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import shutil
 import tempfile
@@ -22,43 +23,26 @@ class DocxPreprocessor:
             )
         return libreoffice_cmd
 
-    async def _convert_with_libreoffice(
-        self,
-        file_path: str,
-        output_format: str,
-        output_suffix: str,
-        format_name: str,
-        should_convert: bool,
-    ) -> str:
-        """
-        Internal method to perform LibreOffice conversion
+    async def convert_doc_to_docx(self, file_path: str, scratch_dir: str) -> str:
+        """Convert a Word 97 document, whatever its extension, to a .docx.
 
-        Args:
-            file_path: Path to the input file
-            output_format: LibreOffice format string (e.g., "docx", "pdf")
-            output_suffix: Output file suffix (e.g., ".docx", ".pdf")
-            format_name: Human-readable format name for logging (e.g., "DOCX", "PDF")
-            should_convert: Whether the file should be converted
+        Everything is written to ``scratch_dir``, a folder of the caller's own, and
+        nothing beside ``file_path``: that may be a stored upload, which several
+        conversions can read at once. LibreOffice opens a copy, since it writes lock
+        files next to what it opens.
 
         Returns:
-            Path to the converted file, or original path if conversion not needed
+            Path to the .docx, in ``scratch_dir``
 
         Raises:
             RuntimeError: If LibreOffice is not found or conversion fails
         """
-        file_path_obj = Path(file_path)
-
-        if not should_convert:
-            return file_path
-
-        output_file = file_path_obj.with_suffix(output_suffix)
-
-        if output_file.exists():
-            return str(output_file)
-
         libreoffice_cmd = self._find_libreoffice()
+        source = Path(scratch_dir) / f"{Path(file_path).stem}.doc"
+        await asyncio.to_thread(shutil.copyfile, file_path, source)
+        output_file = source.with_suffix(".docx")
 
-        logger.info(f"Converting {file_path_obj.name} to {format_name}...")
+        logger.info(f"Converting {source.name} to DOCX...")
 
         # A private user profile per invocation: concurrent soffice instances
         # sharing the default profile exit 0 without writing their output.
@@ -67,25 +51,9 @@ class DocxPreprocessor:
             returncode, stderr = await run_soffice(
                 libreoffice_cmd,
                 profile_dir,
-                [
-                    "--convert-to",
-                    output_format,
-                    "--outdir",
-                    str(file_path_obj.parent),
-                    str(file_path),
-                ],
+                ["--convert-to", "docx", "--outdir", scratch_dir, str(source)],
                 timeout=self.CONVERSION_TIMEOUT,
             )
-
-            if returncode != 0:
-                error_msg = stderr.decode() if stderr else "Unknown error"
-                raise RuntimeError(f"LibreOffice failed: {error_msg}")
-
-            if not output_file.exists():
-                raise RuntimeError(f"{format_name} not created")
-
-            return str(output_file)
-
         except TimeoutError as err:
             raise RuntimeError(
                 f"Conversion timed out after {self.CONVERSION_TIMEOUT}s"
@@ -93,29 +61,12 @@ class DocxPreprocessor:
         finally:
             shutil.rmtree(profile_dir, ignore_errors=True)
 
-    async def convert_doc_to_docx(self, file_path: str) -> str:
-        """
-        Convert DOC to DOCX using LibreOffice headless
-
-        Args:
-            file_path: Path to the .doc file
-
-        Returns:
-            Path to the converted .docx file, or original path if not a .doc file
-
-        Raises:
-            RuntimeError: If LibreOffice is not found or conversion fails
-        """
-        file_path_obj = Path(file_path)
-        should_convert = file_path_obj.suffix.lower() == ".doc"
-
-        return await self._convert_with_libreoffice(
-            file_path=file_path,
-            output_format="docx",
-            output_suffix=".docx",
-            format_name="DOCX",
-            should_convert=should_convert,
-        )
+        if returncode != 0:
+            error_msg = stderr.decode() if stderr else "Unknown error"
+            raise RuntimeError(f"LibreOffice failed: {error_msg}")
+        if not output_file.exists():
+            raise RuntimeError("DOCX not created")
+        return str(output_file)
 
 
 docx_preprocessor = DocxPreprocessor()

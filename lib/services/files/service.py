@@ -1,5 +1,4 @@
 import logging
-import os
 import uuid
 from collections.abc import Sequence
 
@@ -7,12 +6,13 @@ from fastapi import HTTPException
 from langchain_core.messages.utils import count_tokens_approximately
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
 from lib.models.file import UPLOADED_ROLES, File, FileListItem, FileRole
-from lib.services.files.document import FileDocument, create_file_document_from_path
+from lib.services.files.deletion import delete_unreferenced_files
+from lib.services.files.document import FileDocument
+from lib.services.storage.current import get_storage
 from lib.services.text.sanitization import sanitize_for_postgres
 from lib.services.uuid_utils import ensure_uuid
 
@@ -38,7 +38,7 @@ async def create_file_record(
     Args:
         project_id: UUID of the project this file belongs to
         file_name: Original filename from user upload
-        file_path: Path to file in FILE_UPLOADS_MOUNT_PATH
+        file_path: Path the storage gave the file when it was saved
         file_type: MIME type of the file
         file_size: Size of file in bytes
         content_hash: xxhash of file content for deduplication
@@ -122,6 +122,14 @@ async def get_file_by_id(file_id: uuid.UUID | str) -> File:
             raise HTTPException(status_code=404, detail="File not found")
 
         return file
+
+
+async def get_stored_path(file_id: uuid.UUID | str) -> str:
+    """The path the storage knows the file by; only `get_storage()` can open it.
+
+    The `File` row is the only record of it.
+    """
+    return (await get_file_by_id(file_id)).file_path
 
 
 async def get_cached_summary_for_file(file_id: uuid.UUID | str) -> dict | None:
@@ -374,28 +382,27 @@ async def load_file_document(
         FileDocument with markdown content (from cache or empty)
 
     Raises:
-        FileNotFoundError: If the file doesn't exist on disk
+        FileNotFoundError: If the file is missing from storage
     """
     # Use cached artifacts if available and requested
     if use_cached_artifacts and file.markdown is not None:
         return FileDocument(
             file_id=str(file.id),
-            file_path=file.file_path,
             file_name=file.file_name,
             file_type=file.file_type,
             markdown=file.markdown,
             markdown_token_count=count_tokens_approximately([file.markdown]),
-            original_file_path=file.original_file_path,
         )
 
     # Fall back to creating without markdown (for workflow to convert)
-    return await create_file_document_from_path(
-        file_path=file.file_path,
+    if not await get_storage().exists(file.file_path):
+        raise FileNotFoundError(f"File does not exist: {file.file_path}")
+    return FileDocument(
         file_id=str(file.id),
+        file_name=file.file_name,
         file_type=file.file_type,
-        original_file_name=file.file_name,
-        original_file_path=file.original_file_path,
-        markdown_convert=False,
+        markdown="",
+        markdown_token_count=0,
     )
 
 
@@ -404,12 +411,12 @@ async def delete_project_files(
     target_file_ids: Sequence[str] | None = None,
 ) -> int:
     """
-    Delete all files for a project from the database and remove disk files
+    Delete all files for a project from the database and remove stored files
     only when no other file row still references them.
 
     When target_file_ids is given, extracted images of the targeted files are
     deleted with them (their DB rows would go via the FK cascade anyway, but
-    their disk files need the shared-path check like any other file).
+    their stored files need the shared-path check like any other file).
 
     Args:
         project_id: UUID of the project to delete files for
@@ -421,6 +428,7 @@ async def delete_project_files(
 
     normalized_project_id = ensure_uuid(project_id, "project ID")
     deleted_count = 0
+    paths: list[str] = []
 
     async with get_async_db_session() as session:
         stmt = select(File).where(col(File.project_id) == normalized_project_id)
@@ -447,54 +455,11 @@ async def delete_project_files(
         files_to_delete.sort(key=lambda f: f.parent_file_id is None)
 
         for file in files_to_delete:
-            if not await _is_path_shared(session, file.file_path, file.id):
-                _delete_file_from_disk(file.file_path)
-
-            if file.original_file_path and not await _is_path_shared(
-                session, file.original_file_path, file.id
-            ):
-                _delete_file_from_disk(file.original_file_path)
-
+            paths += filter(None, (file.file_path, file.original_file_path))
             await session.delete(file)
             deleted_count += 1
 
         await session.commit()
 
+    await delete_unreferenced_files(paths)
     return deleted_count
-
-
-async def _is_path_shared(session: AsyncSession, path: str, file_id: uuid.UUID) -> bool:
-    """
-    Check whether any other file row references the same disk path.
-
-    Disk files are content-addressed and deduplicated, so the same path can be
-    shared across projects and also within one (e.g. the same figure extracted
-    from two revisions of a document). Excluding by file id — with rows already
-    deleted this transaction flushed out of the count — means the disk file
-    goes only when its last referencing row does.
-    """
-    stmt = (
-        select(func.count())
-        .select_from(File)
-        .where(
-            col(File.id) != file_id,
-            or_(col(File.file_path) == path, col(File.original_file_path) == path),
-        )
-    )
-    result = await session.execute(stmt)
-    count = result.scalar_one()
-    return count > 0
-
-
-def _delete_file_from_disk(
-    file_path: str,
-) -> None:
-    """
-    Delete a file from the file system.
-    """
-
-    try:
-        os.remove(file_path)
-        logger.info(f"Deleted file from disk: {file_path}")
-    except Exception as e:
-        logger.error(f"Error deleting file from disk: {e}")

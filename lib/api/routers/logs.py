@@ -17,9 +17,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from starlette.types import Receive, Scope, Send
 
 from lib.api.auth import require_admin
+from lib.api.temp_file_response import TempFileResponse
 from lib.config.env import config as env_config
 from lib.config.log_files import LOG_FILE_PREFIX
 from lib.models.user import User
@@ -41,7 +41,7 @@ class LogDayInfo(BaseModel):
 
 
 def _get_log_dir() -> Path:
-    return Path(env_config.FILE_UPLOADS_MOUNT_PATH) / "logs"
+    return Path(env_config.LOG_DIR)
 
 
 def _list_log_files() -> list[Path]:
@@ -124,22 +124,9 @@ def _write_logs_zip(files: list[Path]) -> Path:
     return Path(zip_path)
 
 
-class _TempFileResponse(FileResponse):
-    """A FileResponse that deletes its file once sent, even when the client disconnects mid-download.
-
-    A background task wouldn't do: Starlette runs it only after a send that succeeds.
-    """
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        try:
-            await super().__call__(scope, receive, send)
-        finally:
-            Path(self.path).unlink(missing_ok=True)
-
-
 async def _zip_response(files: list[Path], zip_name: str) -> FileResponse:
     zip_path = await run_in_threadpool(_write_logs_zip, files)
-    return _TempFileResponse(
+    return TempFileResponse(
         path=str(zip_path), media_type="application/zip", filename=zip_name
     )
 

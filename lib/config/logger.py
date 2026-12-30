@@ -2,7 +2,7 @@
 
 Provides centralized logging setup with support for rich console output
 or simple stdout/stderr handlers based on environment configuration.
-Always writes logs to daily files under FILE_UPLOADS_MOUNT_PATH/logs, one per process.
+Always writes logs to daily files under LOG_DIR, one per process.
 """
 
 import logging
@@ -119,10 +119,7 @@ def setup_logger() -> None:
 
     _attach_file_handler(root_logger)
     _route_uvicorn_through_root()
-    logger.info(
-        "File logging enabled, writing to %s/logs",
-        env_config.FILE_UPLOADS_MOUNT_PATH,
-    )
+    logger.info("File logging enabled, writing to %s", env_config.LOG_DIR)
 
     # Suppress Pydantic serialization warnings for workflow_type enum mismatches
     # (old workflow types stored in DB that no longer match the current enum)
@@ -197,7 +194,7 @@ def _attach_file_handler(logger: logging.Logger) -> None:
     Args:
         logger: The logger instance to attach the handler to.
     """
-    log_dir = Path(env_config.FILE_UPLOADS_MOUNT_PATH) / "logs"
+    log_dir = Path(env_config.LOG_DIR)
     log_dir.mkdir(parents=True, exist_ok=True)
 
     file_handler = DailyProcessFileHandler(log_dir, retention_days=90)

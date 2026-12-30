@@ -10,7 +10,6 @@ from lib.workflows.claim_reference_validation_v2.citation_mapping import (
 def _file(file_id: str, name: str) -> FileDocument:
     return FileDocument(
         file_name=name,
-        file_path=name,
         file_type="application/pdf",
         markdown="",
         markdown_token_count=0,

@@ -186,11 +186,13 @@ async def _link_ref_2(seeded: Seeded) -> bool:
 
 
 async def _run_matching(seeded: Seeded, fake: Callable[..., object]) -> None:
-    config = ReferenceFileMatchingConfig(
-        project_id=seeded.project_id, openai_api_key="test-key"
-    )
+    config = ReferenceFileMatchingConfig(project_id=seeded.project_id)
     user = User(id=uuid.uuid4(), email="matching@example.com", name="Matching")
-    with patch(TWO_STAGE_MATCH_PATH, side_effect=fake):
+    with (
+        patch(TWO_STAGE_MATCH_PATH, side_effect=fake),
+        # The user has no key of their own, so the run uses the server's.
+        patch("lib.workflows.runner.env_config.OPENAI_API_KEY", "test-key"),
+    ):
         await run_workflow_from_config(
             config=config,
             thread_id=str(uuid.uuid4()),

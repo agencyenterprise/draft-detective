@@ -226,7 +226,15 @@ Sign-in needs the same `AUTH_SECRET` in both files, and at least one provider co
 
 `pnpm dev` trusts the host it runs on, but a production build (`pnpm start`) doesn't: add `AUTH_URL=http://localhost:3000` to `frontend/.env` before running it, or every sign-in request fails with `UntrustedHost`.
 
-For production deployment, see [infra/README.md](infra/README.md) (AWS, with Pulumi) or [docs/railway-deployment.md](docs/railway-deployment.md) (Railway).
+The backend stores uploaded files in `FILE_UPLOADS_MOUNT_PATH` (`uploads` by default). Its temporary and operational files have a folder each, inside that one unless you set the variable:
+
+- `TUS_WORKING_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/tus`): partial resumable uploads. Keep it on storage that every API process shares and that survives a restart, or uploads can't resume. It needs a folder of its own, because old files in it are deleted: the backend refuses to start when it is the uploads, extracted images, log or export folder.
+- `LOG_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/logs`): the app's daily log files, kept for 90 days. The admin Logs page reads them from here, so it shows only the processes that share this folder.
+- `DOCX_EXPORT_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/processed_docx`): Word exports, each deleted once it is downloaded. Any left behind are cleared a day later, the next time the backend starts.
+
+Changing one of these doesn't move the files already in the old folder. Keep `TUS_WORKING_DIR` on the same file system as the uploads folder, so a finished upload is renamed into place rather than copied. The app reads and writes stored files only through `lib/services/storage/`.
+
+For production deployment, see [infra/README.md](infra/README.md) (AWS, with Pulumi).
 
 
 ## Development Workflow
@@ -269,6 +277,16 @@ uv run alembic upgrade head
 # Rollback migration
 uv run alembic downgrade -1
 ```
+
+### Storage Audit
+
+```bash
+# Compare the uploads folder with the files table: missing files, orphans, name mismatches
+uv run python scripts/storage_audit.py            # counts, sizes and a sample of paths
+uv run python scripts/storage_audit.py --json     # every finding
+```
+
+It only reads. It audits the `FILE_UPLOADS_MOUNT_PATH` folder against the `DATABASE_URL` database, and resolves relative paths against the current directory, as the app does. Checkouts share the dev database but each has its own `uploads/`, so files uploaded from another checkout are reported as missing. The script's docstring explains each section.
 
 ### Testing
 

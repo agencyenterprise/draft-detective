@@ -134,7 +134,10 @@ async def test_doc_import_does_not_request_a_linked_image(
     source.unlink()
     assert paths == []
 
-    converted = await docx_preprocessor.convert_doc_to_docx(str(doc))
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+
+    converted = await docx_preprocessor.convert_doc_to_docx(str(doc), str(scratch))
 
     assert Path(converted).exists()
     assert paths == []

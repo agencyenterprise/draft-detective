@@ -7,7 +7,6 @@ inside the deployment, directly or through a redirect.
 import asyncio
 import uuid
 from collections.abc import Callable, Iterator
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -69,7 +68,7 @@ async def _fake_resolve(host: str, port: int) -> list[str]:
 
 
 @pytest.fixture
-def web(tmp_path: Path) -> Iterator[Callable[..., FakeWeb]]:
+def web() -> Iterator[Callable[..., FakeWeb]]:
     """Route httpx through a FakeWeb, with fake DNS and no database."""
     webs: list[FakeWeb] = []
     real_client = httpx.AsyncClient
@@ -87,7 +86,6 @@ def web(tmp_path: Path) -> Iterator[Callable[..., FakeWeb]]:
     with (
         patch.object(dl.httpx, "AsyncClient", client_factory),
         patch.object(dl.jina_rate_limiter, "aacquire", AsyncMock(return_value=True)),
-        patch.object(dl.config, "FILE_UPLOADS_MOUNT_PATH", str(tmp_path)),
         patch.object(dl, "_persist_file_record", AsyncMock(return_value="file-1")),
         # No proxy unless a test sets one: on macOS this reads system settings too.
         patch.object(url_guard, "get_environment_proxies", return_value={}),

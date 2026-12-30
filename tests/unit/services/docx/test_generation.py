@@ -21,6 +21,7 @@ from lib.services.docx.manipulator import (
 )
 from lib.services.docx.service import generate_docx
 from lib.workflows.models import SeverityEnum, WorkflowRunType
+from tests.memory_storage import MemoryStorage
 
 _SERVICE = "lib.services.docx.service"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -378,6 +379,31 @@ class TestUnanchorableIssueAccounting:
         assert count_unanchorable_issues(issues, self.PARAGRAPHS) == (0, 0)
 
 
+@pytest.fixture(autouse=True)
+def _stored_main_file(storage: MemoryStorage) -> None:
+    storage.put("main.docx", b"PK\x03\x04")  # a zip, as OOXML is
+
+
+@pytest.mark.asyncio
+async def test_the_original_is_served_without_reading_or_converting_it() -> None:
+    """So one missing from the storage is the download's 404, not a failed export."""
+    project = SimpleNamespace(current_revision=2)
+    row = SimpleNamespace(file_path="gone.docx", file_name="report.docx")
+    find = AsyncMock(return_value=row)
+    with (
+        patch(f"{_SERVICE}.get_project_by_id", AsyncMock(return_value=project)),
+        patch(f"{_SERVICE}.find_main_file", find),
+        patch(f"{_SERVICE}.FileArtifactsService") as artifacts,
+    ):
+        served = await generate_docx(
+            str(_FAKE_PROJECT_ID), None, docx_type="original", revision=1
+        )
+
+    assert served == ("gone.docx", "report.docx")
+    find.assert_awaited_once_with(str(_FAKE_PROJECT_ID), 1)
+    artifacts.assert_not_called()
+
+
 class TestGenerateDocxRevision:
     """The export follows the revision it was asked for, not just the latest."""
 
@@ -392,11 +418,10 @@ class TestGenerateDocxRevision:
         project = SimpleNamespace(
             current_revision=current_revision, group_by_severity=True
         )
-        (tmp_path / "main.docx").write_bytes(b"PK\x03\x04")  # a zip, as OOXML is
+        stored_file = SimpleNamespace(file_path="main.docx", file_type=DOCX_MIME)
         main_file = SimpleNamespace(
-            file_path=str(tmp_path / "main.docx"),
+            file_id="main",
             file_name="main.docx",
-            file_type=DOCX_MIME,
             markdown="Output increased by 14%.",
         )
         artifacts = MagicMock()
@@ -412,6 +437,9 @@ class TestGenerateDocxRevision:
             ),
             "FileArtifactsService": patch(
                 f"{_SERVICE}.FileArtifactsService", MagicMock(return_value=artifacts)
+            ),
+            "get_file_by_id": patch(
+                f"{_SERVICE}.get_file_by_id", AsyncMock(return_value=stored_file)
             ),
             "build_paragraph_line_ranges": patch(
                 f"{_SERVICE}.build_paragraph_line_ranges",

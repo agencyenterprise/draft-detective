@@ -21,7 +21,6 @@ from lib.models.workflow_run import WorkflowRun, WorkflowRunPublic
 from lib.services.files.service import get_files_by_project_id
 from lib.services.projects.overview import current_run_errors
 from lib.services.uuid_utils import ensure_uuid
-from lib.services.workflow_runs.service import persist_workflow_run_state
 from lib.workflows.models import WorkflowError, WorkflowRunType
 from lib.workflows.review_assistant.state import (
     ReviewAssistantConfig,
@@ -76,15 +75,13 @@ async def assert_project_files(project_id: str, file_ids: Sequence[str]) -> None
         )
 
 
-async def record_request(workflow_run_id: str, config: ReviewAssistantConfig) -> None:
-    """Store the request on its run straight away.
+def request_state(config: ReviewAssistantConfig) -> dict[str, Any]:
+    """The state a request's run starts with, stored as the run is created.
 
     The runner writes the run's state once it starts, which may be after the
     list is next read; until then the list would not know what was asked for.
     """
-    await persist_workflow_run_state(
-        workflow_run_id, ReviewAssistantState(config=config)
-    )
+    return ReviewAssistantState(config=config).model_dump(mode="json")
 
 
 def _summary(

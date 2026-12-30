@@ -10,6 +10,7 @@ import os
 import time
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -18,10 +19,10 @@ from fastapi.testclient import TestClient
 
 from lib.api.auth import get_current_user
 from lib.api.routers.tus_upload import (
-    TUS_WORKING_DIR,
     _get_pre_create_hook,
     tus_router,
 )
+from lib.config.env import config
 from lib.models.project import Project
 from lib.models.user import User
 from lib.services.files.tus_cleanup import remove_upload_info, sweep_working_dir
@@ -65,13 +66,13 @@ def test_a_finished_upload_leaves_no_info_file(client: TestClient) -> None:
     )
     assert created.status_code == 201, created.text
     upload_id = created.headers["Location"].rstrip("/").rsplit("/", 1)[-1]
-    data_path = os.path.join(TUS_WORKING_DIR, upload_id)
+    data_path = os.path.join(config.TUS_WORKING_DIR, upload_id)
     assert os.path.exists(data_path + ".info")
 
     finalize = AsyncMock(side_effect=_move_to_storage)
     with (
         patch(f"{MODULE}.get_project_access", AsyncMock(return_value=(PROJECT, None))),
-        patch(f"{MODULE}.finalize_file_from_path", finalize),
+        patch(f"{MODULE}.finalize_file", finalize),
     ):
         patched = client.patch(
             f"/tus/{upload_id}",
@@ -112,7 +113,7 @@ async def test_creating_an_upload_sweeps_the_working_dir() -> None:
     ):
         await handler({"project_id": str(PROJECT.id)}, {})
 
-    sweep.assert_awaited_once_with(TUS_WORKING_DIR)
+    sweep.assert_awaited_once_with(config.TUS_WORKING_DIR)
 
 
 @pytest.mark.asyncio
@@ -158,7 +159,7 @@ def _b64(value: str) -> str:
     return base64.b64encode(value.encode()).decode()
 
 
-async def _move_to_storage(file_path: str, **_: object) -> tuple[MagicMock, bool]:
-    """Stand-in for ``finalize_file_from_path``: the data file leaves the directory."""
-    os.remove(file_path)
-    return MagicMock(), False
+async def _move_to_storage(source: Path, **_: object) -> MagicMock:
+    """Stand-in for ``finalize_file``: the data file leaves the directory."""
+    source.unlink()
+    return MagicMock()

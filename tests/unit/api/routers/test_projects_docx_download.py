@@ -1,14 +1,20 @@
 """The DOCX export's error responses: a reason the caller can act on, and
-nothing about the server's own files."""
+nothing about the server's own files. And what a download leaves on disk."""
 
+import asyncio
 import uuid
+from collections.abc import MutableMapping
+from pathlib import Path
+from typing import Any, Literal
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
 
 from lib.api.routers.projects import download_project_docx
+from lib.config.env import config
 from lib.models.project import Project
+from lib.services.docx.manipulator import DocxManipulatorType
 from lib.services.docx.service import UnsupportedMainFileError, generate_docx
 from lib.services.file_artifacts_service.file_artifacts_service import (
     MainFileNotFoundError,
@@ -96,3 +102,67 @@ async def test_revision_without_a_main_document_is_still_a_bad_request():
 
     assert error.status_code == 400
     assert error.detail == message
+
+
+async def _receive() -> dict[str, str]:
+    """A client that stays connected for the whole download."""
+    await asyncio.Event().wait()
+    raise AssertionError("unreachable")
+
+
+async def _download(
+    path: Path | str, docx_type: DocxManipulatorType | Literal["original"]
+):
+    """Download ``path`` in full, as the generated file, and return its bytes."""
+    sent = bytearray()
+
+    async def send(message: MutableMapping[str, Any]) -> None:
+        sent.extend(message.get("body", b""))
+
+    with (
+        patch("lib.api.routers.projects.get_project_access", AsyncMock()),
+        patch(
+            "lib.api.routers.projects.generate_docx",
+            AsyncMock(return_value=(str(path), "report.docx")),
+        ),
+    ):
+        response = await download_project_docx(
+            project_id=str(uuid.uuid4()),
+            share_token=None,
+            severities=None,
+            workflow_types=None,
+            docx_type=docx_type,
+            include_passing=False,
+            include_edits=True,
+            revision=None,
+            current_user=None,
+        )
+    await response({"type": "http", "method": "GET", "headers": []}, _receive, send)
+    return bytes(sent)
+
+
+@pytest.mark.asyncio
+async def test_a_generated_export_is_deleted_once_sent(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DOCX_EXPORT_DIR", str(tmp_path))
+    export = tmp_path / f"{uuid.uuid4().hex}_comments.docx"
+    export.write_bytes(b"export")
+
+    assert await _download(export, DocxManipulatorType.COMMENTS) == b"export"
+    assert not export.exists()
+
+
+@pytest.mark.asyncio
+async def test_an_original_download_keeps_the_stored_upload(storage):
+    upload = storage.put(f"{uuid.uuid4().hex}.docx", b"upload")
+
+    assert await _download(upload, "original") == b"upload"
+    assert storage.files == {upload: b"upload"}
+
+
+@pytest.mark.asyncio
+async def test_an_original_missing_from_the_storage_is_not_found():
+    with pytest.raises(HTTPException) as caught:
+        await _download("gone.docx", "original")
+
+    assert caught.value.status_code == 404
+    assert "gone.docx" not in caught.value.detail

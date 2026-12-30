@@ -89,13 +89,16 @@ async def test_concurrent_starts_join_only_identical_inputs(user: User) -> None:
     project = await ready_project(user, ProjectKind.REVIEW)
     request = ReasoningMapConfig(project_id=str(project.id), source_hash="abc")
     results = await asyncio.gather(
-        *(reserve(project, request, False) for _ in range(3))
+        *(reserve(project, request, False, started_by=user.id) for _ in range(3))
     )
     assert sum(created for _, created in results) == 1
     assert len({run.id for run, _ in results}) == 1
     with pytest.raises(HTTPException, match="different inputs"):
         await reserve(
-            project, request.model_copy(update={"source_hash": "changed"}), False
+            project,
+            request.model_copy(update={"source_hash": "changed"}),
+            False,
+            started_by=user.id,
         )
 
 

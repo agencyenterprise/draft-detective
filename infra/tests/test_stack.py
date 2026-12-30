@@ -143,6 +143,13 @@ def test_managed_policies_follow_the_partition(resources: list) -> None:
     assert all(arn.startswith(f"arn:{PARTITION}:iam::aws:policy/") for arn in arns)
 
 
+def test_private_subnets_reach_s3_without_the_nat_gateway(resources: list) -> None:
+    (endpoint,) = _of_type(resources, "aws:ec2/vpcEndpoint:VpcEndpoint")
+    assert endpoint["vpcEndpointType"] == "Gateway"
+    assert endpoint["serviceName"] == "com.amazonaws.us-gov-west-1.s3"
+    assert endpoint["routeTableIds"] == ["dd-test-private-id"]
+
+
 def test_load_balancer_listens_on_frontend_and_api_ports(resources: list) -> None:
     ports = sorted(i["port"] for i in _of_type(resources, "aws:lb/listener:Listener"))
     assert ports == [80, 8000]

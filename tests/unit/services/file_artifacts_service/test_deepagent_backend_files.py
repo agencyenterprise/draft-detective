@@ -36,7 +36,6 @@ def _document(file: File) -> FileDocument:
     return FileDocument(
         file_id=str(file.id),
         file_name=file.file_name,
-        file_path=file.file_path,
         file_type=file.file_type,
         markdown=f"{file.role.value} r{file.revision}",
         markdown_token_count=1,
@@ -59,7 +58,7 @@ async def test_every_revision_and_source_mounts_by_its_role():
         patch.object(service, "get_main_file", new=AsyncMock(return_value=main_doc)),
         patch.object(
             service,
-            "_load_file_document_with_markdown",
+            "load_document_with_markdown",
             new=AsyncMock(side_effect=_document),
         ),
     ):
@@ -92,7 +91,7 @@ async def test_a_document_that_will_not_load_is_reported_not_raised():
         ),
         patch.object(
             service,
-            "_load_file_document_with_markdown",
+            "load_document_with_markdown",
             new=AsyncMock(side_effect=load),
         ),
     ):

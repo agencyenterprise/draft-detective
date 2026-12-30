@@ -13,7 +13,6 @@ import uuid
 from collections.abc import Callable, Sequence
 from typing import Any
 
-import aiofiles
 from fastapi import HTTPException
 from langchain.tools import ToolRuntime, tool
 from langchain_core.messages import BaseMessage, ToolMessage
@@ -23,6 +22,8 @@ from lib.models.file import File, FileRole
 from lib.services.files.image_extraction import IMAGE_REFERENCE_SCHEME
 from lib.services.files.image_shrinking import shrink_image_in_turn
 from lib.services.files.service import get_file_by_id
+from lib.services.storage.base import OutsideStorageError
+from lib.services.storage.current import get_storage
 from lib.workflows.context import ContextSchema
 
 logger = logging.getLogger(__name__)
@@ -185,13 +186,12 @@ async def _content(file: File) -> list[dict[str, Any]] | str:
         return _TOO_LARGE
 
     try:
-        async with aiofiles.open(file.file_path, "rb") as f:
-            # Bounded read: the metadata check above is only a hint, and the
-            # cap must hold even if the row and the file on disk disagree.
-            content = await f.read(MAX_IMAGE_BYTES + 1)
-    except OSError:
+        # Bounded read: the metadata check above is only a hint, and the cap must
+        # hold even if the row and the stored file disagree.
+        content = await get_storage().read(file.file_path, limit=MAX_IMAGE_BYTES + 1)
+    except (OSError, OutsideStorageError):
         logger.warning(
-            "Extracted image %s is missing from disk at %s", file.id, file.file_path
+            "Extracted image %s is missing from storage at %s", file.id, file.file_path
         )
         return (
             "Error: the image file is missing from storage. Judge it from its "

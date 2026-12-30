@@ -35,7 +35,6 @@ def _document(name: str, markdown: str = "") -> FileDocument:
     return FileDocument(
         file_id=str(uuid4()),
         file_name=name,
-        file_path=f"/uploads/{name}",
         file_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         markdown=markdown,
         markdown_token_count=0,

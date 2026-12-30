@@ -56,8 +56,8 @@ async def request_map(
             raise HTTPException(
                 409, "The original map is no longer valid for this request."
             )
-    _assert_api_key_available(user, None, True)
-    run, created = await reserve(project, config, regenerate)
+    _assert_api_key_available(user, True)
+    run, created = await reserve(project, config, regenerate, started_by=user.id)
     if created:
         tasks.add_task(
             run_workflow_with_dependency_check,

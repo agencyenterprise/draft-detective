@@ -1,8 +1,6 @@
 """The .docx the Word pane sends, read for the chat agent."""
 
 import io
-from pathlib import Path
-from unittest.mock import patch
 from zipfile import ZipFile
 
 import pytest
@@ -10,8 +8,8 @@ from docx import Document as NewDocument
 from docx.shared import Inches
 from PIL import Image
 
-from lib.config.env import config
 from lib.services.microsoft.word.pane_document import NotADocument, from_docx
+from tests.memory_storage import MemoryStorage
 
 
 def a_docx(*paragraphs: str) -> bytes:
@@ -53,7 +51,9 @@ async def test_a_zip_without_a_document_is_refused() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_picture_is_saved_and_referenced_for_view_image(tmp_path: Path) -> None:
+async def test_a_picture_is_saved_and_referenced_for_view_image(
+    storage: MemoryStorage,
+) -> None:
     picture = io.BytesIO()
     Image.new("RGB", (40, 20), "red").save(picture, format="PNG")
     document = NewDocument()
@@ -62,10 +62,9 @@ async def test_a_picture_is_saved_and_referenced_for_view_image(tmp_path: Path) 
     out = io.BytesIO()
     document.save(out)
 
-    with patch.object(config, "FILE_UPLOADS_MOUNT_PATH", str(tmp_path)):
-        read = await from_docx(out.getvalue(), name="x.docx", url="")
+    read = await from_docx(out.getvalue(), name="x.docx", url="")
 
     (image,) = read.images
     assert f"draftdetective://{image.id}" in read.markdown
     assert "base64" not in read.markdown
-    assert image.mime_type == "image/png" and Path(image.image_path).is_file()
+    assert image.mime_type == "image/png" and image.image_path in storage.files

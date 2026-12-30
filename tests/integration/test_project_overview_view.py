@@ -15,6 +15,7 @@ from sqlmodel import col
 
 from lib.api.routers.public import get_shared_resource
 from lib.config.database import get_async_db_session
+from lib.models.file import File
 from lib.models.issue import Issue
 from lib.models.project import AccessLevel
 from lib.models.workflow_run import WorkflowRun, WorkflowRunStatus
@@ -80,6 +81,20 @@ async def test_overview_never_surfaces_retired_workflows(page):
 @pytest.mark.asyncio
 async def test_a_revision_without_processing_is_not_word(page):
     assert (await overview_of(page, revision=1)).has_docx is False
+
+
+@pytest.mark.asyncio
+async def test_a_word_upload_stored_as_pdf_is_not_word(page):
+    """Early uploads were converted, and keep the name they were uploaded with."""
+    async with get_async_db_session() as session:
+        await session.execute(
+            update(File)
+            .where(col(File.id) == page["main_file_id"])
+            .values(file_path="up/main.pdf")
+        )
+        await session.commit()
+
+    assert (await overview_of(page)).has_docx is False
 
 
 @pytest.mark.asyncio

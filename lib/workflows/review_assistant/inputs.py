@@ -27,6 +27,8 @@ from lib.services.docx.review_markup_markdown import (
     visible_changes,
 )
 from lib.services.files.document import FileDocument
+from lib.services.files.service import get_stored_path
+from lib.services.storage.current import get_storage
 from lib.workflows.review_assistant.state import ReviewAssistantInput
 
 logger = logging.getLogger(__name__)
@@ -57,11 +59,8 @@ def _slug(file_name: str) -> str:
     return slug[:60] or "document"
 
 
-def _has_extension(document: FileDocument, extension: str) -> bool:
-    return any(
-        name.lower().endswith(extension)
-        for name in (document.file_name, document.file_path)
-    )
+def _has_extension(document: FileDocument, path: str, extension: str) -> bool:
+    return any(name.lower().endswith(extension) for name in (document.file_name, path))
 
 
 async def _read_markup(document: FileDocument) -> _Markup:
@@ -71,7 +70,8 @@ async def _read_markup(document: FileDocument) -> _Markup:
     Its feedback may live only in that markup, though, so the loss is reported
     rather than read as a document without comments.
     """
-    if _has_extension(document, ".doc"):
+    path = await get_stored_path(document.file_id)
+    if _has_extension(document, path, ".doc"):
         return _Markup(
             not_read=(
                 f"{document.file_name} is a legacy Word (.doc) file, so its comments "
@@ -79,10 +79,11 @@ async def _read_markup(document: FileDocument) -> _Markup:
                 "to include them."
             )
         )
-    if not _has_extension(document, ".docx"):
+    if not _has_extension(document, path, ".docx"):
         return _Markup()
     try:
-        markup = await asyncio.to_thread(read_docx_review_markup, document.file_path)
+        async with get_storage().local_copy(path) as docx_path:
+            markup = await asyncio.to_thread(read_docx_review_markup, docx_path)
     except Exception as error:
         logger.warning("Could not read comments from %s: %s", document.file_name, error)
         return _Markup(

@@ -190,7 +190,23 @@ class FileArtifactsService(FileArtifactsServiceType):
             f"No file document found with id {file_id} for project {self.project_id}"
         )
 
-    async def _load_file_document_with_markdown(self, file: File) -> FileDocument:
+    async def find_project_file(
+        self, file_id: str, roles: list[FileRole]
+    ) -> File | None:
+        """The file with this id among those ``get_project_files(roles)`` returns.
+
+        None when there is none, including for an id that isn't a valid one:
+        agents pass ids they read in documents.
+        """
+        files = await get_files_by_project_id(
+            self.project_id,
+            roles=roles,
+            revision=self.revision,
+            file_ids=_as_uuids([file_id]),
+        )
+        return next(iter(files), None)
+
+    async def load_document_with_markdown(self, file: File) -> FileDocument:
         """Load a File row into a FileDocument, converting markdown on demand.
 
         Uses cached markdown when present. Otherwise the file has not been
@@ -227,7 +243,7 @@ class FileArtifactsService(FileArtifactsServiceType):
                 raise MainFileNotFoundError(
                     f"No main file found for revision {revision} in project {self.project_id}"
                 )
-            return await self._load_file_document_with_markdown(explicit)
+            return await self.load_document_with_markdown(explicit)
 
         main_file = await self._try_load(
             f"main file for {self.project_id}",
@@ -263,7 +279,7 @@ class FileArtifactsService(FileArtifactsServiceType):
 
         documents: list[FileDocument] = []
         for file in files:
-            documents.append(await self._load_file_document_with_markdown(file))
+            documents.append(await self.load_document_with_markdown(file))
         return documents
 
     async def get_file_summary(self, file_id: str) -> FileSummary:
@@ -402,10 +418,10 @@ class FileArtifactsService(FileArtifactsServiceType):
         )
         for file in all_files or []:
             if file.role == FileRole.SUPPORT:
-                doc = await self._load_file_document_with_markdown(file)
+                doc = await self.load_document_with_markdown(file)
                 files[f"/supporting/{doc.file_id}.md"] = create_file_data(doc.markdown)
             elif file.role == FileRole.MAIN and file.revision is not None:
-                doc = await self._load_file_document_with_markdown(file)
+                doc = await self.load_document_with_markdown(file)
                 files[f"/revisions/{file.revision}/main.md"] = create_file_data(
                     doc.markdown
                 )
@@ -443,9 +459,7 @@ class FileArtifactsService(FileArtifactsServiceType):
                 )
                 continue
             try:
-                loaded.documents.append(
-                    await self._load_file_document_with_markdown(file)
-                )
+                loaded.documents.append(await self.load_document_with_markdown(file))
             except Exception as error:
                 logger.warning(
                     "Could not read %s (%s): %s", file.file_name, file_id, error
