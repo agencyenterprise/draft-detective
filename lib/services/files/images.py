@@ -1,10 +1,10 @@
 """Persistence for images extracted from uploaded documents.
 
-Extracted images live in the ``files`` table like every other on-disk binary,
+Extracted images live in the ``files`` table like every other stored binary,
 under role EXTRACTED_IMAGE with ``parent_file_id`` pointing at the document
 they came from. They are served by the regular file-download endpoint and are
 deleted with their parent (FK cascade for the rows, ``delete_project_files``
-for the disk files).
+for the stored files).
 
 Images from a document read in a conversation, the Word add-in's chat or Teams, have
 no parent file: they belong to that conversation (``conversation_id``) instead of a
@@ -20,12 +20,9 @@ from sqlmodel import col
 
 from lib.config.database import get_async_db_session
 from lib.models.file import File, FileRole
+from lib.services.files.deletion import delete_stored_files, is_path_shared
 from lib.services.files.image_extraction import IMAGE_REFERENCE_SCHEME, ExtractedImage
-from lib.services.files.service import (
-    _delete_file_from_disk,
-    _is_path_shared,
-    get_file_by_id,
-)
+from lib.services.files.service import get_file_by_id
 
 _REFERENCE = re.compile(
     re.escape(IMAGE_REFERENCE_SCHEME)
@@ -42,7 +39,7 @@ async def replace_extracted_images(
     references images by the ids generated at extraction time, so rows from a
     previous conversion must never survive alongside new ones. Their disk
     files go too when nothing references them anymore — cleanup discovers
-    disk files only through rows, so skipping this would strand them forever
+    stored files only through rows, so skipping this would strand them forever
     when a reconversion produces different bytes (e.g. rendering changed).
     """
     parent = await get_file_by_id(parent_file_id)
@@ -169,14 +166,11 @@ async def _replace(owned: ColumnElement[bool], rows: list[File]) -> None:
             # must be treated as still in use.
             if path in incoming_paths:
                 continue
-            if not await _is_path_shared(session, path, row_id):
+            if not await is_path_shared(session, path, row_id):
                 stale_paths.append(path)
 
         for row in rows:
             session.add(row)
         await session.commit()
 
-    # Disk cleanup strictly after the commit: a failed transaction restores
-    # the old rows, and restored rows must never point at deleted files.
-    for path in stale_paths:
-        _delete_file_from_disk(path)
+    await delete_stored_files(stale_paths)

@@ -1,11 +1,12 @@
 """Unit tests for delete_project_files service function."""
 
 import uuid
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from lib.services.files.service import delete_project_files
+from tests.memory_storage import MemoryStorage
 
 
 def _make_file(
@@ -48,6 +49,15 @@ class _FakeSession:
         pass
 
 
+def _patch_shared(*shared: str):
+    """Paths other rows, outside these tests' project, still reference."""
+
+    async def is_path_shared(_session, path, _file_id) -> bool:
+        return path in shared
+
+    return patch("lib.services.files.service.is_path_shared", new=is_path_shared)
+
+
 def _patch_session(session: _FakeSession):
     return patch(
         "lib.services.files.service.get_async_db_session", return_value=session
@@ -67,105 +77,91 @@ async def test_returns_zero_when_project_has_no_files():
 
 
 @pytest.mark.asyncio
-async def test_deletes_all_files_when_no_target_ids():
-    f1 = _make_file("/tmp/a.pdf")
-    f2 = _make_file("/tmp/b.pdf")
+async def test_deletes_all_files_when_no_target_ids(storage: MemoryStorage):
+    f1 = _make_file(storage.put("a.pdf"))
+    f2 = _make_file(storage.put("b.pdf"))
     session = _FakeSession(files=[f1, f2])
 
-    with (
-        _patch_session(session),
-        patch(
-            "lib.services.files.service._is_path_shared",
-            new=AsyncMock(return_value=False),
-        ),
-        patch("lib.services.files.service._delete_file_from_disk") as disk_mock,
-    ):
+    with _patch_session(session), _patch_shared():
         count = await delete_project_files(uuid.uuid4())
 
     assert count == 2
     assert session.deleted == [f1, f2]
-    assert disk_mock.call_args_list[0].args[0] == "/tmp/a.pdf"
-    assert disk_mock.call_args_list[1].args[0] == "/tmp/b.pdf"
+    assert storage.files == {}
 
 
 @pytest.mark.asyncio
-async def test_only_deletes_files_matching_target_ids():
-    keep = _make_file("/tmp/keep.pdf")
-    drop = _make_file("/tmp/drop.pdf")
+async def test_only_deletes_files_matching_target_ids(storage: MemoryStorage):
+    keep = _make_file(storage.put("keep.pdf"))
+    drop = _make_file(storage.put("drop.pdf"))
     session = _FakeSession(files=[keep, drop])
 
-    with (
-        _patch_session(session),
-        patch(
-            "lib.services.files.service._is_path_shared",
-            new=AsyncMock(return_value=False),
-        ),
-        patch("lib.services.files.service._delete_file_from_disk") as disk_mock,
-    ):
+    with _patch_session(session), _patch_shared():
         count = await delete_project_files(uuid.uuid4(), target_file_ids=[str(drop.id)])
 
     assert count == 1
     assert session.deleted == [drop]
-    disk_mock.assert_called_once_with("/tmp/drop.pdf")
+    assert list(storage.files) == [keep.file_path]
 
 
 @pytest.mark.asyncio
-async def test_skips_disk_delete_for_shared_paths():
-    shared = _make_file("/tmp/shared.pdf")
+async def test_keeps_stored_files_other_rows_share(storage: MemoryStorage):
+    shared = _make_file(storage.put("shared.pdf"))
     session = _FakeSession(files=[shared])
 
-    with (
-        _patch_session(session),
-        patch(
-            "lib.services.files.service._is_path_shared",
-            new=AsyncMock(return_value=True),
-        ),
-        patch("lib.services.files.service._delete_file_from_disk") as disk_mock,
-    ):
+    with _patch_session(session), _patch_shared(shared.file_path):
         count = await delete_project_files(uuid.uuid4())
 
     assert count == 1
     assert session.deleted == [shared]
-    disk_mock.assert_not_called()
+    assert list(storage.files) == [shared.file_path]
 
 
 @pytest.mark.asyncio
-async def test_deletes_both_file_path_and_original_file_path():
-    f = _make_file("/tmp/converted.md", original_file_path="/tmp/original.docx")
+async def test_deletes_both_file_path_and_original_file_path(storage: MemoryStorage):
+    f = _make_file(
+        storage.put("converted.md"), original_file_path=storage.put("original.docx")
+    )
     session = _FakeSession(files=[f])
 
-    with (
-        _patch_session(session),
-        patch(
-            "lib.services.files.service._is_path_shared",
-            new=AsyncMock(return_value=False),
-        ),
-        patch("lib.services.files.service._delete_file_from_disk") as disk_mock,
-    ):
+    with _patch_session(session), _patch_shared():
         count = await delete_project_files(uuid.uuid4())
 
     assert count == 1
-    paths = [c.args[0] for c in disk_mock.call_args_list]
-    assert paths == ["/tmp/converted.md", "/tmp/original.docx"]
+    assert storage.files == {}
 
 
 @pytest.mark.asyncio
-async def test_handles_missing_original_file_path():
-    f = _make_file("/tmp/a.pdf", original_file_path=None)
-    session = _FakeSession(files=[f])
+async def test_a_file_that_cannot_be_deleted_does_not_stop_the_others(
+    storage: MemoryStorage,
+):
+    outside = _make_file("/etc/passwd")
+    gone = _make_file("gone.pdf")
+    stored = _make_file(storage.put("a.pdf"))
+    session = _FakeSession(files=[outside, gone, stored])
 
-    with (
-        _patch_session(session),
-        patch(
-            "lib.services.files.service._is_path_shared",
-            new=AsyncMock(return_value=False),
-        ),
-        patch("lib.services.files.service._delete_file_from_disk") as disk_mock,
-    ):
+    with _patch_session(session), _patch_shared():
         count = await delete_project_files(uuid.uuid4())
 
-    assert count == 1
-    disk_mock.assert_called_once_with("/tmp/a.pdf")
+    assert count == 3
+    assert storage.files == {}
+
+
+@pytest.mark.asyncio
+async def test_stored_files_survive_a_failed_commit(storage: MemoryStorage):
+    """The rows come back, and must still find their files."""
+    f = _make_file(storage.put("a.pdf"))
+    session = _FakeSession(files=[f])
+
+    async def failing_commit():
+        raise RuntimeError("constraint violation")
+
+    session.commit = failing_commit  # type: ignore[method-assign]
+
+    with _patch_session(session), _patch_shared(), pytest.raises(RuntimeError):
+        await delete_project_files(uuid.uuid4())
+
+    assert list(storage.files) == [f.file_path]
 
 
 @pytest.mark.asyncio
@@ -180,22 +176,19 @@ async def test_accepts_project_id_as_string():
 
 
 @pytest.mark.asyncio
-async def test_targeted_delete_includes_extracted_image_children():
+async def test_targeted_delete_includes_extracted_image_children(
+    storage: MemoryStorage,
+):
     """Deleting a document by id must also delete its extracted images —
-    their rows would go via the FK cascade, but their disk files would leak."""
-    parent = _make_file("/tmp/main.docx")
-    child = _make_file("/tmp/extracted_images/fig.png", parent_file_id=parent.id)
-    unrelated = _make_file("/tmp/other.pdf")
+    their rows would go via the FK cascade, but their stored files would leak."""
+    parent = _make_file(storage.put("main.docx"))
+    child = _make_file(
+        storage.put("extracted_images/fig.png"), parent_file_id=parent.id
+    )
+    unrelated = _make_file(storage.put("other.pdf"))
     session = _FakeSession(files=[parent, child, unrelated])
 
-    with (
-        _patch_session(session),
-        patch(
-            "lib.services.files.service._is_path_shared",
-            new=AsyncMock(return_value=False),
-        ),
-        patch("lib.services.files.service._delete_file_from_disk") as disk_mock,
-    ):
+    with _patch_session(session), _patch_shared():
         count = await delete_project_files(
             uuid.uuid4(), target_file_ids=[str(parent.id)]
         )
@@ -204,30 +197,23 @@ async def test_targeted_delete_includes_extracted_image_children():
     # Children are deleted before their parent so the FK cascade never races
     # the ORM.
     assert session.deleted == [child, parent]
-    paths = [c.args[0] for c in disk_mock.call_args_list]
-    assert paths == ["/tmp/extracted_images/fig.png", "/tmp/main.docx"]
+    assert list(storage.files) == [unrelated.file_path]
 
 
 @pytest.mark.asyncio
-async def test_shared_extracted_image_disk_file_is_kept():
-    """The same figure extracted from two revisions shares one disk file; it
+async def test_shared_extracted_image_file_is_kept(storage: MemoryStorage):
+    """The same figure extracted from two revisions shares one stored file; it
     must survive the deletion of one of the parents."""
-    parent = _make_file("/tmp/main.docx")
-    child = _make_file("/tmp/extracted_images/shared.png", parent_file_id=parent.id)
+    parent = _make_file(storage.put("main.docx"))
+    child = _make_file(
+        storage.put("extracted_images/shared.png"), parent_file_id=parent.id
+    )
     session = _FakeSession(files=[parent, child])
 
-    async def path_shared(_session, path, _file_id):
-        return path == "/tmp/extracted_images/shared.png"
-
-    with (
-        _patch_session(session),
-        patch("lib.services.files.service._is_path_shared", new=path_shared),
-        patch("lib.services.files.service._delete_file_from_disk") as disk_mock,
-    ):
+    with _patch_session(session), _patch_shared(child.file_path):
         count = await delete_project_files(
             uuid.uuid4(), target_file_ids=[str(parent.id)]
         )
 
     assert count == 2
-    paths = [c.args[0] for c in disk_mock.call_args_list]
-    assert paths == ["/tmp/main.docx"]
+    assert list(storage.files) == [child.file_path]

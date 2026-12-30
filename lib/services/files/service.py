@@ -1,5 +1,4 @@
 import logging
-import os
 import uuid
 from collections.abc import Sequence
 
@@ -7,11 +6,11 @@ from fastapi import HTTPException
 from langchain_core.messages.utils import count_tokens_approximately
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
 from lib.models.file import UPLOADED_ROLES, File, FileListItem, FileRole
+from lib.services.files.deletion import delete_stored_files, is_path_shared
 from lib.services.files.document import FileDocument
 from lib.services.storage.current import get_storage
 from lib.services.text.sanitization import sanitize_for_postgres
@@ -412,12 +411,12 @@ async def delete_project_files(
     target_file_ids: Sequence[str] | None = None,
 ) -> int:
     """
-    Delete all files for a project from the database and remove disk files
+    Delete all files for a project from the database and remove stored files
     only when no other file row still references them.
 
     When target_file_ids is given, extracted images of the targeted files are
     deleted with them (their DB rows would go via the FK cascade anyway, but
-    their disk files need the shared-path check like any other file).
+    their stored files need the shared-path check like any other file).
 
     Args:
         project_id: UUID of the project to delete files for
@@ -429,6 +428,7 @@ async def delete_project_files(
 
     normalized_project_id = ensure_uuid(project_id, "project ID")
     deleted_count = 0
+    unused_paths: list[str] = []
 
     async with get_async_db_session() as session:
         stmt = select(File).where(col(File.project_id) == normalized_project_id)
@@ -455,54 +455,14 @@ async def delete_project_files(
         files_to_delete.sort(key=lambda f: f.parent_file_id is None)
 
         for file in files_to_delete:
-            if not await _is_path_shared(session, file.file_path, file.id):
-                _delete_file_from_disk(file.file_path)
-
-            if file.original_file_path and not await _is_path_shared(
-                session, file.original_file_path, file.id
-            ):
-                _delete_file_from_disk(file.original_file_path)
+            for path in filter(None, (file.file_path, file.original_file_path)):
+                if not await is_path_shared(session, path, file.id):
+                    unused_paths.append(path)
 
             await session.delete(file)
             deleted_count += 1
 
         await session.commit()
 
+    await delete_stored_files(unused_paths)
     return deleted_count
-
-
-async def _is_path_shared(session: AsyncSession, path: str, file_id: uuid.UUID) -> bool:
-    """
-    Check whether any other file row references the same disk path.
-
-    Disk files are content-addressed and deduplicated, so the same path can be
-    shared across projects and also within one (e.g. the same figure extracted
-    from two revisions of a document). Excluding by file id — with rows already
-    deleted this transaction flushed out of the count — means the disk file
-    goes only when its last referencing row does.
-    """
-    stmt = (
-        select(func.count())
-        .select_from(File)
-        .where(
-            col(File.id) != file_id,
-            or_(col(File.file_path) == path, col(File.original_file_path) == path),
-        )
-    )
-    result = await session.execute(stmt)
-    count = result.scalar_one()
-    return count > 0
-
-
-def _delete_file_from_disk(
-    file_path: str,
-) -> None:
-    """
-    Delete a file from the file system.
-    """
-
-    try:
-        os.remove(file_path)
-        logger.info(f"Deleted file from disk: {file_path}")
-    except Exception as e:
-        logger.error(f"Error deleting file from disk: {e}")
