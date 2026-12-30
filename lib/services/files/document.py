@@ -27,15 +27,6 @@ class FileDocument(BaseModel):
         description="The UUID of the file record in the database",
     )
 
-    def __hash__(self):
-        return hash(self.file_path)
-
-    def __eq__(self, other):
-        if not isinstance(other, FileDocument):
-            return NotImplemented
-
-        return self.file_path == other.file_path
-
 
 class FileDocumentPublic(BaseModel):
     """A `FileDocument` as API clients see it, without its storage paths."""
