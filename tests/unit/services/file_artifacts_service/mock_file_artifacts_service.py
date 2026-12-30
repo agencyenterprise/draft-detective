@@ -3,7 +3,7 @@ from typing import Any
 from deepagents.backends.utils import create_file_data
 
 from lib.models.bibliography_item import BibliographyItem
-from lib.models.file import FileRole
+from lib.models.file import File, FileRole
 from lib.services.file_artifacts_service.file_artifacts_service_type import (
     FileArtifactsServiceType,
     LoadedDocuments,
@@ -46,6 +46,14 @@ class MockFileArtifactsService(FileArtifactsServiceType):
         self._extracted_references = extracted_references or []
         self._references = references or []
         self._review_input_files = review_input_files or []
+
+    async def find_project_file(
+        self, file_id: str, roles: list[FileRole]
+    ) -> File | None:
+        return None
+
+    async def load_document_with_markdown(self, file: File) -> FileDocument:
+        return await self.get_file_document(str(file.id))
 
     async def get_file_document(self, file_id: str) -> FileDocument:
         # Check if file matches main_file or any supporting file

@@ -1,14 +1,19 @@
 """Unit tests for vector_store chunking and line-range computation."""
 
+import os
+import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from xxhash import xxh128
 
 from lib.config.database import async_engine as shared_async_engine
+from lib.models.file import File, FileRole
 from lib.services.vector_store import (
     VectorStoreService,
     _char_offset_to_line,
     build_chunk_docs,
+    get_collection_id,
 )
 
 
@@ -170,3 +175,47 @@ class TestVectorStoreServiceErrorLogging:
 
         assert log_error.call_args.kwargs["workflow_run_id"] == "run-1"
         assert log_error.call_args.kwargs["project_id"] == "proj-1"
+
+
+HASH = xxh128(b"content").hexdigest()
+
+
+def _file(file_name: str, file_path: str) -> File:
+    return File(
+        id=uuid.uuid4(),
+        project_id=uuid.uuid4(),
+        file_name=file_name,
+        file_path=file_path,
+        file_type="application/pdf",
+        file_size=7,
+        content_hash=HASH,
+        role=FileRole.SUPPORT,
+    )
+
+
+@pytest.mark.parametrize(
+    ("file_name", "stored_extension"),
+    [
+        ("report.pdf", ".pdf"),
+        ("REPORT.PDF", ".PDF"),
+        ("report.v2.docx", ".docx"),
+        ("README", ""),
+        # Early uploads converted a .docx to PDF: named .docx, stored as .pdf.
+        ("report.docx", ".pdf"),
+    ],
+)
+def test_collection_name_of_a_stored_file_is_unchanged(
+    file_name: str, stored_extension: str
+) -> None:
+    file = _file(file_name, f"/uploads/{HASH}{stored_extension}")
+
+    # How the name was built when it came from the path. Embeddings are stored
+    # under it, so a different name would orphan them and embed the file again.
+    assert get_collection_id(file) == f"doc_chunks_{os.path.basename(file.file_path)}"
+
+
+def test_collection_name_does_not_depend_on_where_the_file_is_stored() -> None:
+    local = _file("report.pdf", f"/uploads/{HASH}.pdf")
+    moved = _file("report.pdf", "s3://bucket/files/another-name.pdf")
+
+    assert get_collection_id(local) == get_collection_id(moved)

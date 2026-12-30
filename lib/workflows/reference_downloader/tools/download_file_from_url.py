@@ -143,8 +143,13 @@ async def _download_file_from_url_async(
 
 
 class SavedFile(NamedTuple):
-    filename: str
+    content_hash: str
+    extension: str
     content_type: str
+
+    @property
+    def filename(self) -> str:
+        return f"{self.content_hash}.{self.extension}"
 
 
 async def _download_direct_url(url: str) -> SavedFile:
@@ -173,15 +178,15 @@ async def _download_direct_url(url: str) -> SavedFile:
     if pdf is None:
         return await _download_with_jina_api(url)
 
-    filename = await _save_content(pdf.content, "pdf")
+    saved_file = await _save_content(pdf.content, "pdf", "application/pdf")
     logger.info(
         "Saved PDF from %s (%d bytes, final URL %s) as %s",
         url,
         len(pdf.content),
         pdf.final_url,
-        filename,
+        saved_file.filename,
     )
-    return SavedFile(filename=filename, content_type="application/pdf")
+    return saved_file
 
 
 def _describe_error(exc: Exception) -> str:
@@ -249,14 +254,14 @@ async def _download_with_jina_api(url: str) -> SavedFile:
     if not markdown_content:
         raise ValueError(f"Jina API returned empty content for {url}")
 
-    filename = await _save_content(markdown_content, "md")
+    saved_file = await _save_content(markdown_content, "md", "text/markdown")
     logger.info(
         "Saved markdown from %s via Jina (%d chars) as %s",
         url,
         len(markdown_content),
-        filename,
+        saved_file.filename,
     )
-    return SavedFile(filename=filename, content_type="text/markdown")
+    return saved_file
 
 
 async def _persist_file_record(
@@ -276,9 +281,8 @@ async def _persist_file_record(
     if not os.path.exists(file_path):
         raise ValueError(f"Downloaded file not found on disk: {file_path}")
 
-    content_hash, extension = _split_filename(saved_file.filename)
     file_size = os.path.getsize(file_path)
-    file_name = _build_file_name(reference_details, extension)
+    file_name = _build_file_name(reference_details, saved_file.extension)
     file_type = (
         saved_file.content_type
         or mimetypes.guess_type(file_name)[0]
@@ -297,7 +301,7 @@ async def _persist_file_record(
             file_path=file_path,
             file_type=file_type,
             file_size=file_size,
-            content_hash=content_hash,
+            content_hash=saved_file.content_hash,
             role=FileRole.SUPPORTING_CANDIDATE,
             uploaded_by=user_id_uuid,
             original_file_path=None,
@@ -312,13 +316,6 @@ async def _persist_file_record(
         return None
 
 
-def _split_filename(filename: str) -> tuple[str, str]:
-    """Split hashed filename into (hash, extension)."""
-    base, ext = os.path.splitext(filename)
-    extension = ext.lstrip(".") or "bin"
-    return base, extension
-
-
 def _build_file_name(reference_details: str, extension: str) -> str:
     """Generate a user-friendly file name based on the reference details."""
     sanitized = re.sub(r"[^a-z0-9]+", "_", reference_details.lower()).strip("_")
@@ -326,26 +323,32 @@ def _build_file_name(reference_details: str, extension: str) -> str:
     return f"{trimmed}.{extension}"
 
 
-async def _save_content(content: bytes | str, extension: str) -> str:
-    """Save content to file. Returns the filename.
+async def _save_content(
+    content: bytes | str, extension: str, content_type: str
+) -> SavedFile:
+    """Save content to a file named by its hash.
 
     Args:
         content: The content to save (bytes for binary files, str for text files)
         extension: File extension (e.g., 'pdf', 'md')
+        content_type: MIME type of the content
     """
 
     # Calculate hash from bytes
     content_bytes = content if isinstance(content, bytes) else content.encode("utf-8")
     xxhash = xxh128(content_bytes).hexdigest()
     upload_dir = config.FILE_UPLOADS_MOUNT_PATH
-    file_path = os.path.join(upload_dir, f"{xxhash}.{extension}")
+    saved_file = SavedFile(
+        content_hash=xxhash, extension=extension, content_type=content_type
+    )
+    file_path = os.path.join(upload_dir, saved_file.filename)
 
     # Skip if file already exists
     if os.path.exists(file_path):
         logger.info(
             "Content with hash %s already exists at %s; reusing it", xxhash, file_path
         )
-        return f"{xxhash}.{extension}"
+        return saved_file
 
     # Ensure upload directory exists
     Path(upload_dir).mkdir(parents=True, exist_ok=True)
@@ -362,4 +365,4 @@ async def _save_content(content: bytes | str, extension: str) -> str:
     if not os.path.exists(file_path):
         raise Exception(f"File was not created at {file_path}")
 
-    return f"{xxhash}.{extension}"
+    return saved_file
