@@ -28,7 +28,8 @@ How a request travels:
    call the API through its CloudFront address.
 4. **RDS Postgres** holds the data and **EFS** the uploaded files, both in
    private subnets. Outbound calls (model APIs, Langfuse, sign-in) leave through
-   the NAT gateway.
+   the NAT gateway; S3 traffic (ECR's image layers) takes a free S3 gateway
+   endpoint instead.
 5. At start, ECS pulls the images from **ECR** and reads the app's secrets from
    **Secrets Manager** into environment variables; the containers' output goes
    to **CloudWatch Logs**, a **CloudWatch dashboard** charts the stack's
@@ -52,7 +53,7 @@ What it creates, by module in `deploy/`:
 
 | Module | Resources |
 |---|---|
-| `network.py` | VPC across two availability zones, public and private subnets, one NAT gateway |
+| `network.py` | VPC across two availability zones, public and private subnets, one NAT gateway, an S3 gateway endpoint |
 | `cdn.py` | Two CloudFront distributions, the frontend's and the API's: HTTPS on `*.cloudfront.net`, no caching; VPC origins to the internal load balancer |
 | `security.py` | Security groups: CloudFront to load balancer, load balancer to instance, instance to database and EFS |
 | `loadbalancer.py` | Application load balancer, HTTP: `:80` frontend, `:8000` API; internal behind CloudFront; refuses requests without CloudFront's secret header |

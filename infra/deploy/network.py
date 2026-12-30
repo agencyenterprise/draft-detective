@@ -6,6 +6,9 @@ The load balancer and RDS both require subnets in two availability zones. The
 instance lives in one of them. A single NAT gateway gives the private subnets
 their outbound internet (model APIs, sign-in providers); a second one would only
 buy resilience to an AZ outage, which one instance can't use anyway.
+
+S3 traffic from the private subnets (ECR's image layers among it) goes through a
+free S3 gateway endpoint instead of the NAT gateway, which charges by the GB.
 """
 
 import ipaddress
@@ -66,7 +69,7 @@ def _subnet(
 
 def _route_table(
     name: str, vpc: aws.ec2.Vpc, subnets: list[aws.ec2.Subnet], route: dict
-) -> None:
+) -> aws.ec2.RouteTable:
     table = aws.ec2.RouteTable(
         name,
         vpc_id=vpc.id,
@@ -77,6 +80,18 @@ def _route_table(
         aws.ec2.RouteTableAssociation(
             f"{name}-{index}", subnet_id=subnet.id, route_table_id=table.id
         )
+    return table
+
+
+def _s3_endpoint(name: str, vpc: aws.ec2.Vpc, table: aws.ec2.RouteTable) -> None:
+    aws.ec2.VpcEndpoint(
+        name,
+        vpc_id=vpc.id,
+        service_name=f"com.amazonaws.{aws.get_region().region}.s3",
+        vpc_endpoint_type="Gateway",
+        route_table_ids=[table.id],
+        tags={"Name": name},
+    )
 
 
 def check_zones(
@@ -140,5 +155,8 @@ def create_network(
         opts=pulumi.ResourceOptions(depends_on=[gateway]),
     )
     _route_table(f"{name}-public", vpc, public, {"gateway_id": gateway.id})
-    _route_table(f"{name}-private", vpc, private, {"nat_gateway_id": nat.id})
+    private_table = _route_table(
+        f"{name}-private", vpc, private, {"nat_gateway_id": nat.id}
+    )
+    _s3_endpoint(f"{name}-s3", vpc, private_table)
     return Network(vpc=vpc, public_subnets=public, private_subnets=private)
