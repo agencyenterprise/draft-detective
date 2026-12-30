@@ -12,7 +12,9 @@ both read from the environment or `.env`, and reports:
 - paths outside the uploads folder
 - paths the app refuses: rows whose `file_path`, as stored, doesn't start with
   FILE_UPLOADS_MOUNT_PATH, so downloads reject it even when the file is in the folder
-- the working folders (partial uploads, logs, Word exports), which no row points to
+- the working folders (TUS_WORKING_DIR, LOG_DIR and DOCX_EXPORT_DIR), which no row
+  points to. One outside the uploads folder isn't read. One that is the uploads or
+  extracted images folder is audited like the rest of it, so its files are orphans
 
 A row can appear in several sections. Relative paths resolve against the current
 directory, as they do in the app, so run it from the directory the app runs in.
@@ -73,10 +75,10 @@ def format_report(report: Report, sample: int) -> str:
         "Paths outside the uploads folder", report.outside_uploads, sample
     )
     lines += format_section("Paths the app refuses", report.refused_paths, sample)
-    lines += ["", "Working folders (not uploads):"]
+    lines += ["", "Working folders in the uploads folder:"]
     lines += [
-        f"  {name}/ ({folder.purpose}): {folder.count} files, {human_size(folder.total_bytes)}"
-        for name, folder in report.working_dirs.items()
+        f"  {folder.path} ({folder.purpose}): {folder.count} files, {human_size(folder.total_bytes)}"
+        for folder in report.working_dirs.values()
     ]
     return "\n".join(lines)
 
@@ -102,7 +104,7 @@ def main(argv: list[str] | None = None) -> None:
     uploads_dir = config.FILE_UPLOADS_MOUNT_PATH
     if not os.path.isdir(uploads_dir):
         raise SystemExit(f"No uploads folder at {os.path.abspath(uploads_dir)}.")
-    report = asyncio.run(run_audit(uploads_dir))
+    report = asyncio.run(run_audit(config))
     if args.json:
         print(report.model_dump_json(indent=2))
     else:

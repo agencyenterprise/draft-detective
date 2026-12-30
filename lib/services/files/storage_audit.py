@@ -13,16 +13,16 @@ from sqlalchemy import select, text
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
+from lib.config.env import EXTRACTED_IMAGES_DIRNAME, Config
 from lib.models.file import File
 
 BATCH_SIZE = 1000
 
-# Folders under the uploads folder that hold no uploads, by what the app keeps there:
-# `lib/api/routers/tus_upload.py`, `lib/config/logger.py`, `lib/services/docx/manipulator.py`.
+# Settings that name a folder no row points to, by what the app keeps there.
 WORKING_DIRS = {
-    "tus": "partial uploads",
-    "logs": "logs",
-    "processed_docx": "Word exports",
+    "TUS_WORKING_DIR": "partial uploads",
+    "LOG_DIR": "logs",
+    "DOCX_EXPORT_DIR": "Word exports",
 }
 
 
@@ -55,6 +55,7 @@ class Section(BaseModel):
 
 
 class WorkingDir(BaseModel):
+    path: str
     purpose: str
     count: int
     total_bytes: int
@@ -107,9 +108,10 @@ def make_section(findings: list[Finding]) -> Section:
 class StorageAudit:
     """Walks the uploads folder once, then takes the rows a batch at a time."""
 
-    def __init__(self, uploads_dir: str) -> None:
+    def __init__(self, uploads_dir: str, working_dirs: dict[str, str]) -> None:
         self.uploads_dir = uploads_dir
         self.root = os.path.abspath(uploads_dir)
+        self.working_dirs = self._apart_from_stored_files(working_dirs)
         self.disk = walk_files(self.root)
         self.rows = 0
         self.referenced: set[str] = set()
@@ -117,6 +119,32 @@ class StorageAudit:
         self.mismatched: list[Finding] = []
         self.outside: list[Finding] = []
         self.refused: list[Finding] = []
+
+    def _apart_from_stored_files(self, working_dirs: dict[str, str]) -> dict[str, str]:
+        """The working folders inside the uploads folder that hold no stored files.
+
+        Logs and exports may share the uploads or extracted images folder. Leaving
+        one of those out would hide the orphans in it. Links are resolved to compare
+        the folders, then each path is given as the walk spells it.
+        """
+        root = Path(os.path.realpath(self.root))
+        images = Path(os.path.realpath(root / EXTRACTED_IMAGES_DIRNAME))
+        kept: dict[str, str] = {}
+        for name, path in working_dirs.items():
+            folder = Path(os.path.realpath(path))
+            holds_stored_files = folder == root or images.is_relative_to(folder)
+            if folder.is_relative_to(root) and not holds_stored_files:
+                kept[name] = os.path.join(self.root, folder.relative_to(root))
+        return kept
+
+    def _working_dir_of(self, path: str) -> str | None:
+        folders = [
+            folder
+            for folder in self.working_dirs.values()
+            if path.startswith(folder + os.sep)
+        ]
+        # One working folder may hold another: the innermost is the file's own.
+        return max(folders, key=len, default=None)
 
     def add_rows(self, rows: Iterable[FileRow]) -> None:
         for row in rows:
@@ -147,11 +175,12 @@ class StorageAudit:
             self.missing.append(_finding(row, column, path))
 
     def report(self) -> Report:
-        working: dict[str, list[int]] = {name: [] for name in WORKING_DIRS}
+        working: dict[str, list[int]] = {
+            folder: [] for folder in self.working_dirs.values()
+        }
         orphans: list[Finding] = []
         for path, size in self.disk.items():
-            folder = Path(path).relative_to(self.root).parts[0]
-            if folder in working and path != os.path.join(self.root, folder):
+            if folder := self._working_dir_of(path):
                 working[folder].append(size)
             elif path not in self.referenced:
                 orphans.append(Finding(path=path, size=size))
@@ -167,9 +196,13 @@ class StorageAudit:
             refused_paths=make_section(self.refused),
             working_dirs={
                 name: WorkingDir(
-                    purpose=WORKING_DIRS[name], count=len(sizes), total_bytes=sum(sizes)
+                    path=folder,
+                    purpose=WORKING_DIRS[name],
+                    count=len(working[folder]),
+                    total_bytes=sum(working[folder]),
                 )
-                for name, sizes in working.items()
+                # Settings that share a folder each show all of it.
+                for name, folder in self.working_dirs.items()
             },
         )
 
@@ -202,8 +235,9 @@ async def stream_rows() -> AsyncIterator[Sequence[FileRow]]:
             yield [FileRow.model_validate(row) for row in batch]
 
 
-async def run_audit(uploads_dir: str) -> Report:
-    audit = StorageAudit(uploads_dir)
+async def run_audit(config: Config) -> Report:
+    working_dirs = {name: getattr(config, name) for name in WORKING_DIRS}
+    audit = StorageAudit(config.FILE_UPLOADS_MOUNT_PATH, working_dirs)
     async for batch in stream_rows():
         audit.add_rows(batch)
     return audit.report()
