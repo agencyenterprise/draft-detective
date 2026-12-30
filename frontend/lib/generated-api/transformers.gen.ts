@@ -355,7 +355,7 @@ export const updateProjectEndpointApiProjectProjectIdPatchResponseTransformer = 
   return data;
 };
 
-const fileSchemaResponseTransformer = (data: any) => {
+const filePublicSchemaResponseTransformer = (data: any) => {
   data.created_at = new Date(data.created_at);
   return data;
 };
@@ -363,7 +363,7 @@ const fileSchemaResponseTransformer = (data: any) => {
 export const listProjectFilesEndpointApiProjectProjectIdFilesGetResponseTransformer = async (
   data: any,
 ): Promise<ListProjectFilesEndpointApiProjectProjectIdFilesGetResponse> => {
-  data = data.map((item: any) => fileSchemaResponseTransformer(item));
+  data = data.map((item: any) => filePublicSchemaResponseTransformer(item));
   return data;
 };
 

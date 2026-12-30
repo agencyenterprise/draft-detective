@@ -37,6 +37,25 @@ class FileDocument(BaseModel):
         return self.file_path == other.file_path
 
 
+class FileDocumentPublic(BaseModel):
+    """A `FileDocument` as API clients see it, without its storage paths."""
+
+    file_id: str = Field(description="The UUID of the file record in the database")
+    file_name: str = Field(description="The original name of the uploaded file")
+    file_type: str = Field(description="The MIME type of the uploaded file")
+    # None when the reader blanked it to shrink the payload (MCP's run tool).
+    markdown: str | None = Field(
+        description="The uploaded file content converted to markdown"
+    )
+    markdown_token_count: int = Field(
+        description="The approximate number of tokens in the markdown content"
+    )
+
+    @classmethod
+    def from_document(cls, document: FileDocument) -> "FileDocumentPublic":
+        return cls.model_validate(document, from_attributes=True)
+
+
 async def create_file_document_from_path(
     file_path: str,
     file_id: str,

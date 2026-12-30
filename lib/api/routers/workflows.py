@@ -24,6 +24,7 @@ from lib.services.workflow_runs.access import (
     get_accessible_workflow_run,
     load_authorized_run_state,
 )
+from lib.services.workflow_runs.public_state import without_file_paths
 from lib.services.workflow_runs.service import (
     WorkflowRunDetail,
     build_workflow_run_detail,
@@ -37,7 +38,7 @@ router = APIRouter(tags=["workflows"])
 
 
 class RawWorkflowStateResponse(BaseModel):
-    """A run's persisted state exactly as stored."""
+    """A run's persisted state as stored, minus the server's file paths."""
 
     workflow_run_id: str
     type: str
@@ -166,7 +167,9 @@ async def get_workflow_raw_state(
     ),
     current_user: User | None = Depends(get_current_user_optional),
 ):
-    """The run's persisted state exactly as stored, bypassing the state model.
+    """The run's persisted state, bypassing the state model.
+
+    Returned as stored, except that file records lose their storage paths.
 
     Served on its own route rather than inlined into the run listings: payloads
     reach several MB, and this is only ever needed for the one run a user is
@@ -188,7 +191,7 @@ async def get_workflow_raw_state(
     return RawWorkflowStateResponse(
         workflow_run_id=str(run.id),
         type=getattr(run.type, "value", run.type),
-        state_json=run.state_json,
+        state_json=without_file_paths(run.state_json),
     )
 
 

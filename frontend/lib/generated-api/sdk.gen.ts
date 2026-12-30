@@ -1262,7 +1262,9 @@ export const getWorkflowStateApiWorkflowsWorkflowRunIdGet = <ThrowOnError extend
 /**
  * Get Workflow Raw State
  *
- * The run's persisted state exactly as stored, bypassing the state model.
+ * The run's persisted state, bypassing the state model.
+ *
+ * Returned as stored, except that file records lose their storage paths.
  *
  * Served on its own route rather than inlined into the run listings: payloads
  * reach several MB, and this is only ever needed for the one run a user is

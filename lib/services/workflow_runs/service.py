@@ -31,11 +31,12 @@ from lib.services.workflow_runs.cost.breakdown import CostBreakdown
 from lib.services.workflow_runs.cost.extractor import walk_state_for_usage
 from lib.services.workflow_runs.cost.pricing import compute_cost
 from lib.services.workflow_runs.progress import cancel_workflow_progress
+from lib.services.workflow_runs.public_state import to_public_state
 from lib.workflows.dependency_resolver import get_required_dependents
 from lib.workflows.models import BaseWorkflowState, is_user_visible_workflow
 from lib.workflows.registry import get_workflow_manifest, is_available_workflow_type
 from lib.workflows.util import as_state_type, run_type_of
-from lib.workflows.workflow_types import WorkflowState
+from lib.workflows.workflow_types import WorkflowState, WorkflowStatePublic
 
 logger = logging.getLogger(__name__)
 
@@ -69,9 +70,17 @@ class WorkflowRunDetail(BaseModel):
     # same payload, and emitting both doubled every project response. Build it
     # from the ORM row with WorkflowRunPublic.model_validate(run).
     run: WorkflowRunPublic
-    state: WorkflowState | None
+    state: WorkflowStatePublic | None
     cost: CostBreakdown | None = None
     state_status: WorkflowStateStatus = WorkflowStateStatus.OK
+
+
+class WorkflowRunWithState(BaseModel):
+    """A run with its full state, for the server's own use: the state holds
+    file paths. Clients get a `WorkflowRunDetail`."""
+
+    run: WorkflowRunPublic
+    state: WorkflowState | None
 
 
 def _compute_cost_for_state(
@@ -229,7 +238,7 @@ async def build_workflow_run_detail(
         state = _without_messages(state)
     return WorkflowRunDetail(
         run=WorkflowRunPublic.model_validate(run),
-        state=state,
+        state=None if state is None else to_public_state(state),
         cost=cost,
         state_status=status,
     )
@@ -634,7 +643,7 @@ async def get_project_workflow_runs(
     project_id: str,
     revision: int,
     include_internal: bool = False,
-) -> list[WorkflowRunDetail]:
+) -> list[WorkflowRunWithState]:
     """
     Get the most relevant workflow run for each type in a project revision.
 
@@ -661,16 +670,10 @@ async def get_project_workflow_runs(
         run for run in runs if include_internal or is_user_visible_workflow(run.type)
     ]
 
-    hydrated = [hydrate_workflow_run_state_with_status(run) for run in visible_runs]
-    states = [state for state, _ in hydrated]
-
-    costs = await _compute_costs_for_states(states)
     return [
-        WorkflowRunDetail(
+        WorkflowRunWithState(
             run=WorkflowRunPublic.model_validate(run),
-            state=state,
-            cost=cost,
-            state_status=status,
+            state=hydrate_workflow_run_state(run),
         )
-        for run, (state, status), cost in zip(visible_runs, hydrated, costs)
+        for run in visible_runs
     ]
