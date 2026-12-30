@@ -219,6 +219,15 @@ def test_file_counts_in_the_innermost_working_folder(uploads: Path) -> None:
     assert working["DOCX_EXPORT_DIR"].total_bytes == 5
 
 
+def test_settings_that_share_a_folder_both_show_its_files(uploads: Path) -> None:
+    shared = os.path.dirname(store(uploads / "work" / "app.log"))
+
+    report = audit(uploads, working_dirs={"LOG_DIR": shared, "DOCX_EXPORT_DIR": shared})
+
+    assert report.working_dirs["LOG_DIR"].count == 1
+    assert report.working_dirs["DOCX_EXPORT_DIR"].count == 1
+
+
 @pytest.mark.parametrize("linked", ["uploads", "setting"])
 def test_working_folder_is_recognized_through_a_link(
     uploads: Path, linked: str

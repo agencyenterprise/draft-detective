@@ -138,13 +138,13 @@ class StorageAudit:
         return kept
 
     def _working_dir_of(self, path: str) -> str | None:
-        names = [
-            name
-            for name, folder in self.working_dirs.items()
+        folders = [
+            folder
+            for folder in self.working_dirs.values()
             if path.startswith(folder + os.sep)
         ]
         # One working folder may hold another: the innermost is the file's own.
-        return max(names, key=lambda name: len(self.working_dirs[name]), default=None)
+        return max(folders, key=len, default=None)
 
     def add_rows(self, rows: Iterable[FileRow]) -> None:
         for row in rows:
@@ -175,11 +175,13 @@ class StorageAudit:
             self.missing.append(_finding(row, column, path))
 
     def report(self) -> Report:
-        working: dict[str, list[int]] = {name: [] for name in self.working_dirs}
+        working: dict[str, list[int]] = {
+            folder: [] for folder in self.working_dirs.values()
+        }
         orphans: list[Finding] = []
         for path, size in self.disk.items():
-            if name := self._working_dir_of(path):
-                working[name].append(size)
+            if folder := self._working_dir_of(path):
+                working[folder].append(size)
             elif path not in self.referenced:
                 orphans.append(Finding(path=path, size=size))
         return Report(
@@ -194,12 +196,13 @@ class StorageAudit:
             refused_paths=make_section(self.refused),
             working_dirs={
                 name: WorkingDir(
-                    path=self.working_dirs[name],
+                    path=folder,
                     purpose=WORKING_DIRS[name],
-                    count=len(sizes),
-                    total_bytes=sum(sizes),
+                    count=len(working[folder]),
+                    total_bytes=sum(working[folder]),
                 )
-                for name, sizes in working.items()
+                # Settings that share a folder each show all of it.
+                for name, folder in self.working_dirs.items()
             },
         )
 
