@@ -41,7 +41,7 @@ class LogDayInfo(BaseModel):
 
 
 def _get_log_dir() -> Path:
-    return Path(env_config.FILE_UPLOADS_MOUNT_PATH) / "logs"
+    return Path(env_config.LOG_DIR)
 
 
 def _list_log_files() -> list[Path]:

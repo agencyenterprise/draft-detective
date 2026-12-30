@@ -5,6 +5,7 @@ Handles content hashing, deduplication, MIME detection, and database record crea
 Used by TUS resumable uploads and by the MCP tools, which pass content inline.
 """
 
+import asyncio
 import logging
 import os
 import shutil
@@ -75,6 +76,23 @@ async def finalize_file(
     )
 
 
+def _move_into_storage(source: str, permanent_path: str) -> None:
+    """Move ``source`` to ``permanent_path``, which only ever holds a whole file.
+
+    From another file system the move is a copy. Cut short at the permanent path,
+    it would leave a partial file that later uploads of the same content reuse, so
+    it goes to a name of its own first.
+    """
+    partial_path = f"{permanent_path}.{uuid.uuid4().hex}.partial"
+    try:
+        shutil.move(source, partial_path)
+        os.replace(partial_path, permanent_path)
+    except OSError:
+        if os.path.exists(partial_path) and os.path.exists(source):
+            os.remove(partial_path)
+        raise
+
+
 async def finalize_file_from_path(
     file_path: str,
     filename: str,
@@ -101,7 +119,7 @@ async def finalize_file_from_path(
 
     was_deduplicated = os.path.exists(permanent_path)
     if not was_deduplicated:
-        shutil.move(file_path, permanent_path)
+        await asyncio.to_thread(_move_into_storage, file_path, permanent_path)
         logger.info("Moved %s to permanent location (hash: %s)", filename, content_hash)
 
     file_type = magic.from_buffer(content, mime=True)
