@@ -283,5 +283,5 @@ class TestAnchoredCommentsWithRedlines:
 def _uploads_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the export's output directory at the test's own folder."""
     monkeypatch.setattr(
-        "lib.services.docx.manipulator.config.FILE_UPLOADS_MOUNT_PATH", str(tmp_path)
+        "lib.services.docx.manipulator.config.DOCX_EXPORT_DIR", str(tmp_path)
     )

@@ -3,7 +3,7 @@ import os
 from typing import Literal, cast
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 load_dotenv()
 
@@ -18,6 +18,12 @@ def _log_level(value: str | None) -> LogLevel | None:
     """
     name = (value or "").strip().upper()
     return cast(LogLevel, _LOG_LEVEL_ALIASES.get(name, name)) if name else None
+
+
+def _working_dir(variable: str, folder: str) -> str:
+    """The folder ``variable`` names; unset or empty, ``folder`` inside the uploads folder."""
+    uploads = os.getenv("FILE_UPLOADS_MOUNT_PATH", "uploads")
+    return os.getenv(variable) or os.path.join(uploads, folder)
 
 
 class Config(BaseModel):
@@ -96,6 +102,24 @@ class Config(BaseModel):
     # File uploads
     FILE_UPLOADS_MOUNT_PATH: str
 
+    # Files the database doesn't point to. Each kind has its own folder, inside
+    # the uploads folder unless set.
+    TUS_WORKING_DIR: str = Field(
+        description=(
+            "Partial resumable uploads. Keep it on storage that every API process "
+            "shares and that survives a restart, or uploads can't resume"
+        ),
+    )
+    LOG_DIR: str = Field(
+        description=(
+            "The app's daily log files, which the admin Logs page reads. Every "
+            "API process must share it for the page to show all of them"
+        ),
+    )
+    DOCX_EXPORT_DIR: str = Field(
+        description="Word exports and the scratch space used to write them",
+    )
+
     # Frontend URL for share links
     FRONTEND_URL: str = Field(
         default="http://localhost:3000",
@@ -142,6 +166,19 @@ class Config(BaseModel):
         description="Polling interval when the bucket is empty and the caller is blocking",
     )
 
+    @field_validator("TUS_WORKING_DIR")
+    @classmethod
+    def _keep_partial_uploads_apart(cls, value: str, info: ValidationInfo) -> str:
+        """Refuse to start with partial uploads in the uploads folder itself.
+
+        The TUS router deletes old files in its folder, and any file there that a
+        signed-in user names: stored documents must never be among them.
+        """
+        uploads = info.data["FILE_UPLOADS_MOUNT_PATH"]
+        if os.path.realpath(value) == os.path.realpath(uploads):
+            raise ValueError("can't be FILE_UPLOADS_MOUNT_PATH itself")
+        return value
+
 
 config = Config(
     OPENAI_API_KEY=os.getenv("OPENAI_API_KEY"),
@@ -152,6 +189,9 @@ config = Config(
     LANGFUSE_PUBLIC_KEY=os.getenv("LANGFUSE_PUBLIC_KEY"),
     LANGGRAPH_MAX_CONCURRENCY=int(os.getenv("LANGGRAPH_MAX_CONCURRENCY", "30")),
     FILE_UPLOADS_MOUNT_PATH=os.getenv("FILE_UPLOADS_MOUNT_PATH", "uploads"),
+    TUS_WORKING_DIR=_working_dir("TUS_WORKING_DIR", "tus"),
+    LOG_DIR=_working_dir("LOG_DIR", "logs"),
+    DOCX_EXPORT_DIR=_working_dir("DOCX_EXPORT_DIR", "processed_docx"),
     FRONTEND_URL=os.getenv("FRONTEND_URL", "http://localhost:3000"),
     DATABASE_URL=os.environ["DATABASE_URL"],
     AUTH_SECRET=os.environ["AUTH_SECRET"],

@@ -243,8 +243,8 @@ class DocxManipulatorService:
 
     def get_output_dir(self) -> Path:
         """The directory processed exports (and their scratch space) live in."""
-        output_dir = Path(config.FILE_UPLOADS_MOUNT_PATH) / "processed_docx"
-        output_dir.mkdir(exist_ok=True)
+        output_dir = Path(config.DOCX_EXPORT_DIR)
+        output_dir.mkdir(parents=True, exist_ok=True)
         return output_dir
 
     def get_output_path(
