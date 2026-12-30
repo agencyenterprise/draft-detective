@@ -1,4 +1,4 @@
-"""scripts/storage_audit.py: how it compares the uploads folder with the rows."""
+"""The storage audit: how it compares the uploads folder with the rows, and its script."""
 
 import importlib.util
 import os
@@ -7,6 +7,8 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+
+from lib.services.files import storage_audit
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "storage_audit.py"
 
@@ -33,13 +35,13 @@ def store(path: Path, size: int = 10) -> str:
     return str(path)
 
 
-def audit(script: ModuleType, uploads: Path | str, *rows: dict[str, Any]) -> Any:
+def audit(uploads: Path | str, *rows: dict[str, Any]) -> Any:
     """The report for `rows`, each given as the columns that matter to the test."""
     defaults = {"file_name": "a.pdf", "original_file_path": None, "file_size": 10}
-    run = script.StorageAudit(str(uploads))
+    run = storage_audit.StorageAudit(str(uploads))
     # One row per batch: the findings must not depend on where batches split.
     for row in rows:
-        run.add_rows([script.FileRow(**(defaults | row))])
+        run.add_rows([storage_audit.FileRow(**(defaults | row))])
     return run.report()
 
 
@@ -47,12 +49,11 @@ def paths(section: Any) -> list[str]:
     return [finding.path for finding in section.findings]
 
 
-def test_folder_and_table_that_agree(script: ModuleType, uploads: Path) -> None:
+def test_folder_and_table_that_agree(uploads: Path) -> None:
     document = store(uploads / "h1.pdf")
     image = store(uploads / "extracted_images" / "h2.png")
 
     report = audit(
-        script,
         uploads,
         {"file_path": document, "content_hash": "h1"},
         {"file_path": document, "content_hash": "h1"},
@@ -65,17 +66,15 @@ def test_folder_and_table_that_agree(script: ModuleType, uploads: Path) -> None:
         report.orphans,
         report.name_mismatches,
         report.outside_uploads,
+        report.refused_paths,
     ):
         assert section.count == 0
 
 
-def test_missing_files_count_a_shared_path_once_in_the_size(
-    script: ModuleType, uploads: Path
-) -> None:
+def test_missing_files_count_a_shared_path_once_in_the_size(uploads: Path) -> None:
     gone = str(uploads / "h1.pdf")
 
     section = audit(
-        script,
         uploads,
         {"file_path": gone, "content_hash": "h1"},
         {"file_path": gone, "content_hash": "h1"},
@@ -85,12 +84,11 @@ def test_missing_files_count_a_shared_path_once_in_the_size(
 
 
 def test_one_missing_path_spelled_two_ways_counts_once(
-    script: ModuleType, uploads: Path, monkeypatch: pytest.MonkeyPatch
+    uploads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(uploads.parent)
 
     section = audit(
-        script,
         uploads,
         {"file_path": "uploads/h1.pdf", "content_hash": "h1"},
         {"file_path": str(uploads / "h1.pdf"), "content_hash": "h1"},
@@ -99,16 +97,13 @@ def test_one_missing_path_spelled_two_ways_counts_once(
     assert (section.count, section.distinct_paths, section.total_bytes) == (2, 1, 10)
 
 
-def test_links_are_read_through_to_their_target(
-    script: ModuleType, uploads: Path
-) -> None:
+def test_links_are_read_through_to_their_target(uploads: Path) -> None:
     broken = uploads / "h1.pdf"
     broken.symlink_to(uploads.parent / "nowhere.pdf")
     valid = uploads / "h2.pdf"
     valid.symlink_to(store(uploads.parent / "target.pdf", size=500))
 
     report = audit(
-        script,
         uploads,
         {"file_path": str(broken), "content_hash": "h1"},
         {"file_path": str(valid), "content_hash": "h2"},
@@ -118,12 +113,11 @@ def test_links_are_read_through_to_their_target(
     assert report.bytes_on_disk == 500
 
 
-def test_missing_original(script: ModuleType, uploads: Path) -> None:
+def test_missing_original(uploads: Path) -> None:
     converted = store(uploads / "h1.pdf")
     original = str(uploads / "h1.docx")
 
     report = audit(
-        script,
         uploads,
         {"file_path": converted, "original_file_path": original, "content_hash": "h1"},
     )
@@ -132,15 +126,13 @@ def test_missing_original(script: ModuleType, uploads: Path) -> None:
     assert report.missing_files.findings[0].column == "original_file_path"
 
 
-def test_file_stored_after_the_walk_is_not_missing(
-    script: ModuleType, uploads: Path
-) -> None:
-    run = script.StorageAudit(str(uploads))
+def test_file_stored_after_the_walk_is_not_missing(uploads: Path) -> None:
+    run = storage_audit.StorageAudit(str(uploads))
     late = store(uploads / "h1.pdf")
 
     run.add_rows(
         [
-            script.FileRow(
+            storage_audit.FileRow(
                 file_name="a.pdf",
                 file_path=late,
                 original_file_path=None,
@@ -153,9 +145,7 @@ def test_file_stored_after_the_walk_is_not_missing(
     assert run.report().missing_files.count == 0
 
 
-def test_orphans_leave_out_originals_and_working_folders(
-    script: ModuleType, uploads: Path
-) -> None:
+def test_orphans_leave_out_originals_and_working_folders(uploads: Path) -> None:
     converted = store(uploads / "h1.pdf")
     original = store(uploads / "h1.docx")
     orphan = store(uploads / "h2.pdf", size=7)
@@ -165,7 +155,6 @@ def test_orphans_leave_out_originals_and_working_folders(
     store(uploads / "logs" / "app.log.2026-12-30.host.1", size=3)
 
     report = audit(
-        script,
         uploads,
         {"file_path": converted, "original_file_path": original, "content_hash": "h1"},
     )
@@ -176,15 +165,44 @@ def test_orphans_leave_out_originals_and_working_folders(
     assert sizes == {"tus": (2, 3), "logs": (1, 3), "processed_docx": (0, 0)}
 
 
-def test_name_mismatch_uses_the_stored_extension(
-    script: ModuleType, uploads: Path
+def test_folder_deleted_during_the_walk_is_skipped(
+    uploads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    kept = store(uploads / "h1.pdf")
+    scratch = uploads / "processed_docx"
+    scratch.mkdir()
+    real_stat = os.stat
+
+    def stat_then_delete(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        # The walk lists the uploads folder, sizes its files, then enters its folders.
+        if str(path) == kept and scratch.exists():
+            scratch.rmdir()
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(storage_audit.os, "stat", stat_then_delete)
+
+    assert storage_audit.walk_files(str(uploads)) == {kept: 10}
+    assert not scratch.exists()
+
+
+def test_unreadable_folder_stops_the_audit(
+    uploads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(path: str) -> None:
+        raise PermissionError(path)
+
+    monkeypatch.setattr(storage_audit.os, "scandir", refuse)
+
+    with pytest.raises(PermissionError):
+        storage_audit.walk_files(str(uploads))
+
+
+def test_name_mismatch_uses_the_stored_extension(uploads: Path) -> None:
     # Early .docx uploads were stored as a PDF named for the .docx's hash.
     converted = store(uploads / "h1.pdf")
     renamed = store(uploads / "other.pdf")
 
     section = audit(
-        script,
         uploads,
         {"file_name": "a.docx", "file_path": converted, "content_hash": "h1"},
         {"file_path": renamed, "content_hash": "h2"},
@@ -193,13 +211,12 @@ def test_name_mismatch_uses_the_stored_extension(
     assert paths(section) == [renamed]
 
 
-def test_outside_uploads(script: ModuleType, uploads: Path) -> None:
+def test_outside_uploads(uploads: Path) -> None:
     # A sibling folder that shares the prefix is still outside.
     sibling = store(uploads.parent / "uploads-old" / "h1.pdf")
     escaping = os.path.join(str(uploads), "..", "h2.pdf")
 
     report = audit(
-        script,
         uploads,
         {"file_path": sibling, "content_hash": "h1"},
         {"file_path": escaping, "content_hash": "h2"},
@@ -211,7 +228,6 @@ def test_outside_uploads(script: ModuleType, uploads: Path) -> None:
 
 @pytest.mark.parametrize("mount_is_relative", [True, False])
 def test_relative_row_paths_resolve_against_the_working_directory(
-    script: ModuleType,
     uploads: Path,
     monkeypatch: pytest.MonkeyPatch,
     mount_is_relative: bool,
@@ -220,7 +236,6 @@ def test_relative_row_paths_resolve_against_the_working_directory(
     store(uploads / "h1.pdf")
 
     report = audit(
-        script,
         "uploads" if mount_is_relative else uploads,
         {"file_path": "uploads/h1.pdf", "content_hash": "h1"},
     )
@@ -228,12 +243,14 @@ def test_relative_row_paths_resolve_against_the_working_directory(
     assert report.missing_files.count == 0
     assert report.orphans.count == 0
     assert report.outside_uploads.count == 0
+    # The app compares the stored path with the setting as text.
+    assert report.refused_paths.count == (0 if mount_is_relative else 1)
 
 
 def test_text_report_prints_a_sample(script: ModuleType, uploads: Path) -> None:
     orphans = [store(uploads / f"h{n}.pdf") for n in range(3)]
 
-    printed = script.format_report(audit(script, uploads), sample=2)
+    printed = script.format_report(audit(uploads), sample=2)
 
     assert orphans[1] in printed
     assert orphans[2] not in printed
