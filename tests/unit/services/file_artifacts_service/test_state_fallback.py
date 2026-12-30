@@ -150,7 +150,6 @@ async def test_references_carry_the_file_their_match_points_to() -> None:
 async def test_main_file_falls_back_to_the_processing_state() -> None:
     main = FileDocument(
         file_name="main.docx",
-        file_path="main.docx",
         file_type="application/docx",
         markdown="# Main",
         markdown_token_count=2,

@@ -29,6 +29,7 @@ from lib.services.files.image_extraction import extract_data_uri_images
 from lib.services.files.images import replace_extracted_images
 from lib.services.files.service import (
     get_file_by_id,
+    get_stored_path,
     load_file_document,
     update_file_artifacts,
 )
@@ -133,7 +134,7 @@ async def convert_file_document_to_markdown(
     # is used as stored for every file operation; only the extension checks
     # are case-insensitive. Lowercasing the whole path fails to open the file
     # on a case-sensitive filesystem.
-    file_path = file_document.file_path
+    file_path = await get_stored_path(file_document.file_id)
     extension = os.path.splitext(file_path)[1].lower()
     is_legacy_doc_mime = file_document.file_type == "application/msword"
     is_legacy_doc_extension = extension == ".doc"

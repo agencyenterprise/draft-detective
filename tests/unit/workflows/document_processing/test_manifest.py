@@ -24,7 +24,6 @@ async def _as_document(file: File) -> FileDocument:
     return FileDocument(
         file_id=str(file.id),
         file_name=file.file_name,
-        file_path=file.file_path,
         file_type=file.file_type,
         markdown="",
         markdown_token_count=0,

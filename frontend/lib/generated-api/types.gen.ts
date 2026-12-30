@@ -2106,11 +2106,11 @@ export type Derived = {
 };
 
 /**
- * DocumentProcessingStatePublic
+ * DocumentProcessingState
  *
- * Document processing state as API clients see it, without storage paths.
+ * State for document processing workflow.
  */
-export type DocumentProcessingStatePublic = {
+export type DocumentProcessingState = {
   /**
    * Errors
    *
@@ -2122,11 +2122,11 @@ export type DocumentProcessingStatePublic = {
    */
   type?: 'document_processing';
   config: DocumentProcessingWorkflowConfig;
-  file: FileDocumentPublic;
+  file: FileDocument;
   /**
    * Supporting Files
    */
-  supporting_files?: Array<FileDocumentPublic> | null;
+  supporting_files?: Array<FileDocument> | null;
 };
 
 /**
@@ -2502,21 +2502,18 @@ export const FieldProblemTypeV2 = {
 export type FieldProblemTypeV2 = (typeof FieldProblemTypeV2)[keyof typeof FieldProblemTypeV2];
 
 /**
- * FileDocumentPublic
+ * FileDocument
  *
- * A `FileDocument` as API clients see it, without its storage paths.
+ * A file's details and its content as markdown.
+ *
+ * It never says where the file is stored, because it is saved in run states
+ * and returned to clients. To open the file, look its path up by `file_id`.
  */
-export type FileDocumentPublic = {
-  /**
-   * File Id
-   *
-   * The UUID of the file record in the database
-   */
-  file_id: string;
+export type FileDocument = {
   /**
    * File Name
    *
-   * The original name of the uploaded file
+   * The original name of the uploaded file, as saved in the user file system
    */
   file_name: string;
   /**
@@ -2530,13 +2527,19 @@ export type FileDocumentPublic = {
    *
    * The uploaded file content converted to markdown
    */
-  markdown: string | null;
+  markdown: string;
   /**
    * Markdown Token Count
    *
    * The approximate number of tokens in the markdown content
    */
   markdown_token_count: number;
+  /**
+   * File Id
+   *
+   * The UUID of the file record in the database
+   */
+  file_id: string;
 };
 
 /**
@@ -5938,8 +5941,8 @@ export type WorkflowRunDetail = {
    * State
    */
   state:
-    | DocumentProcessingStatePublic
     | AboutThisGerState
+    | DocumentProcessingState
     | DocumentSummarizationState
     | ReferenceExtractionState
     | ReferenceFileMatchingState

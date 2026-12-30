@@ -1,13 +1,14 @@
 """Which main files the export reads through LibreOffice, and where it does."""
 
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from lib.models.file import File, FileRole
 from lib.services.docx.legacy_doc import needs_libreoffice, readable_docx
-from lib.services.files.document import FileDocument
 
 MODULE = "lib.services.docx.legacy_doc"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -16,15 +17,17 @@ OLE_HEADER = bytes.fromhex("d0cf11e0a1b11ae1") + b"\0" * 504
 ZIP_HEADER = b"PK\x03\x04" + b"\0" * 26
 
 
-def _main_file(path: Path, content: bytes, file_type: str) -> FileDocument:
+def _main_file(path: Path, content: bytes, file_type: str) -> File:
     path.write_bytes(content)
-    return FileDocument(
-        file_id=str(uuid.uuid4()),
+    return File(
+        id=uuid.uuid4(),
         file_path=str(path),
         file_name=path.name,
         file_type=file_type,
-        markdown="",
-        markdown_token_count=0,
+        file_size=len(content),
+        content_hash="hash",
+        role=FileRole.MAIN,
+        created_at=datetime.now(UTC),
     )
 
 

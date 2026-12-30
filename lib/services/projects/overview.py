@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
-from lib.models.file import FileListItem
+from lib.models.file import File, FileListItem, FileRole
 from lib.models.issue import Issue, IssueStatus
 from lib.models.project import AccessLevel, Project
 from lib.models.workflow_run import WorkflowRun, WorkflowRunPublic
@@ -154,9 +154,28 @@ def _overview_runs_stmt(project_id: str, revision: int) -> Select[Any]:
         .add_columns(
             state["errors"].label("errors"),
             _json_array_length(state["extracted_references"]).label("ref_count"),
-            state["file"]["file_path"].astext.label("main_file_path"),
+            # Only a run that has processed its file has one in its state.
+            state["file"]["file_name"].astext.label("processed_file"),
+            _main_file_path().label("main_file_path"),
         )
         .order_by(col(WorkflowRun.created_at).asc())
+    )
+
+
+def _main_file_path() -> Any:
+    """The stored path of the main file of the run's revision, for its extension.
+
+    Not `file_name`'s: early uploads named `.docx` were stored as PDFs.
+    """
+    return (
+        select(col(File.file_path))
+        .where(
+            col(File.project_id) == col(WorkflowRun.project_id),
+            col(File.revision) == col(WorkflowRun.revision),
+            col(File.role) == FileRole.MAIN,
+        )
+        .correlate(WorkflowRun)
+        .scalar_subquery()
     )
 
 
@@ -166,14 +185,18 @@ async def _overview_runs(project_id: str, revision: int) -> _OverviewRuns:
         rows = (await session.execute(stmt)).all()
 
     result = _OverviewRuns(summaries=[])
-    for run, raw_errors, ref_count, main_file_path in rows:
+    for run, raw_errors, ref_count, processed_file, main_file_path in rows:
         # A run whose workflow no longer has a manifest is never surfaced.
         if not is_available_workflow_type(run.type):
             continue
         result.summaries.append(_summary(run, raw_errors))
         if run.type == WorkflowRunType.REFERENCE_EXTRACTION:
             result.reference_count = ref_count or 0
-        elif run.type == WorkflowRunType.DOCUMENT_PROCESSING and main_file_path:
+        elif (
+            run.type == WorkflowRunType.DOCUMENT_PROCESSING
+            and processed_file
+            and main_file_path
+        ):
             result.has_docx = main_file_path.lower().endswith(_DOCX_EXTENSIONS)
     return result
 

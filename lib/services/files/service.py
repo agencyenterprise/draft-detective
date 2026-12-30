@@ -124,6 +124,11 @@ async def get_file_by_id(file_id: uuid.UUID | str) -> File:
         return file
 
 
+async def get_stored_path(file_id: uuid.UUID | str) -> str:
+    """Where the file is stored. The `File` row is the only record of it."""
+    return (await get_file_by_id(file_id)).file_path
+
+
 async def get_cached_summary_for_file(file_id: uuid.UUID | str) -> dict | None:
     """Return a document summary already computed for an identical file in any
     project, or None.
@@ -380,12 +385,10 @@ async def load_file_document(
     if use_cached_artifacts and file.markdown is not None:
         return FileDocument(
             file_id=str(file.id),
-            file_path=file.file_path,
             file_name=file.file_name,
             file_type=file.file_type,
             markdown=file.markdown,
             markdown_token_count=count_tokens_approximately([file.markdown]),
-            original_file_path=file.original_file_path,
         )
 
     # Fall back to creating without markdown (for workflow to convert)
@@ -394,7 +397,6 @@ async def load_file_document(
         file_id=str(file.id),
         file_type=file.file_type,
         original_file_name=file.file_name,
-        original_file_path=file.original_file_path,
         markdown_convert=False,
     )
 

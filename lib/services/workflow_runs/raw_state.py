@@ -1,23 +1,13 @@
-"""A run's state as clients may see it: without the server's file paths.
+"""Raw run states as clients may see them.
 
-The stored state keeps them, since later nodes and re-runs open the files.
+Runs saved before `FileDocument` dropped its paths still hold them in
+`state_json`. Reading a state through its model ignores them; raw state skips
+the model, so they are taken out here.
 """
 
 from typing import Any
 
-from lib.workflows.document_processing.state import (
-    DocumentProcessingState,
-    DocumentProcessingStatePublic,
-)
-from lib.workflows.workflow_types import WorkflowState, WorkflowStatePublic
-
 _PATH_KEYS = frozenset({"file_path", "original_file_path"})
-
-
-def to_public_state(state: WorkflowState) -> WorkflowStatePublic:
-    if isinstance(state, DocumentProcessingState):
-        return DocumentProcessingStatePublic.from_state(state)
-    return state
 
 
 def without_file_paths(value: Any) -> Any:

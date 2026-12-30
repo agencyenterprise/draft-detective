@@ -12,7 +12,6 @@ from lib.workflows.claim_reference_validation_v2.state import (
 )
 from lib.workflows.document_processing.state import (
     DocumentProcessingState,
-    DocumentProcessingStatePublic,
     DocumentProcessingWorkflowConfig,
 )
 from lib.workflows.document_summarization.state import (
@@ -49,10 +48,9 @@ from lib.workflows.simple_deep_agent.state import (
     SimpleDeepAgentState,
 )
 
-# States that go to clients as they are. One that holds something clients must
-# not see gets a public twin instead, as document processing does.
-_SharedWorkflowState = (
+WorkflowState = (
     AboutThisGerState
+    | DocumentProcessingState
     | DocumentSummarizationState
     | ReferenceExtractionState
     | ReferenceFileMatchingState
@@ -65,11 +63,6 @@ _SharedWorkflowState = (
     | ReviewAssistantState
     | SimpleDeepAgentState
 )
-
-WorkflowState = DocumentProcessingState | _SharedWorkflowState
-
-# What the API returns for a WorkflowState.
-WorkflowStatePublic = DocumentProcessingStatePublic | _SharedWorkflowState
 
 WorkflowConfig = (
     AboutThisGerConfig

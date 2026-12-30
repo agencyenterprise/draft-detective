@@ -7,8 +7,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from lib.models.file import File
 from lib.services.converters.docx_preprocessor import docx_preprocessor
-from lib.services.files.document import FileDocument
 
 LEGACY_DOC_MIME = "application/msword"
 # Every Word 97-2003 binary is an OLE compound file, and starts with this.
@@ -20,7 +20,7 @@ def _is_ole_file(file_path: str) -> bool:
         return f.read(len(_OLE_SIGNATURE)) == _OLE_SIGNATURE
 
 
-def needs_libreoffice(main_file: FileDocument) -> bool:
+def needs_libreoffice(main_file: File) -> bool:
     """Whether the file's markdown came from a LibreOffice conversion.
 
     Mirrors ingestion, which converts an ``application/msword`` ``.doc`` with
@@ -37,7 +37,7 @@ def needs_libreoffice(main_file: FileDocument) -> bool:
 
 
 @asynccontextmanager
-async def readable_docx(main_file: FileDocument) -> AsyncIterator[str]:
+async def readable_docx(main_file: File) -> AsyncIterator[str]:
     """Yield a path python-docx can open for the main file.
 
     A Word 2007+ file is yielded as is. A Word 97 binary is converted with the

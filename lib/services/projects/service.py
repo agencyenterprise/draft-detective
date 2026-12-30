@@ -37,7 +37,7 @@ from lib.services.workflow_runs.service import (
     WorkflowRunDetail,
     cancel_workflow_run,
 )
-from lib.workflows.document_processing.state import DocumentProcessingStatePublic
+from lib.workflows.document_processing.state import DocumentProcessingState
 from lib.workflows.models import WorkflowRunType
 from lib.workflows.registry import available_workflow_type_values, get_all_manifests
 
@@ -225,13 +225,14 @@ def strip_converted_markdown(workflow_runs: Sequence[WorkflowRunDetail]) -> None
 
     Each converted document can be as long as the main one, and the MCP
     get_workflow_run tool hands the state to an agent's context, which has no
-    use for it. TODO: we should have a better way to do this.
+    use for it. TODO: we should have a better way to do this. `markdown` is
+    declared `str` but we blank it here to shrink the serialized payload.
     """
     for run in workflow_runs:
-        if isinstance(run.state, DocumentProcessingStatePublic) and run.state.file:
-            run.state.file.markdown = None
+        if isinstance(run.state, DocumentProcessingState) and run.state.file:
+            run.state.file.markdown = None  # type: ignore[assignment]
             for converted_file in run.state.supporting_files or []:
-                converted_file.markdown = None
+                converted_file.markdown = None  # type: ignore[assignment]
 
 
 async def get_main_document_markdown(project_id: str, revision: int) -> str | None:

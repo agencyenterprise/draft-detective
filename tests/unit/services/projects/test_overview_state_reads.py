@@ -22,13 +22,13 @@ def _lateral() -> str:
     return _sql().split("LEFT OUTER JOIN LATERAL", 1)[1].split(" ON true", 1)[0]
 
 
-def test_only_errors_reference_count_and_main_file_path_are_read() -> None:
+def test_only_errors_reference_count_and_file_name_are_read() -> None:
     state_columns = {
         str(column.key)
         for column in _overview_runs_stmt("project", 2).selected_columns
         if ".state[" in str(column.compile(dialect=_DIALECT))
     }
-    assert state_columns == {"errors", "ref_count", "main_file_path"}
+    assert state_columns == {"errors", "ref_count", "processed_file"}
 
 
 def test_no_path_is_read_straight_off_the_state_column() -> None:

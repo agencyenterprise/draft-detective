@@ -25,7 +25,7 @@ from lib.services.workflow_runs.access import (
     get_accessible_workflow_run,
     load_authorized_run_state,
 )
-from lib.services.workflow_runs.public_state import without_file_paths
+from lib.services.workflow_runs.raw_state import without_file_paths
 from lib.services.workflow_runs.service import (
     WorkflowRunDetail,
     build_workflow_run_detail,

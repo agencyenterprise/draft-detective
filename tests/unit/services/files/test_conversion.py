@@ -27,15 +27,30 @@ MODULE = "lib.services.files.conversion"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
+# What the `File` rows would say, by file id.
+_STORED_PATHS: dict[str, str] = {}
+
+
+@pytest.fixture(autouse=True)
+def _stored_paths():
+    async def get_stored_path(file_id: str) -> str:
+        return _STORED_PATHS[file_id]
+
+    with patch(f"{MODULE}.get_stored_path", new=get_stored_path):
+        yield
+    _STORED_PATHS.clear()
+
+
 def _file_document(
     *,
     file_path: str = "/uploads/abc.docx",
     file_type: str = DOCX_MIME,
     markdown: str = "",
 ) -> FileDocument:
+    file_id = str(uuid.uuid4())
+    _STORED_PATHS[file_id] = file_path
     return FileDocument(
-        file_id=str(uuid.uuid4()),
-        file_path=file_path,
+        file_id=file_id,
         file_name="main_document.docx",
         file_type=file_type,
         markdown=markdown,
