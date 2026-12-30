@@ -4,7 +4,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from lib.models.bibliography_item import BibliographyItem
-from lib.models.file import FileRole
+from lib.models.file import File, FileRole
 from lib.services.files.document import FileDocument
 from lib.workflows.document_summarization.state import FileSummary
 from lib.workflows.reference_extraction.state import ExtractedReference
@@ -27,6 +27,9 @@ class LoadedDocuments(BaseModel):
 
 
 class FileArtifactsServiceType(ABC):
+    @abstractmethod
+    async def get_project_file(self, file_id: str) -> File | None: ...
+
     @abstractmethod
     async def get_file_document(self, file_id: str) -> FileDocument: ...
 

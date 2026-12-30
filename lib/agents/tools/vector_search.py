@@ -76,10 +76,11 @@ async def vector_search(
         if not file_doc:
             return f"Error: No supporting file found with file_id '{file_id}'."
 
-        if not file_doc.content_key:
-            return f"Error: The content hash of file '{file_id}' is unknown."
+        file = await runtime.context.file_artifacts_service.get_project_file(file_id)
+        if not file:
+            return f"Error: No supporting file found with file_id '{file_id}'."
 
-        collection_id = get_collection_id(file_doc.content_key)
+        collection_id = get_collection_id(file)
 
         # Ensure the file is indexed before searching (lazy indexing with lock)
         await vector_store.ensure_collection_indexed(

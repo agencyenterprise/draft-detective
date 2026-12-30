@@ -201,6 +201,7 @@ class TestVectorSearch:
         supporting_files=None,
         vector_store=None,
         side_effect=None,
+        content_hash="abc123",
     ):
         """Helper to create a mock ToolRuntime."""
         mock_runtime = MagicMock()
@@ -214,6 +215,12 @@ class TestVectorSearch:
                 return_value=supporting_files or []
             )
 
+        # The row the collection name comes from, or none when it can't be read.
+        row = MagicMock(content_hash=content_hash, file_path="/files/abc123.pdf")
+        mock_runtime.context.file_artifacts_service.get_project_file = AsyncMock(
+            return_value=row if content_hash else None
+        )
+
         mock_runtime.context.vector_store = vector_store
         return mock_runtime
 
@@ -222,14 +229,12 @@ class TestVectorSearch:
         file_id="test-file-id",
         file_name="doc.pdf",
         markdown="content",
-        content_key="abc123.pdf",
     ):
         """Helper to create a mock supporting file."""
         mock_file = MagicMock()
         mock_file.file_id = file_id
         mock_file.file_name = file_name
         mock_file.markdown = markdown
-        mock_file.content_key = content_key
         return mock_file
 
     @pytest.mark.asyncio
@@ -361,17 +366,18 @@ class TestVectorSearch:
         )
 
     @pytest.mark.asyncio
-    async def test_a_file_without_a_content_hash_is_not_searched(self):
-        """Without a content key there is no collection to index or search."""
+    async def test_a_file_without_a_record_is_not_searched(self):
+        """Without the file's row there is no collection to index or search."""
         mock_vector_store = AsyncMock()
         mock_runtime = self._create_mock_runtime(
-            supporting_files=[self._create_mock_file(content_key=None)],
+            supporting_files=[self._create_mock_file()],
             vector_store=mock_vector_store,
+            content_hash=None,
         )
 
         result = await vector_search.coroutine(self.FILE_ID, "query", 5, mock_runtime)
 
-        assert result == f"Error: The content hash of file '{self.FILE_ID}' is unknown."
+        assert f"No supporting file found with file_id '{self.FILE_ID}'" in result
         mock_vector_store.ensure_collection_indexed.assert_not_called()
         mock_vector_store.retrieve_relevant_passages.assert_not_called()
 

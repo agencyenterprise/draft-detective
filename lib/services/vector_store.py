@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 
 from langchain_core.documents import Document
 from langchain_postgres import PGVector
@@ -10,6 +11,7 @@ from lib.config.database import async_engine
 from lib.config.llm_error_logger import log_embedding_error
 from lib.config.llm_models import EMBEDDING_MODEL_LARGE, init_embeddings
 from lib.config.rate_limiter import get_rate_limiter, hash_api_key
+from lib.models.file import File
 
 logger = logging.getLogger(__name__)
 
@@ -106,12 +108,15 @@ def build_chunk_docs(
     return docs
 
 
-def get_collection_id(content_key: str) -> str:
-    """Name the pgvector collection of a file, from its ``FileDocument.content_key``.
+def get_collection_id(file: File) -> str:
+    """Name a file's pgvector collection: ``doc_chunks_<content hash><extension>``.
 
     Stored embeddings are found by this name: changing it re-embeds every file.
+    The extension is the stored file's, not ``file_name``'s: a .docx converted to
+    PDF at upload keeps its .docx name but is stored as .pdf.
     """
-    return f"doc_chunks_{content_key}"
+    extension = os.path.splitext(file.file_path)[1]
+    return f"doc_chunks_{file.content_hash}{extension}"
 
 
 class VectorStoreService:

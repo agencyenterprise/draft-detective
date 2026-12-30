@@ -26,35 +26,6 @@ class FileDocument(BaseModel):
     file_id: str = Field(
         description="The UUID of the file record in the database",
     )
-    content_hash: str | None = Field(
-        default=None,
-        description="The xxhash of the uploaded file's content, or null when not recorded",
-    )
-
-    @property
-    def content_key(self) -> str | None:
-        """The stored content's identity, wherever it is stored: ``<hash><ext>``.
-
-        The extension is the stored file's, not ``file_name``'s: a .docx that was
-        converted to PDF at upload keeps its .docx name but is stored as .pdf.
-        None when the content hash is unknown, such as in a workflow state saved
-        before documents carried it.
-        """
-        if not self.content_hash:
-            return None
-        return self.content_hash + os.path.splitext(self.file_path)[1]
-
-    def _identity(self) -> str:
-        return self.content_key or self.file_path
-
-    def __hash__(self):
-        return hash(self._identity())
-
-    def __eq__(self, other):
-        if not isinstance(other, FileDocument):
-            return NotImplemented
-
-        return self._identity() == other._identity()
 
 
 async def create_file_document_from_path(
@@ -64,7 +35,6 @@ async def create_file_document_from_path(
     original_file_name: str | None = None,
     original_file_path: str | None = None,
     markdown_convert: bool = True,
-    content_hash: str | None = None,
 ) -> FileDocument:
     # Verify file exists
     if not os.path.exists(file_path):
@@ -84,7 +54,6 @@ async def create_file_document_from_path(
         markdown=markdown,
         markdown_token_count=markdown_token_count,
         original_file_path=original_file_path,
-        content_hash=content_hash,
     )
 
     return file_document

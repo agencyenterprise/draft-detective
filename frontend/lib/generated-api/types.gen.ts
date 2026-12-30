@@ -2655,12 +2655,6 @@ export type FileDocument = {
    * The UUID of the file record in the database
    */
   file_id: string;
-  /**
-   * Content Hash
-   *
-   * The xxhash of the uploaded file's content, or null when not recorded
-   */
-  content_hash?: string | null;
 };
 
 /**
