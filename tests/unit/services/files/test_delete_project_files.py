@@ -52,10 +52,10 @@ class _FakeSession:
 def _patch_shared(*shared: str):
     """Paths other rows, outside these tests' project, still reference."""
 
-    async def is_path_shared(_session, path, _file_id) -> bool:
+    async def is_referenced(path: str) -> bool:
         return path in shared
 
-    return patch("lib.services.files.service.is_path_shared", new=is_path_shared)
+    return patch("lib.services.files.deletion._is_referenced", new=is_referenced)
 
 
 def _patch_session(session: _FakeSession):

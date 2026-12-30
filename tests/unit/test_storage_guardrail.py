@@ -24,11 +24,17 @@ USES_THE_SETTING = {
 }
 
 PATH_COLUMNS = {"file_path", "original_file_path", "image_path"}
+STORAGE_METHODS = {
+    "read",
+    "exists",
+    "size",
+    "delete",
+    "download_response",
+    "local_copy",
+}
 MAY_TAKE_A_STORED_PATH = {
-    # The storage
-    *("read", "exists", "size", "delete", "download_response", "local_copy"),
-    # What passes the path on to it
-    *("stored_file_response", "delete_stored_files", "is_path_shared"),
+    # What passes the path on to the storage
+    *("stored_file_response", "delete_unreferenced_files"),
     # What reads the name only
     *("splitext", "basename"),
     # Queries, rows and logs
@@ -58,21 +64,24 @@ def _is_stored_path(node: ast.expr) -> bool:
     return isinstance(node, ast.Attribute) and node.attr in PATH_COLUMNS
 
 
+def _may_take_a_stored_path(function: ast.expr) -> bool:
+    if isinstance(function, ast.Attribute):
+        # `os.path.exists` shares its name with the storage's own.
+        if function.attr in STORAGE_METHODS:
+            return ast.unparse(function.value) == "get_storage()"
+        return function.attr in MAY_TAKE_A_STORED_PATH
+    return isinstance(function, ast.Name) and function.id in MAY_TAKE_A_STORED_PATH
+
+
 def _calls_given_a_stored_path(source: str) -> list[str]:
     """``line: call`` for each call that may not take a stored path and is given one."""
-    found = []
-    for node in ast.walk(ast.parse(source)):
-        if not isinstance(node, ast.Call):
-            continue
-        name = (
-            node.func.attr
-            if isinstance(node.func, ast.Attribute)
-            else getattr(node.func, "id", "")
-        )
-        arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
-        if name not in MAY_TAKE_A_STORED_PATH and any(map(_is_stored_path, arguments)):
-            found.append(f"{node.lineno}: {ast.unparse(node)}")
-    return found
+    return [
+        f"{node.lineno}: {ast.unparse(node)}"
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and not _may_take_a_stored_path(node.func)
+        and any(map(_is_stored_path, [*node.args, *(kw.value for kw in node.keywords)]))
+    ]
 
 
 def test_only_the_storage_knows_where_files_are() -> None:
@@ -107,11 +116,17 @@ def test_stored_paths_go_only_to_the_storage() -> None:
         "os.remove(image.image_path)",
         "FileResponse(path=file.file_path)",
         "markitdown_converter.convert_to_markdown(file.file_path)",
+        "os.path.exists(file.file_path)",
+        "archive.read(file.file_path)",
         "asyncio.to_thread(shutil.copyfile, file.file_path, target)",
     ],
 )
 def test_the_check_sees_a_stored_path_opened(code: str) -> None:
     assert _calls_given_a_stored_path(code)
+
+
+def test_the_check_lets_the_storage_take_a_stored_path() -> None:
+    assert not _calls_given_a_stored_path("get_storage().exists(file.file_path)")
 
 
 def test_the_check_sees_the_setting_used() -> None:

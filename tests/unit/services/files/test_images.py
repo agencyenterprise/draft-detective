@@ -117,7 +117,7 @@ def _previous_row(path: str) -> SimpleNamespace:
 
 
 @pytest.mark.asyncio
-async def test_stale_disk_file_of_replaced_row_is_removed():
+async def test_replaced_rows_give_up_their_files():
     """A reconversion that produced different bytes must not strand the old
     files on disk — cleanup discovers disk files only through rows."""
     parent = _parent()
@@ -128,49 +128,11 @@ async def test_stale_disk_file_of_replaced_row_is_removed():
     with (
         patch(f"{MODULE}.get_file_by_id", new=AsyncMock(return_value=parent)),
         patch(f"{MODULE}.get_async_db_session", return_value=session),
-        patch(f"{MODULE}.is_path_shared", new=AsyncMock(return_value=False)),
-        patch(f"{MODULE}.delete_stored_files") as delete_mock,
+        patch(f"{MODULE}.delete_unreferenced_files") as delete_mock,
     ):
         await replace_extracted_images(parent.id, [_extracted()])
 
     delete_mock.assert_awaited_once_with(["/uploads/extracted_images/old.png"])
-
-
-@pytest.mark.asyncio
-async def test_disk_file_reused_by_new_images_is_kept():
-    """Same-bytes reconversion reuses content-addressed paths; the new rows
-    are not inserted yet when the old ones are checked."""
-    parent = _parent()
-    image = _extracted()
-    session = _FakeSession(previous_rows=[_previous_row(image.image_path)])
-
-    with (
-        patch(f"{MODULE}.get_file_by_id", new=AsyncMock(return_value=parent)),
-        patch(f"{MODULE}.get_async_db_session", return_value=session),
-        patch(f"{MODULE}.is_path_shared", new=AsyncMock(return_value=False)),
-        patch(f"{MODULE}.delete_stored_files") as delete_mock,
-    ):
-        await replace_extracted_images(parent.id, [image])
-
-    delete_mock.assert_awaited_once_with([])
-
-
-@pytest.mark.asyncio
-async def test_disk_file_shared_with_another_row_is_kept():
-    parent = _parent()
-    session = _FakeSession(
-        previous_rows=[_previous_row("/uploads/extracted_images/shared.png")]
-    )
-
-    with (
-        patch(f"{MODULE}.get_file_by_id", new=AsyncMock(return_value=parent)),
-        patch(f"{MODULE}.get_async_db_session", return_value=session),
-        patch(f"{MODULE}.is_path_shared", new=AsyncMock(return_value=True)),
-        patch(f"{MODULE}.delete_stored_files") as delete_mock,
-    ):
-        await replace_extracted_images(parent.id, [_extracted()])
-
-    delete_mock.assert_awaited_once_with([])
 
 
 @pytest.mark.asyncio
@@ -194,9 +156,8 @@ async def test_disk_cleanup_happens_only_after_commit():
     with (
         patch(f"{MODULE}.get_file_by_id", new=AsyncMock(return_value=parent)),
         patch(f"{MODULE}.get_async_db_session", return_value=session),
-        patch(f"{MODULE}.is_path_shared", new=AsyncMock(return_value=False)),
         patch(
-            f"{MODULE}.delete_stored_files",
+            f"{MODULE}.delete_unreferenced_files",
             side_effect=lambda paths: events.append(f"files:{paths}"),
         ),
     ):
@@ -220,8 +181,7 @@ async def test_no_disk_cleanup_when_commit_fails():
     with (
         patch(f"{MODULE}.get_file_by_id", new=AsyncMock(return_value=parent)),
         patch(f"{MODULE}.get_async_db_session", return_value=session),
-        patch(f"{MODULE}.is_path_shared", new=AsyncMock(return_value=False)),
-        patch(f"{MODULE}.delete_stored_files") as delete_mock,
+        patch(f"{MODULE}.delete_unreferenced_files") as delete_mock,
         pytest.raises(RuntimeError),
     ):
         await replace_extracted_images(parent.id, [_extracted()])

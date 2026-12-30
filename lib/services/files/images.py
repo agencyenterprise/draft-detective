@@ -20,7 +20,7 @@ from sqlmodel import col
 
 from lib.config.database import get_async_db_session
 from lib.models.file import File, FileRole
-from lib.services.files.deletion import delete_stored_files, is_path_shared
+from lib.services.files.deletion import delete_unreferenced_files
 from lib.services.files.image_extraction import IMAGE_REFERENCE_SCHEME, ExtractedImage
 from lib.services.files.service import get_file_by_id
 
@@ -150,27 +150,14 @@ def _name(position: int, image: ExtractedImage) -> str:
 async def _replace(owned: ColumnElement[bool], rows: list[File]) -> None:
     """Delete the rows ``owned`` selects, insert ``rows``, then drop orphaned files."""
 
-    incoming_paths = {row.file_path for row in rows}
     async with get_async_db_session() as session:
-        previous_stmt = select(File).where(owned)
-        previous = [
-            (row.file_path, row.id)
-            for row in (await session.execute(previous_stmt)).scalars()
-        ]
+        previous = (await session.execute(select(File).where(owned))).scalars()
+        previous_paths = [row.file_path for row in previous]
 
         await session.execute(delete(File).where(owned))
-
-        stale_paths: list[str] = []
-        for path, row_id in previous:
-            # The new rows are not inserted yet, so paths they will reference
-            # must be treated as still in use.
-            if path in incoming_paths:
-                continue
-            if not await is_path_shared(session, path, row_id):
-                stale_paths.append(path)
 
         for row in rows:
             session.add(row)
         await session.commit()
 
-    await delete_stored_files(stale_paths)
+    await delete_unreferenced_files(previous_paths)

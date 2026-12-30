@@ -10,7 +10,7 @@ from sqlmodel import col
 
 from lib.config.database import get_async_db_session
 from lib.models.file import UPLOADED_ROLES, File, FileListItem, FileRole
-from lib.services.files.deletion import delete_stored_files, is_path_shared
+from lib.services.files.deletion import delete_unreferenced_files
 from lib.services.files.document import FileDocument
 from lib.services.storage.current import get_storage
 from lib.services.text.sanitization import sanitize_for_postgres
@@ -428,7 +428,7 @@ async def delete_project_files(
 
     normalized_project_id = ensure_uuid(project_id, "project ID")
     deleted_count = 0
-    unused_paths: list[str] = []
+    paths: list[str] = []
 
     async with get_async_db_session() as session:
         stmt = select(File).where(col(File.project_id) == normalized_project_id)
@@ -455,14 +455,11 @@ async def delete_project_files(
         files_to_delete.sort(key=lambda f: f.parent_file_id is None)
 
         for file in files_to_delete:
-            for path in filter(None, (file.file_path, file.original_file_path)):
-                if not await is_path_shared(session, path, file.id):
-                    unused_paths.append(path)
-
+            paths += filter(None, (file.file_path, file.original_file_path))
             await session.delete(file)
             deleted_count += 1
 
         await session.commit()
 
-    await delete_stored_files(unused_paths)
+    await delete_unreferenced_files(paths)
     return deleted_count
