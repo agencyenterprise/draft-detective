@@ -25,10 +25,10 @@ from lib.api.routers.logs import (
 
 
 def _patch_log_dir(tmp_path: Path):
-    """Context manager that points FILE_UPLOADS_MOUNT_PATH at *tmp_path*."""
+    """Context manager that points LOG_DIR at *tmp_path*'s logs folder."""
     return patch(
-        "lib.api.routers.logs.env_config.FILE_UPLOADS_MOUNT_PATH",
-        str(tmp_path),
+        "lib.api.routers.logs.env_config.LOG_DIR",
+        str(tmp_path / "logs"),
     )
 
 

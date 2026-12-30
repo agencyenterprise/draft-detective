@@ -7,6 +7,7 @@ Business logic is organized in separate routers under api/routers/.
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -47,6 +48,7 @@ from lib.api.tus_middleware import (
     TusPublicLocationMiddleware,
     TusTerminationMiddleware,
 )
+from lib.config.env import config
 from lib.config.logger import setup_logger
 from lib.services.workflow_runs.reaper import run_reaper_loop
 
@@ -58,6 +60,8 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Run the workflow reaper; stop it and close the checkpointer pool on shutdown."""
+    # Storing a file expects the folder to exist.
+    os.makedirs(config.FILE_UPLOADS_MOUNT_PATH, exist_ok=True)
     reaper_task = asyncio.create_task(run_reaper_loop(), name="workflow-reaper")
     try:
         yield
