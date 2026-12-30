@@ -32,7 +32,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 from xxhash import xxh128
 
-from lib.config.env import config
+from lib.config.env import EXTRACTED_IMAGES_DIRNAME, config
 from lib.services.docx.image_display_sizes import (
     DisplaySizes,
     ImagePlacement,
@@ -41,7 +41,6 @@ from lib.services.docx.image_display_sizes import (
 
 logger = logging.getLogger(__name__)
 
-EXTRACTED_IMAGES_DIRNAME = "extracted_images"
 
 # A full data-URI image as markitdown emits it with keep_data_uris=True.
 # Legacy truncated stubs (`data:image/png;base64...`) have no comma and no

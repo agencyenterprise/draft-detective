@@ -10,6 +10,9 @@ load_dotenv()
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 _LOG_LEVEL_ALIASES = {"WARN": "WARNING", "FATAL": "CRITICAL"}
 
+# Images taken out of documents, in this folder of the uploads folder.
+EXTRACTED_IMAGES_DIRNAME = "extracted_images"
+
 
 def _log_level(value: str | None) -> LogLevel | None:
     """LOG_LEVEL in capitals, with Python's aliases; unset or empty is None.
@@ -104,12 +107,6 @@ class Config(BaseModel):
 
     # Files the database doesn't point to. Each kind has its own folder, inside
     # the uploads folder unless set.
-    TUS_WORKING_DIR: str = Field(
-        description=(
-            "Partial resumable uploads. Keep it on storage that every API process "
-            "shares and that survives a restart, or uploads can't resume"
-        ),
-    )
     LOG_DIR: str = Field(
         description=(
             "The app's daily log files, which the admin Logs page reads. Every "
@@ -118,6 +115,13 @@ class Config(BaseModel):
     )
     DOCX_EXPORT_DIR: str = Field(
         description="Word exports and the scratch space used to write them",
+    )
+    # After the folders it is checked against: a validator sees only earlier fields.
+    TUS_WORKING_DIR: str = Field(
+        description=(
+            "Partial resumable uploads. Keep it on storage that every API process "
+            "shares and that survives a restart, or uploads can't resume"
+        ),
     )
 
     # Frontend URL for share links
@@ -169,14 +173,23 @@ class Config(BaseModel):
     @field_validator("TUS_WORKING_DIR")
     @classmethod
     def _keep_partial_uploads_apart(cls, value: str, info: ValidationInfo) -> str:
-        """Refuse to start with partial uploads in the uploads folder itself.
+        """Refuse to start with partial uploads in a folder that holds other files.
 
         The TUS router deletes old files in its folder, and any file there that a
-        signed-in user names: stored documents must never be among them.
+        signed-in user names: files that must survive can't be among them.
         """
         uploads = info.data["FILE_UPLOADS_MOUNT_PATH"]
-        if os.path.realpath(value) == os.path.realpath(uploads):
-            raise ValueError("can't be FILE_UPLOADS_MOUNT_PATH itself")
+        taken = {
+            "FILE_UPLOADS_MOUNT_PATH": uploads,
+            "LOG_DIR": info.data["LOG_DIR"],
+            "DOCX_EXPORT_DIR": info.data["DOCX_EXPORT_DIR"],
+            "the extracted images' folder": os.path.join(
+                uploads, EXTRACTED_IMAGES_DIRNAME
+            ),
+        }
+        for name, folder in taken.items():
+            if os.path.realpath(value) == os.path.realpath(folder):
+                raise ValueError(f"can't be the same folder as {name}")
         return value
 
 

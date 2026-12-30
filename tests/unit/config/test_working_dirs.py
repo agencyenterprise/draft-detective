@@ -41,10 +41,16 @@ def test_a_set_folder_is_used_as_given(
     assert _working_dir(variable, folder) == "/data/elsewhere"
 
 
-def test_partial_uploads_cannot_share_the_uploads_folder() -> None:
+@pytest.mark.parametrize(
+    "taken",
+    ["/app/uploads/", "/app/uploads/extracted_images", "/data/logs", "/data/exports"],
+)
+def test_partial_uploads_cannot_share_a_folder(taken: str) -> None:
     settings = config.model_dump() | {
         "FILE_UPLOADS_MOUNT_PATH": "/app/uploads",
-        "TUS_WORKING_DIR": "/app/uploads/",
+        "LOG_DIR": "/data/logs",
+        "DOCX_EXPORT_DIR": "/data/exports",
+        "TUS_WORKING_DIR": taken,
     }
 
     with pytest.raises(ValidationError, match="TUS_WORKING_DIR"):

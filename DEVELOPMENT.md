@@ -228,7 +228,7 @@ Sign-in needs the same `AUTH_SECRET` in both files, and at least one provider co
 
 The backend stores uploaded files in `FILE_UPLOADS_MOUNT_PATH` (`uploads` by default). Its temporary and operational files have a folder each, inside that one unless you set the variable:
 
-- `TUS_WORKING_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/tus`): partial resumable uploads. Keep it on storage that every API process shares and that survives a restart, or uploads can't resume. It can't be the uploads folder itself: the backend refuses to start.
+- `TUS_WORKING_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/tus`): partial resumable uploads. Keep it on storage that every API process shares and that survives a restart, or uploads can't resume. It needs a folder of its own, because old files in it are deleted: the backend refuses to start when it is the uploads, extracted images, log or export folder.
 - `LOG_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/logs`): the app's daily log files, kept for 90 days. The admin Logs page reads them from here, so it shows only the processes that share this folder.
 - `DOCX_EXPORT_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/processed_docx`): Word exports. Nothing deletes them after the download, but the app never reads one again.
 
