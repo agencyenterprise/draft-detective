@@ -9,6 +9,7 @@ import logging
 import uuid
 from collections.abc import Iterator
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -24,6 +25,7 @@ from mcp.types import TextContent
 # lib.api.mcp calls create_mcp_auth() at module level, which raises
 # RuntimeError in test environments without OAuth credentials.
 import lib.api.mcp.auth as _mcp_auth_mod
+from lib.config.env import config
 from lib.models.user import User, UserRole
 from lib.services.docx.service import UnsupportedMainFileError
 from lib.workflows.models import WorkflowRunType
@@ -360,3 +362,25 @@ async def test_an_unexpected_export_failure_still_logs_an_error_with_its_traceba
     (logged,) = _tool_errors(fastmcp_log)
     assert logged.levelno == logging.ERROR
     assert logged.exc_info
+
+
+@pytest.mark.asyncio
+async def test_an_export_is_deleted_once_read(
+    authed_mcp_client: Client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config, "DOCX_EXPORT_DIR", str(tmp_path))
+    export = tmp_path / f"{uuid.uuid4().hex}_comments.docx"
+    export.write_bytes(b"export")
+    with (
+        patch("lib.api.mcp.tools.files.get_project_access", AsyncMock()),
+        patch(
+            "lib.api.mcp.tools.files.generate_docx",
+            AsyncMock(return_value=(str(export), "report.docx")),
+        ),
+    ):
+        result = await authed_mcp_client.call_tool(
+            "export_project_docx", {"project_id": str(uuid.uuid4())}
+        )
+
+    assert not result.is_error
+    assert not export.exists()
