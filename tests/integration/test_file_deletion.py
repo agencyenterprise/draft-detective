@@ -61,8 +61,8 @@ async def test_only_files_no_row_names_are_deleted(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("column", ["file_path", "original_file_path"])
-@pytest.mark.parametrize("kept", ["absolute", "relative", "key"])
-@pytest.mark.parametrize("deleted", ["absolute", "relative", "key"])
+@pytest.mark.parametrize("kept", ["absolute", "relative", "key", "unnormalized"])
+@pytest.mark.parametrize("deleted", ["absolute", "relative", "key", "unnormalized"])
 async def test_a_row_keeps_its_file_however_it_spells_the_path(
     conversation_id: uuid.UUID,
     tmp_path: Path,
@@ -81,6 +81,7 @@ async def test_a_row_keeps_its_file_however_it_spells_the_path(
         "absolute": str(stored),
         "relative": f"uploads/extracted_images/{name}",
         "key": f"extracted_images/{name}",
+        "unnormalized": f"{stored}/.",
     }
     if column == "file_path":
         await _add_row(conversation_id, spellings[kept])

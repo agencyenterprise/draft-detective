@@ -42,7 +42,7 @@ async def _is_referenced(path: str) -> bool:
 
     Rows may spell that path differently (``/app/uploads/a.pdf``, ``uploads/a.pdf``,
     ``a.pdf``), and a string comparison would delete a file still in use. Every
-    spelling ends with the file's name, so the query finds those rows and the storage
+    spelling holds the file's name, so the query finds those rows and the storage
     says which of them mean this file.
     """
     key = get_storage().key(path)
@@ -50,7 +50,7 @@ async def _is_referenced(path: str) -> bool:
     columns = (col(File.file_path), col(File.original_file_path))
     stmt = (
         select(*columns)
-        .where(or_(*(column.endswith(name, autoescape=True) for column in columns)))
+        .where(or_(*(column.contains(name, autoescape=True) for column in columns)))
         .distinct()
     )
     async with get_async_db_session() as session:
