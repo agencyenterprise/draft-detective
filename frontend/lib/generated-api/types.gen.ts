@@ -4040,7 +4040,7 @@ export type ProposedEdit = {
 /**
  * RawWorkflowStateResponse
  *
- * A run's persisted state as stored, minus the server's file paths.
+ * A run's persisted state exactly as stored.
  */
 export type RawWorkflowStateResponse = {
   /**

@@ -27,17 +27,8 @@ LIVE_TYPE = WorkflowRunType.RECOMMENDATION_CHECK
 RETIRED_TYPE = "claim_substantiation"
 
 # Deliberately not a valid state for LIVE_TYPE: the endpoint must hand back
-# whatever is stored, without validating it, except where files are stored.
-SERVED_STATE = {
-    "type": LIVE_TYPE.value,
-    "legacy_field": ["a", "b"],
-    "n": 1,
-    "file": {"file_name": "main.docx"},
-}
-STORED_STATE = {
-    **SERVED_STATE,
-    "file": {"file_name": "main.docx", "file_path": "/app/uploads/abc.docx"},
-}
+# whatever is stored, without validating it.
+STORED_STATE = {"type": LIVE_TYPE.value, "legacy_field": ["a", "b"], "n": 1}
 
 
 @pytest_asyncio.fixture
@@ -116,15 +107,15 @@ async def fixtures():
 
 
 @pytest.mark.asyncio
-async def test_owner_gets_the_payload_without_file_paths(fixtures):
-    """The stored JSON is returned with no state-model validation, minus file paths."""
+async def test_owner_gets_the_payload_verbatim(fixtures):
+    """The stored JSON is returned untouched — no state-model validation."""
     result = await get_workflow_raw_state(
         workflow_run_id=str(fixtures["live_run"].id),
         share_token=None,
         current_user=fixtures["owner"],
     )
 
-    assert result.state_json == SERVED_STATE
+    assert result.state_json == STORED_STATE
     assert result.type == LIVE_TYPE.value  # the slug, not "WorkflowRunType.X"
     assert result.workflow_run_id == str(fixtures["live_run"].id)
 
@@ -137,7 +128,7 @@ async def test_valid_share_token_authorizes_an_anonymous_viewer(fixtures):
         current_user=None,
     )
 
-    assert result.state_json == SERVED_STATE
+    assert result.state_json == STORED_STATE
 
 
 @pytest.mark.asyncio
