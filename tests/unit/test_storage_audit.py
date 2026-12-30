@@ -35,10 +35,23 @@ def store(path: Path, size: int = 10) -> str:
     return str(path)
 
 
-def audit(uploads: Path | str, *rows: dict[str, Any]) -> Any:
+def default_dirs(uploads: Path | str) -> dict[str, str]:
+    return {
+        "TUS_WORKING_DIR": os.path.join(uploads, "tus"),
+        "LOG_DIR": os.path.join(uploads, "logs"),
+        "DOCX_EXPORT_DIR": os.path.join(uploads, "processed_docx"),
+    }
+
+
+def audit(
+    uploads: Path | str,
+    *rows: dict[str, Any],
+    working_dirs: dict[str, str] | None = None,
+) -> Any:
     """The report for `rows`, each given as the columns that matter to the test."""
     defaults = {"file_name": "a.pdf", "original_file_path": None, "file_size": 10}
-    run = storage_audit.StorageAudit(str(uploads))
+    dirs = default_dirs(uploads) | (working_dirs or {})
+    run = storage_audit.StorageAudit(str(uploads), dirs)
     # One row per batch: the findings must not depend on where batches split.
     for row in rows:
         run.add_rows([storage_audit.FileRow(**(defaults | row))])
@@ -127,7 +140,7 @@ def test_missing_original(uploads: Path) -> None:
 
 
 def test_file_stored_after_the_walk_is_not_missing(uploads: Path) -> None:
-    run = storage_audit.StorageAudit(str(uploads))
+    run = storage_audit.StorageAudit(str(uploads), default_dirs(uploads))
     late = store(uploads / "h1.pdf")
 
     run.add_rows(
@@ -162,7 +175,44 @@ def test_orphans_leave_out_originals_and_working_folders(uploads: Path) -> None:
     assert sorted(paths(report.orphans)) == sorted([orphan, orphan_image])
     assert report.orphans.total_bytes == 12
     sizes = {n: (d.count, d.total_bytes) for n, d in report.working_dirs.items()}
-    assert sizes == {"tus": (2, 3), "logs": (1, 3), "processed_docx": (0, 0)}
+    assert sizes == {
+        "TUS_WORKING_DIR": (2, 3),
+        "LOG_DIR": (1, 3),
+        "DOCX_EXPORT_DIR": (0, 0),
+    }
+
+
+def test_working_folders_follow_their_settings(uploads: Path) -> None:
+    log = store(uploads / "var" / "logs" / "app.log")
+    beside = store(uploads / "var" / "h1.pdf")
+    # Left behind in the default folder, which nothing uses any more.
+    old_log = store(uploads / "logs" / "app.log")
+    elsewhere = uploads.parent / "exports"
+    store(elsewhere / "run.docx")
+
+    report = audit(
+        uploads,
+        working_dirs={
+            "LOG_DIR": os.path.dirname(log),
+            "DOCX_EXPORT_DIR": str(elsewhere),
+        },
+    )
+
+    assert sorted(paths(report.orphans)) == sorted([beside, old_log])
+    assert set(report.working_dirs) == {"TUS_WORKING_DIR", "LOG_DIR"}
+    assert report.working_dirs["LOG_DIR"].count == 1
+
+
+@pytest.mark.parametrize("shared", ["", "extracted_images"])
+def test_logs_beside_stored_files_do_not_hide_orphans(
+    uploads: Path, shared: str
+) -> None:
+    orphan = store(uploads / shared / "h1.png")
+
+    report = audit(uploads, working_dirs={"LOG_DIR": os.path.join(uploads, shared)})
+
+    assert paths(report.orphans) == [orphan]
+    assert "LOG_DIR" not in report.working_dirs
 
 
 def test_folder_deleted_during_the_walk_is_skipped(
