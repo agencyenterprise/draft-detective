@@ -1,0 +1,217 @@
+"""scripts/storage_audit.py: how it compares the uploads folder with the rows."""
+
+import importlib.util
+import os
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "storage_audit.py"
+
+
+@pytest.fixture(scope="module")
+def script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("storage_audit", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def uploads(tmp_path: Path) -> Path:
+    folder = tmp_path / "uploads"
+    folder.mkdir()
+    return folder
+
+
+def store(path: Path, size: int = 10) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * size)
+    return str(path)
+
+
+def audit(script: ModuleType, uploads: Path | str, *rows: dict[str, Any]) -> Any:
+    """The report for `rows`, each given as the columns that matter to the test."""
+    defaults = {"file_name": "a.pdf", "original_file_path": None, "file_size": 10}
+    run = script.StorageAudit(str(uploads))
+    # One row per batch: the findings must not depend on where batches split.
+    for row in rows:
+        run.add_rows([script.FileRow(**(defaults | row))])
+    return run.report()
+
+
+def paths(section: Any) -> list[str]:
+    return [finding.path for finding in section.findings]
+
+
+def test_folder_and_table_that_agree(script: ModuleType, uploads: Path) -> None:
+    document = store(uploads / "h1.pdf")
+    image = store(uploads / "extracted_images" / "h2.png")
+
+    report = audit(
+        script,
+        uploads,
+        {"file_path": document, "content_hash": "h1"},
+        {"file_path": document, "content_hash": "h1"},
+        {"file_path": image, "content_hash": "h2"},
+    )
+
+    assert (report.rows, report.files_on_disk, report.bytes_on_disk) == (3, 2, 20)
+    for section in (
+        report.missing_files,
+        report.orphans,
+        report.name_mismatches,
+        report.outside_uploads,
+    ):
+        assert section.count == 0
+
+
+def test_missing_files_count_a_shared_path_once_in_the_size(
+    script: ModuleType, uploads: Path
+) -> None:
+    gone = str(uploads / "h1.pdf")
+
+    section = audit(
+        script,
+        uploads,
+        {"file_path": gone, "content_hash": "h1"},
+        {"file_path": gone, "content_hash": "h1"},
+    ).missing_files
+
+    assert (section.count, section.distinct_paths, section.total_bytes) == (2, 1, 10)
+
+
+def test_missing_original(script: ModuleType, uploads: Path) -> None:
+    converted = store(uploads / "h1.pdf")
+    original = str(uploads / "h1.docx")
+
+    report = audit(
+        script,
+        uploads,
+        {"file_path": converted, "original_file_path": original, "content_hash": "h1"},
+    )
+
+    assert paths(report.missing_files) == [original]
+    assert report.missing_files.findings[0].column == "original_file_path"
+
+
+def test_file_stored_after_the_walk_is_not_missing(
+    script: ModuleType, uploads: Path
+) -> None:
+    run = script.StorageAudit(str(uploads))
+    late = store(uploads / "h1.pdf")
+
+    run.add_rows(
+        [
+            script.FileRow(
+                file_name="a.pdf",
+                file_path=late,
+                original_file_path=None,
+                content_hash="h1",
+                file_size=10,
+            )
+        ]
+    )
+
+    assert run.report().missing_files.count == 0
+
+
+def test_orphans_leave_out_originals_and_working_folders(
+    script: ModuleType, uploads: Path
+) -> None:
+    converted = store(uploads / "h1.pdf")
+    original = store(uploads / "h1.docx")
+    orphan = store(uploads / "h2.pdf", size=7)
+    orphan_image = store(uploads / "extracted_images" / "h3.png", size=5)
+    store(uploads / "tus" / ".locks" / "u1.lock", size=1)
+    store(uploads / "tus" / "u1", size=2)
+    store(uploads / "logs" / "app.log.2026-12-30.host.1", size=3)
+
+    report = audit(
+        script,
+        uploads,
+        {"file_path": converted, "original_file_path": original, "content_hash": "h1"},
+    )
+
+    assert sorted(paths(report.orphans)) == sorted([orphan, orphan_image])
+    assert report.orphans.total_bytes == 12
+    sizes = {n: (d.count, d.total_bytes) for n, d in report.working_dirs.items()}
+    assert sizes == {"tus": (2, 3), "logs": (1, 3), "processed_docx": (0, 0)}
+
+
+def test_name_mismatch_uses_the_stored_extension(
+    script: ModuleType, uploads: Path
+) -> None:
+    # Early .docx uploads were stored as a PDF named for the .docx's hash.
+    converted = store(uploads / "h1.pdf")
+    renamed = store(uploads / "other.pdf")
+
+    section = audit(
+        script,
+        uploads,
+        {"file_name": "a.docx", "file_path": converted, "content_hash": "h1"},
+        {"file_path": renamed, "content_hash": "h2"},
+    ).name_mismatches
+
+    assert paths(section) == [renamed]
+
+
+def test_outside_uploads(script: ModuleType, uploads: Path) -> None:
+    # A sibling folder that shares the prefix is still outside.
+    sibling = store(uploads.parent / "uploads-old" / "h1.pdf")
+    escaping = os.path.join(str(uploads), "..", "h2.pdf")
+
+    report = audit(
+        script,
+        uploads,
+        {"file_path": sibling, "content_hash": "h1"},
+        {"file_path": escaping, "content_hash": "h2"},
+    )
+
+    assert sorted(paths(report.outside_uploads)) == sorted([sibling, escaping])
+    assert paths(report.missing_files) == [escaping]
+
+
+@pytest.mark.parametrize("mount_is_relative", [True, False])
+def test_relative_row_paths_resolve_against_the_working_directory(
+    script: ModuleType,
+    uploads: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mount_is_relative: bool,
+) -> None:
+    monkeypatch.chdir(uploads.parent)
+    store(uploads / "h1.pdf")
+
+    report = audit(
+        script,
+        "uploads" if mount_is_relative else uploads,
+        {"file_path": "uploads/h1.pdf", "content_hash": "h1"},
+    )
+
+    assert report.missing_files.count == 0
+    assert report.orphans.count == 0
+    assert report.outside_uploads.count == 0
+
+
+def test_text_report_prints_a_sample(script: ModuleType, uploads: Path) -> None:
+    orphans = [store(uploads / f"h{n}.pdf") for n in range(3)]
+
+    printed = script.format_report(audit(script, uploads), sample=2)
+
+    assert orphans[1] in printed
+    assert orphans[2] not in printed
+    assert "1 more" in printed
+
+
+def test_stops_when_the_uploads_folder_is_missing(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        script.config, "FILE_UPLOADS_MOUNT_PATH", str(tmp_path / "nowhere")
+    )
+
+    with pytest.raises(SystemExit, match="No uploads folder"):
+        script.main([])
