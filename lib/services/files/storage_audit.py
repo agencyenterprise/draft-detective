@@ -124,21 +124,27 @@ class StorageAudit:
         """The working folders inside the uploads folder that hold no stored files.
 
         Logs and exports may share the uploads or extracted images folder. Leaving
-        one of those out would hide the orphans in it.
+        one of those out would hide the orphans in it. Links are resolved to compare
+        the folders, then each path is given as the walk spells it.
         """
-        images = Path(self.root, EXTRACTED_IMAGES_DIRNAME)
-        resolved = {name: os.path.abspath(path) for name, path in working_dirs.items()}
-        return {
-            name: path
-            for name, path in resolved.items()
-            if Path(path).is_relative_to(self.root) and not images.is_relative_to(path)
-        }
+        root = Path(os.path.realpath(self.root))
+        images = Path(os.path.realpath(root / EXTRACTED_IMAGES_DIRNAME))
+        kept: dict[str, str] = {}
+        for name, path in working_dirs.items():
+            folder = Path(os.path.realpath(path))
+            holds_stored_files = folder == root or images.is_relative_to(folder)
+            if folder.is_relative_to(root) and not holds_stored_files:
+                kept[name] = os.path.join(self.root, folder.relative_to(root))
+        return kept
 
     def _working_dir_of(self, path: str) -> str | None:
-        for name, folder in self.working_dirs.items():
-            if path.startswith(folder + os.sep):
-                return name
-        return None
+        names = [
+            name
+            for name, folder in self.working_dirs.items()
+            if path.startswith(folder + os.sep)
+        ]
+        # One working folder may hold another: the innermost is the file's own.
+        return max(names, key=lambda name: len(self.working_dirs[name]), default=None)
 
     def add_rows(self, rows: Iterable[FileRow]) -> None:
         for row in rows:

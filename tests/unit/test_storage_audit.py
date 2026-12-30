@@ -203,6 +203,38 @@ def test_working_folders_follow_their_settings(uploads: Path) -> None:
     assert report.working_dirs["LOG_DIR"].count == 1
 
 
+def test_file_counts_in_the_innermost_working_folder(uploads: Path) -> None:
+    log = store(uploads / "work" / "app.log", size=3)
+    export = store(uploads / "work" / "exports" / "run.docx", size=5)
+
+    working = audit(
+        uploads,
+        working_dirs={
+            "LOG_DIR": os.path.dirname(log),
+            "DOCX_EXPORT_DIR": os.path.dirname(export),
+        },
+    ).working_dirs
+
+    assert working["LOG_DIR"].total_bytes == 3
+    assert working["DOCX_EXPORT_DIR"].total_bytes == 5
+
+
+@pytest.mark.parametrize("linked", ["uploads", "setting"])
+def test_working_folder_is_recognized_through_a_link(
+    uploads: Path, linked: str
+) -> None:
+    store(uploads / "logs" / "app.log")
+    link = uploads.parent / "link"
+    link.symlink_to(uploads)
+    root, log_root = (link, uploads) if linked == "uploads" else (uploads, link)
+
+    report = audit(root, working_dirs={"LOG_DIR": str(log_root / "logs")})
+
+    assert report.orphans.count == 0
+    assert report.working_dirs["LOG_DIR"].count == 1
+    assert report.working_dirs["LOG_DIR"].path == str(root / "logs")
+
+
 @pytest.mark.parametrize("shared", ["", "extracted_images"])
 def test_logs_beside_stored_files_do_not_hide_orphans(
     uploads: Path, shared: str
