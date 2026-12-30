@@ -14,8 +14,10 @@ both read from the environment or `.env`, and reports:
   points to. One outside the uploads folder isn't read. One that is the uploads or
   extracted images folder is audited like the rest of it, so its files are orphans
 
-A row can appear in several sections. Relative paths resolve against the current
-directory, as they do in the app, so run it from the directory the app runs in.
+A row can appear in several sections. Rows hold a full path, a relative one or a key
+(the path inside the uploads folder). A relative path resolves against the current
+directory first, then as a key, as in the app, so run it from the directory the app
+runs in.
 Sizes count each path once: the size on disk for files found there, the row's
 `file_size` in the sections about rows. Files uploaded or deleted during the run can
 show up as findings, so check again before acting on one.

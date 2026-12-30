@@ -188,7 +188,7 @@ The test database needs no approval: the integration tests migrate it themselves
 
 ### Never open a stored file yourself
 
-`File.file_path` names a file in the storage. It is not a path to open. Save, read and delete stored files through `get_storage()`: `read()` for the bytes, `local_copy()` for a tool that needs a file on disk (never write to it, or beside it), `stored_file_response()` for a download. `tests/unit/test_storage_guardrail.py` enforces it, and tests run on an in-memory storage (the `storage` fixture), so a stored path opened directly isn't there.
+`File.file_path` names a file in the storage. It is not a path to open. Save, read and delete stored files through `get_storage()`: `read()` for the bytes, `local_copy()` for a tool that needs a file on disk (never write to it, or beside it), `stored_file_response()` for a download. Rows spell one file's path in several ways, so compare `get_storage().key(path)`, never the paths themselves. `tests/unit/test_storage_guardrail.py` enforces it, and tests run on an in-memory storage (the `storage` fixture), so a stored path opened directly isn't there.
 
 ```python
 # ✅ Correct

@@ -29,6 +29,9 @@ class LocalStorage:
     async def prepare(self) -> None:
         os.makedirs(self.root, exist_ok=True)
 
+    def key(self, path: str) -> str:
+        return os.path.relpath(self._resolve(path), os.path.abspath(self.root))
+
     async def save(
         self, content: bytes, extension: str, folder: str = ""
     ) -> StoredFile:
@@ -105,18 +108,7 @@ class LocalStorage:
         return StoredFile(path=path, content_hash=content_hash, size=size)
 
     def _resolve(self, path: str) -> str:
-        """Where ``path`` is on disk, whichever way it is spelled.
-
-        Rows hold the path ``root`` had when they were written, so a relative one is
-        read from the working directory first, and as a key otherwise.
-        """
-        root = os.path.abspath(self.root)
-        for candidate in (os.path.abspath(path), os.path.abspath(f"{root}/{path}")):
-            if candidate != root and Path(candidate).is_relative_to(root):
-                return candidate
-            if os.path.isabs(path):
-                break
-        raise OutsideStorageError(f"Not a path in the storage: {path}")
+        return resolve_path(self.root, path)
 
     async def _existing(self, path: str) -> str:
         resolved = self._resolve(path)
@@ -125,6 +117,21 @@ class LocalStorage:
                 errno.ENOENT, "File is missing from storage", resolved
             )
         return resolved
+
+
+def resolve_path(root: str, path: str) -> str:
+    """Where the stored file ``path`` is on disk, whichever way it is spelled.
+
+    Rows hold the path ``root`` had when they were written, so a relative one is
+    read from the working directory first, and as a key otherwise.
+    """
+    root = os.path.abspath(root)
+    for candidate in (os.path.abspath(path), os.path.abspath(f"{root}/{path}")):
+        if candidate != root and Path(candidate).is_relative_to(root):
+            return candidate
+        if os.path.isabs(path):
+            break
+    raise OutsideStorageError(f"Not a path in the storage: {path}")
 
 
 def _write_whole(destination: str, write: Callable[[str], object]) -> None:

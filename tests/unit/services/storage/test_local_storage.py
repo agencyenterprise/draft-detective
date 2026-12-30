@@ -112,6 +112,7 @@ async def test_rows_find_their_file_however_they_spell_the_path(
     assert stored.path == (f"uploads/{name}" if mount_is_relative else str(root / name))
     for path in (f"uploads/{name}", str(root / name), name):
         assert await storage.read(path) == CONTENT
+        assert storage.key(path) == name
 
 
 @pytest.mark.asyncio

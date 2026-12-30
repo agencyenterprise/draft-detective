@@ -40,6 +40,13 @@ class Storage(Protocol):
     async def prepare(self) -> None:
         """Get ready to store files; called when the app starts."""
 
+    def key(self, path: str) -> str:
+        """The one key of the file ``path`` names, whether or not it exists.
+
+        Rows spell a file's path in several ways (absolute, relative, its key), so
+        compare keys to tell whether two of them name the same file.
+        """
+
     async def save(
         self, content: bytes, extension: str, folder: str = ""
     ) -> StoredFile:

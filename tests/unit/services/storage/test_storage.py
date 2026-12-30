@@ -47,6 +47,8 @@ async def test_a_path_and_a_key_name_the_same_file(store: Storage) -> None:
 
     assert await store.read(f"extracted_images/{HASH}.png") == CONTENT
     assert stored.path.endswith(f"/extracted_images/{HASH}.png")
+    assert store.key(stored.path) == f"extracted_images/{HASH}.png"
+    assert store.key(f"extracted_images/{HASH}.png") == f"extracted_images/{HASH}.png"
 
 
 @pytest.mark.asyncio
@@ -99,6 +101,8 @@ async def test_a_missing_file_is_reported_as_missing(store: Storage) -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("path", ["/etc/passwd", "../secret.pdf", "a/../../b.pdf", ""])
 async def test_a_path_that_leads_out_is_refused(store: Storage, path: str) -> None:
+    with pytest.raises(OutsideStorageError):
+        store.key(path)
     with pytest.raises(OutsideStorageError):
         await store.read(path)
     with pytest.raises(OutsideStorageError):

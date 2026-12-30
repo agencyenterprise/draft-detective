@@ -25,6 +25,7 @@ USES_THE_SETTING = {
 
 PATH_COLUMNS = {"file_path", "original_file_path", "image_path"}
 STORAGE_METHODS = {
+    "key",
     "read",
     "exists",
     "size",
