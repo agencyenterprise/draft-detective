@@ -1,12 +1,7 @@
 import logging
-import mimetypes
-import os
 import re
 import uuid
-from pathlib import Path
-from typing import NamedTuple
 
-import aiofiles
 import httpx
 from langchain.tools import ToolRuntime, tool
 from pydantic import BaseModel, Field
@@ -17,12 +12,13 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential,
 )
-from xxhash import xxh128
 
 from lib.config.env import config
 from lib.models.file import AUTO_DOWNLOADED_DESCRIPTION_PREFIX, FileRole
 from lib.services.files.service import create_file_record
 from lib.services.postgres_rate_limiter import PostgresRateLimiter
+from lib.services.storage.base import StoredFile
+from lib.services.storage.current import get_storage
 from lib.workflows.context import ContextSchema
 from lib.workflows.reference_downloader.tools.direct_fetch import fetch_pdf_directly
 from lib.workflows.reference_downloader.tools.url_guard import BlockedUrlError
@@ -142,14 +138,9 @@ async def _download_file_from_url_async(
     )
 
 
-class SavedFile(NamedTuple):
-    content_hash: str
+class SavedFile(StoredFile):
     extension: str
     content_type: str
-
-    @property
-    def filename(self) -> str:
-        return f"{self.content_hash}.{self.extension}"
 
 
 async def _download_direct_url(url: str) -> SavedFile:
@@ -178,13 +169,13 @@ async def _download_direct_url(url: str) -> SavedFile:
     if pdf is None:
         return await _download_with_jina_api(url)
 
-    saved_file = await _save_content(pdf.content, "pdf", "application/pdf")
+    saved_file = await _save_content(pdf.content, ".pdf", "application/pdf")
     logger.info(
         "Saved PDF from %s (%d bytes, final URL %s) as %s",
         url,
         len(pdf.content),
         pdf.final_url,
-        saved_file.filename,
+        saved_file.path,
     )
     return saved_file
 
@@ -254,12 +245,14 @@ async def _download_with_jina_api(url: str) -> SavedFile:
     if not markdown_content:
         raise ValueError(f"Jina API returned empty content for {url}")
 
-    saved_file = await _save_content(markdown_content, "md", "text/markdown")
+    saved_file = await _save_content(
+        markdown_content.encode("utf-8"), ".md", "text/markdown"
+    )
     logger.info(
         "Saved markdown from %s via Jina (%d chars) as %s",
         url,
         len(markdown_content),
-        saved_file.filename,
+        saved_file.path,
     )
     return saved_file
 
@@ -276,19 +269,6 @@ async def _persist_file_record(
             f"Cannot create file record because user_id is missing: user_id={user_id}"
         )
 
-    file_path = os.path.join(config.FILE_UPLOADS_MOUNT_PATH, saved_file.filename)
-
-    if not os.path.exists(file_path):
-        raise ValueError(f"Downloaded file not found on disk: {file_path}")
-
-    file_size = os.path.getsize(file_path)
-    file_name = _build_file_name(reference_details, saved_file.extension)
-    file_type = (
-        saved_file.content_type
-        or mimetypes.guess_type(file_name)[0]
-        or "application/octet-stream"
-    )
-
     try:
         project_uuid = uuid.UUID(str(project_id))
         user_id_uuid = uuid.UUID(str(user_id))
@@ -297,10 +277,10 @@ async def _persist_file_record(
 
         file = await create_file_record(
             project_id=project_uuid,
-            file_name=file_name,
-            file_path=file_path,
-            file_type=file_type,
-            file_size=file_size,
+            file_name=_build_file_name(reference_details, saved_file.extension),
+            file_path=saved_file.path,
+            file_type=saved_file.content_type,
+            file_size=saved_file.size,
             content_hash=saved_file.content_hash,
             role=FileRole.SUPPORTING_CANDIDATE,
             uploaded_by=user_id_uuid,
@@ -311,7 +291,7 @@ async def _persist_file_record(
         return str(file.id)
     except Exception as exc:
         logger.error(
-            f"Failed to create file record for {file_path}: {exc}", exc_info=True
+            f"Failed to create file record for {saved_file.path}: {exc}", exc_info=True
         )
         return None
 
@@ -320,49 +300,11 @@ def _build_file_name(reference_details: str, extension: str) -> str:
     """Generate a user-friendly file name based on the reference details."""
     sanitized = re.sub(r"[^a-z0-9]+", "_", reference_details.lower()).strip("_")
     trimmed = sanitized[:80] if sanitized else "reference"
-    return f"{trimmed}.{extension}"
+    return f"{trimmed}{extension}"
 
 
-async def _save_content(
-    content: bytes | str, extension: str, content_type: str
-) -> SavedFile:
-    """Save content to a file named by its hash.
-
-    Args:
-        content: The content to save (bytes for binary files, str for text files)
-        extension: File extension (e.g., 'pdf', 'md')
-        content_type: MIME type of the content
-    """
-
-    # Calculate hash from bytes
-    content_bytes = content if isinstance(content, bytes) else content.encode("utf-8")
-    xxhash = xxh128(content_bytes).hexdigest()
-    upload_dir = config.FILE_UPLOADS_MOUNT_PATH
-    saved_file = SavedFile(
-        content_hash=xxhash, extension=extension, content_type=content_type
+async def _save_content(content: bytes, extension: str, content_type: str) -> SavedFile:
+    stored = await get_storage().save(content, extension)
+    return SavedFile(
+        **stored.model_dump(), extension=extension, content_type=content_type
     )
-    file_path = os.path.join(upload_dir, saved_file.filename)
-
-    # Skip if file already exists
-    if os.path.exists(file_path):
-        logger.info(
-            "Content with hash %s already exists at %s; reusing it", xxhash, file_path
-        )
-        return saved_file
-
-    # Ensure upload directory exists
-    Path(upload_dir).mkdir(parents=True, exist_ok=True)
-
-    # Save the file
-    logger.debug(f"Saving downloaded file with hash {xxhash} to {file_path}")
-    if isinstance(content, bytes):
-        async with aiofiles.open(file_path, "wb") as buffer:
-            await buffer.write(content)
-    else:
-        async with aiofiles.open(file_path, "w", encoding="utf-8") as buffer:
-            await buffer.write(content)
-
-    if not os.path.exists(file_path):
-        raise Exception(f"File was not created at {file_path}")
-
-    return saved_file

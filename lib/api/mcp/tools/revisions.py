@@ -61,7 +61,7 @@ async def create_revision(
 
     if content_markdown is not None:
         file_record = await finalize_file(
-            content=content_markdown.encode("utf-8"),
+            source=content_markdown.encode("utf-8"),
             filename="document.md",
             project_id=uuid.UUID(project_id),
             user_id=user.id,

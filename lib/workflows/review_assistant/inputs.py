@@ -28,6 +28,7 @@ from lib.services.docx.review_markup_markdown import (
 )
 from lib.services.files.document import FileDocument
 from lib.services.files.service import get_stored_path
+from lib.services.storage.current import get_storage
 from lib.workflows.review_assistant.state import ReviewAssistantInput
 
 logger = logging.getLogger(__name__)
@@ -81,7 +82,8 @@ async def _read_markup(document: FileDocument) -> _Markup:
     if not _has_extension(document, path, ".docx"):
         return _Markup()
     try:
-        markup = await asyncio.to_thread(read_docx_review_markup, path)
+        async with get_storage().local_copy(path) as docx_path:
+            markup = await asyncio.to_thread(read_docx_review_markup, docx_path)
     except Exception as error:
         logger.warning("Could not read comments from %s: %s", document.file_name, error)
         return _Markup(

@@ -1301,7 +1301,7 @@ async def test_create_revision_with_content_returns_file_id():
     # The document lands as the main file of the new revision, not of the old one.
     saved = mock_finalize.await_args.kwargs
     assert (saved["role"], saved["revision"]) == (FileRole.MAIN, 2)
-    assert saved["content"] == b"# Updated doc"
+    assert saved["source"] == b"# Updated doc"
 
 
 @pytest.mark.asyncio

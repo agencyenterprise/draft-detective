@@ -1,10 +1,7 @@
-import os
-
 from fastapi import APIRouter, Depends, HTTPException, Query
-from starlette.responses import FileResponse
 
 from lib.api.auth import get_current_user_optional
-from lib.config.env import config
+from lib.api.services.stored_file_response import stored_file_response
 from lib.models.user import User
 from lib.services.files.access import (
     check_file_access,
@@ -51,7 +48,7 @@ async def download_file(
         current_user: Authenticated user from JWT token (optional when share_token provided)
 
     Returns:
-        FileResponse with the file contents
+        The file contents
 
     Raises:
         HTTPException: 400 for invalid file ID, 401 if not authenticated, 404 if file not found, 403 if access denied
@@ -64,23 +61,12 @@ async def download_file(
     else:
         raise HTTPException(status_code=401, detail="Authentication required")
 
-    # Check if the file path is within the upload mount path do avoid path traversal attacks
-    if not file.file_path.startswith(config.FILE_UPLOADS_MOUNT_PATH):
-        raise HTTPException(
-            status_code=400, detail="File path is not within the upload mount path"
-        )
-
-    # Validate file exists before attempting to stream it
-    if not os.path.isfile(file.file_path):
-        raise HTTPException(status_code=404, detail="File not found on disk")
-
     # Named after the upload, or the browser names it after the URL (the file's
     # id). Inline, so a PDF or image still opens in the tab the link opens.
-    inline = file.file_type in _INLINE_TYPES
-    return FileResponse(
-        path=file.file_path,
+    return await stored_file_response(
+        file.file_path,
         media_type=file.file_type,
         filename=file.file_name,
-        content_disposition_type="inline" if inline else "attachment",
+        inline=file.file_type in _INLINE_TYPES,
         headers={"X-Content-Type-Options": "nosniff"},
     )

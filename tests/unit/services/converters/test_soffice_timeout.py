@@ -84,12 +84,14 @@ async def test_doc_conversion_timeout_stops_the_converter(
 ) -> None:
     doc = tmp_path / "upload.doc"
     doc.write_bytes(b"\xd0\xcf\x11\xe0")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
 
     with (
         patch.object(DocxPreprocessor, "CONVERSION_TIMEOUT", 0.5),
         pytest.raises(RuntimeError, match="timed out"),
     ):
-        await DocxPreprocessor().convert_doc_to_docx(str(doc))
+        await DocxPreprocessor().convert_doc_to_docx(str(doc), str(scratch))
 
     _assert_stops(await _converter_pid(launcher))
 
@@ -118,7 +120,11 @@ async def test_cancelled_conversion_stops_the_converter(
 ) -> None:
     doc = tmp_path / "upload.doc"
     doc.write_bytes(b"\xd0\xcf\x11\xe0")
-    task = asyncio.create_task(DocxPreprocessor().convert_doc_to_docx(str(doc)))
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    task = asyncio.create_task(
+        DocxPreprocessor().convert_doc_to_docx(str(doc), str(scratch))
+    )
     pid = await _converter_pid(launcher)
 
     task.cancel()
@@ -144,7 +150,11 @@ async def test_cancel_while_soffice_is_starting_stops_the_converter(
     monkeypatch.setattr(asyncio, "create_subprocess_exec", slow_spawn)
     doc = tmp_path / "upload.doc"
     doc.write_bytes(b"\xd0\xcf\x11\xe0")
-    task = asyncio.create_task(DocxPreprocessor().convert_doc_to_docx(str(doc)))
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    task = asyncio.create_task(
+        DocxPreprocessor().convert_doc_to_docx(str(doc), str(scratch))
+    )
     pid = await _converter_pid(launcher)
 
     task.cancel()

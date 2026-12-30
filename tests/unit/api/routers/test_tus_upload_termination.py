@@ -2,7 +2,7 @@
 
 ``DELETE /tus/{uuid}`` removes whatever file of that name sits in the router's
 working directory, and accepts any signed-in user. Finished uploads are kept under
-their content hash (``finalize_file_from_path``), so the working directory must not
+their content hash (``finalize_file``), so the working directory must not
 be the one they are stored in, or a signed-in user could delete another project's
 document by naming it.
 """
@@ -41,7 +41,7 @@ def client() -> Iterator[TestClient]:
 
 @pytest.fixture
 def stored_document() -> Iterator[str]:
-    """A finished upload where ``finalize_file_from_path`` keeps one."""
+    """A finished upload where ``finalize_file`` keeps one."""
 
     os.makedirs(config.FILE_UPLOADS_MOUNT_PATH, exist_ok=True)
     name = uuid.uuid4().hex + ".pdf"

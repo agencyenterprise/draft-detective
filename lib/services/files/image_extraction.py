@@ -1,11 +1,11 @@
-"""Extract embedded data-URI images from converted markdown to disk.
+"""Extract embedded data-URI images from converted markdown to storage.
 
 markitdown (via mammoth) inlines DOCX images as base64 data URIs. Keeping those
 in the stored markdown would bloat the ``files.markdown`` column and every LLM
-prompt, so main-document conversion extracts the bytes to disk and rewrites
+prompt, so main-document conversion stores the bytes as files and rewrites
 each src to a ``draftdetective://{file_id}`` reference, addressed by the
-``files`` row the caller persists for it (role EXTRACTED_IMAGE). What lands on
-disk is what the document *shows*: a picture Word crops (``a:srcRect``) is
+``files`` row the caller persists for it (role EXTRACTED_IMAGE). What is
+stored is what the document *shows*: a picture Word crops (``a:srcRect``) is
 stored cropped, because the size the reference declares describes the cropped
 region and not the whole picture.
 
@@ -21,23 +21,22 @@ import base64
 import binascii
 import io
 import logging
-import os
 import re
 import threading
 import uuid
 from typing import Any
 
-import aiofiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 from xxhash import xxh128
 
-from lib.config.env import EXTRACTED_IMAGES_DIRNAME, config
+from lib.config.env import EXTRACTED_IMAGES_DIRNAME
 from lib.services.docx.image_display_sizes import (
     DisplaySizes,
     ImagePlacement,
     SourceRect,
 )
+from lib.services.storage.current import get_storage
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +100,7 @@ _EXIF_ORIENTATION_TAG = 0x0112
 
 
 class ExtractedImage(BaseModel):
-    """Metadata for one image written to disk.
+    """Metadata for one stored image.
 
     ``id`` is generated here so the markdown can reference the image's future
     ``files`` row before it exists; the caller persists the row under this id.
@@ -144,7 +143,7 @@ def image_reference(
 async def extract_data_uri_images(
     markdown: str, display_sizes: DisplaySizes | None = None
 ) -> ImageExtractionResult:
-    """Extract every full data-URI image in ``markdown`` to disk.
+    """Store every full data-URI image in ``markdown`` as a file.
 
     Returns the markdown with each extracted image's src rewritten to
     ``image_reference`` plus the metadata needed to persist the images as
@@ -157,9 +156,6 @@ async def extract_data_uri_images(
     matches = list(_DATA_URI_IMAGE_RE.finditer(markdown))
     if not matches:
         return ImageExtractionResult(markdown=markdown, images=[])
-
-    images_dir = os.path.join(config.FILE_UPLOADS_MOUNT_PATH, EXTRACTED_IMAGES_DIRNAME)
-    os.makedirs(images_dir, exist_ok=True)
 
     images: list[ExtractedImage] = []
     pieces: list[str] = []
@@ -176,20 +172,24 @@ async def extract_data_uri_images(
 
         mime_type = match.group("mime")
         # The placement is keyed by the hash of the bytes Word embedded, so it
-        # is looked up before any crop is applied; the file on disk is then
+        # is looked up before any crop is applied; the stored file is then
         # addressed by the hash of what actually lands there.
         placement = (
             display_sizes.take(xxh128(content).hexdigest()) if display_sizes else None
         )
         content, placement = await _apply_declared_crop(content, mime_type, placement)
-        image_path, content_hash = await _write_image(images_dir, content, mime_type)
+        stored = await get_storage().save(
+            content,
+            _MIME_EXTENSIONS.get(mime_type, ".bin"),
+            folder=EXTRACTED_IMAGES_DIRNAME,
+        )
         size = (placement.width_px, placement.height_px) if placement else None
 
         image = ExtractedImage(
-            image_path=image_path,
+            image_path=stored.path,
             mime_type=mime_type,
-            file_size=len(content),
-            content_hash=content_hash,
+            file_size=stored.size,
+            content_hash=stored.content_hash,
             alt=match.group("alt"),
         )
         images.append(image)
@@ -347,25 +347,3 @@ def _save_options(
     if icc_profile:
         options["icc_profile"] = icc_profile
     return options
-
-
-async def _write_image(
-    images_dir: str, content: bytes, mime_type: str
-) -> tuple[str, str]:
-    """Write image bytes content-addressed; reuse the file when it exists.
-
-    Returns ``(image_path, content_hash)``.
-    """
-    content_hash = xxh128(content).hexdigest()
-    extension = _MIME_EXTENSIONS.get(mime_type, ".bin")
-    image_path = os.path.join(images_dir, content_hash + extension)
-
-    if not os.path.exists(image_path):
-        # Concurrent conversions can extract identical bytes; write to a
-        # temporary name and move it into place atomically so a reader never
-        # sees a partially-written file.
-        temp_path = f"{image_path}.{uuid.uuid4().hex}.tmp"
-        async with aiofiles.open(temp_path, "wb") as f:
-            await f.write(content)
-        os.replace(temp_path, image_path)
-    return image_path, content_hash

@@ -70,7 +70,6 @@ class Report(BaseModel):
     orphans: Section
     name_mismatches: Section
     outside_uploads: Section
-    refused_paths: Section
     working_dirs: dict[str, WorkingDir]
 
 
@@ -109,7 +108,6 @@ class StorageAudit:
     """Walks the uploads folder once, then takes the rows a batch at a time."""
 
     def __init__(self, uploads_dir: str, working_dirs: dict[str, str]) -> None:
-        self.uploads_dir = uploads_dir
         self.root = os.path.abspath(uploads_dir)
         self.working_dirs = self._apart_from_stored_files(working_dirs)
         self.disk = walk_files(self.root)
@@ -118,7 +116,6 @@ class StorageAudit:
         self.missing: list[Finding] = []
         self.mismatched: list[Finding] = []
         self.outside: list[Finding] = []
-        self.refused: list[Finding] = []
 
     def _apart_from_stored_files(self, working_dirs: dict[str, str]) -> dict[str, str]:
         """The working folders inside the uploads folder that hold no stored files.
@@ -155,10 +152,6 @@ class StorageAudit:
             extension = os.path.splitext(row.file_path)[1]
             if os.path.basename(row.file_path) != row.content_hash + extension:
                 self.mismatched.append(_finding(row, "file_path", row.file_path))
-            # The check downloads make (`routers/files.py`, `projects/zip.py`): on the
-            # path as stored, so another spelling of the same folder fails it.
-            if not row.file_path.startswith(self.uploads_dir):
-                self.refused.append(_finding(row, "file_path", row.file_path))
 
     def _check_path(
         self,
@@ -193,7 +186,6 @@ class StorageAudit:
             orphans=make_section(orphans),
             name_mismatches=make_section(self.mismatched),
             outside_uploads=make_section(self.outside),
-            refused_paths=make_section(self.refused),
             working_dirs={
                 name: WorkingDir(
                     path=folder,

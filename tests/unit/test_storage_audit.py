@@ -79,7 +79,6 @@ def test_folder_and_table_that_agree(uploads: Path) -> None:
         report.orphans,
         report.name_mismatches,
         report.outside_uploads,
-        report.refused_paths,
     ):
         assert section.count == 0
 
@@ -334,8 +333,6 @@ def test_relative_row_paths_resolve_against_the_working_directory(
     assert report.missing_files.count == 0
     assert report.orphans.count == 0
     assert report.outside_uploads.count == 0
-    # The app compares the stored path with the setting as text.
-    assert report.refused_paths.count == (0 if mount_is_relative else 1)
 
 
 def test_text_report_prints_a_sample(script: ModuleType, uploads: Path) -> None:

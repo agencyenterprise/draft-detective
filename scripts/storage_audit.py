@@ -9,9 +9,7 @@ both read from the environment or `.env`, and reports:
 - orphans: files on disk that no row points to
 - name mismatches: rows whose stored file isn't named `<content_hash><extension>`,
   the name vector search collections are built from (`get_collection_id`)
-- paths outside the uploads folder
-- paths the app refuses: rows whose `file_path`, as stored, doesn't start with
-  FILE_UPLOADS_MOUNT_PATH, so downloads reject it even when the file is in the folder
+- paths outside the uploads folder, which the app refuses to read, serve or delete
 - the working folders (TUS_WORKING_DIR, LOG_DIR and DOCX_EXPORT_DIR), which no row
   points to. One outside the uploads folder isn't read. One that is the uploads or
   extracted images folder is audited like the rest of it, so its files are orphans
@@ -74,7 +72,6 @@ def format_report(report: Report, sample: int) -> str:
     lines += format_section(
         "Paths outside the uploads folder", report.outside_uploads, sample
     )
-    lines += format_section("Paths the app refuses", report.refused_paths, sample)
     lines += ["", "Working folders in the uploads folder:"]
     lines += [
         f"  {folder.path} ({folder.purpose}): {folder.count} files, {human_size(folder.total_bytes)}"

@@ -110,7 +110,9 @@ async def _receive() -> dict[str, str]:
     raise AssertionError("unreachable")
 
 
-async def _download(path: Path, docx_type: DocxManipulatorType | Literal["original"]):
+async def _download(
+    path: Path | str, docx_type: DocxManipulatorType | Literal["original"]
+):
     """Download ``path`` in full, as the generated file, and return its bytes."""
     sent = bytearray()
 
@@ -150,10 +152,17 @@ async def test_a_generated_export_is_deleted_once_sent(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_an_original_download_keeps_the_stored_upload(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DOCX_EXPORT_DIR", str(tmp_path / "exports"))
-    upload = tmp_path / f"{uuid.uuid4().hex}.docx"
-    upload.write_bytes(b"upload")
+async def test_an_original_download_keeps_the_stored_upload(storage):
+    upload = storage.put(f"{uuid.uuid4().hex}.docx", b"upload")
 
     assert await _download(upload, "original") == b"upload"
-    assert upload.exists()
+    assert storage.files == {upload: b"upload"}
+
+
+@pytest.mark.asyncio
+async def test_an_original_missing_from_the_storage_is_not_found():
+    with pytest.raises(HTTPException) as caught:
+        await _download("gone.docx", "original")
+
+    assert caught.value.status_code == 404
+    assert "gone.docx" not in caught.value.detail

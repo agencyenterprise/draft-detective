@@ -10,6 +10,7 @@ import os
 import time
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -71,7 +72,7 @@ def test_a_finished_upload_leaves_no_info_file(client: TestClient) -> None:
     finalize = AsyncMock(side_effect=_move_to_storage)
     with (
         patch(f"{MODULE}.get_project_access", AsyncMock(return_value=(PROJECT, None))),
-        patch(f"{MODULE}.finalize_file_from_path", finalize),
+        patch(f"{MODULE}.finalize_file", finalize),
     ):
         patched = client.patch(
             f"/tus/{upload_id}",
@@ -158,7 +159,7 @@ def _b64(value: str) -> str:
     return base64.b64encode(value.encode()).decode()
 
 
-async def _move_to_storage(file_path: str, **_: object) -> tuple[MagicMock, bool]:
-    """Stand-in for ``finalize_file_from_path``: the data file leaves the directory."""
-    os.remove(file_path)
-    return MagicMock(), False
+async def _move_to_storage(source: Path, **_: object) -> MagicMock:
+    """Stand-in for ``finalize_file``: the data file leaves the directory."""
+    source.unlink()
+    return MagicMock()

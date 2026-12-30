@@ -16,6 +16,7 @@ Deeper docs, read when the task needs them: `DEVELOPMENT.md` (setup, Docker, env
 | Skill-declared workflows | `skills/*/SKILL.md` frontmatter, see `docs/skill-workflows.md` |
 | Workflow run lifecycle | `lib/services/workflow_runs/` (service, reaper, gates, start), see `docs/workflow-runs.md` |
 | Domain services | `lib/services/` (`projects/`, `files/`, `users.py`, `references/`, ...) |
+| Stored files (uploads, extracted images) | `lib/services/storage/`: `get_storage()` in `current.py` |
 | LLM agents and tools | `lib/agents/` |
 | Database models | `lib/models/`; migrations in `alembic/versions/` |
 | Settings | `lib/config/` (`env.py` reads the environment) |
@@ -185,6 +186,19 @@ A pull request that changes a model normally includes its migration in `alembic/
 
 The test database needs no approval: the integration tests migrate it themselves, and `uv run python -m tests.integration_db --reset` rebuilds it. Both only ever touch a database whose name ends in `_test`.
 
+### Never open a stored file yourself
+
+`File.file_path` names a file in the storage. It is not a path to open. Save, read and delete stored files through `get_storage()`: `read()` for the bytes, `local_copy()` for a tool that needs a file on disk (never write to it, or beside it), `stored_file_response()` for a download. `tests/unit/test_storage_guardrail.py` enforces it, and tests run on an in-memory storage (the `storage` fixture), so a stored path opened directly isn't there.
+
+```python
+# ✅ Correct
+async with get_storage().local_copy(file.file_path) as path:
+    markdown = await convert_to_markdown(path)
+
+# ❌ Incorrect
+markdown = await convert_to_markdown(file.file_path)
+```
+
 ### Type hints
 
 Always annotate function signatures. Always use built-in generics and `|` unions (we're on Python 3.13); Ruff's `UP` rules flag `typing.List`, `Optional` and `Union`.
@@ -300,7 +314,7 @@ uv run pytest tests/path/to/test.py -k "name"     # One file or pattern
 - `tests/unit/` has no external dependencies.
 - `tests/integration/` writes to and deletes from a real Postgres (start it with `docker compose up -d db`). The suite always runs against a separate database: the `.env` database's name with `_test` appended (`ai_reviewer_test` locally), or `TEST_DATABASE_URL` when set. The first integration test creates and migrates it, and rebuilds it when it holds a migration from another branch. The tests refuse any database whose name doesn't end in `_test`, so they never touch the dev data. CI runs the whole suite after the unit tests, in the same job, against a Postgres service.
 - Integration tests share that database and run in parallel, so never assume an empty table: create rows with fresh `uuid4` ids and delete them in the fixture's teardown.
-- Shared fixtures and helpers (`data_path`, `create_test_file_document_from_path`) are in `tests/conftest.py`. Reuse them before writing new ones.
+- Shared fixtures and helpers (`data_path`, `storage`) are in `tests/conftest.py`. Reuse them before writing new ones.
 - Never call a real LLM in a test. Use LangChain's `GenericFakeChatModel` (see `tests/unit/services/chat/test_thread_state.py`) or patch the call.
 - Mark async tests with `@pytest.mark.asyncio`.
 

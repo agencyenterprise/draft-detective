@@ -60,7 +60,7 @@ async def create_project(
 
     if content_markdown is not None:
         file_record = await finalize_file(
-            content=content_markdown.encode("utf-8"),
+            source=content_markdown.encode("utf-8"),
             filename="document.md",
             project_id=project.id,
             user_id=user.id,

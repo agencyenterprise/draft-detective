@@ -10,9 +10,10 @@ from collections.abc import Sequence
 
 from fastapi import HTTPException
 
-from lib.config.env import config
 from lib.models.file import File, FileRole
 from lib.services.files.service import get_files_by_project_id
+from lib.services.storage.base import OutsideStorageError
+from lib.services.storage.current import get_storage
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +117,7 @@ async def create_project_files_zip(
     if not files:
         raise HTTPException(status_code=404, detail="No files found for this project")
 
-    zip_buffer, files_added = await asyncio.to_thread(_build_zip_archive, files)
+    zip_buffer, files_added = await _build_zip_archive(files)
 
     if files_added == 0:
         raise HTTPException(
@@ -126,8 +127,8 @@ async def create_project_files_zip(
     return zip_buffer, files_added
 
 
-def _build_zip_archive(files: list[File]) -> tuple[io.BytesIO, int]:
-    """Build the ZIP archive synchronously (intended to run in a thread)."""
+async def _build_zip_archive(files: list[File]) -> tuple[io.BytesIO, int]:
+    """Zip the files one at a time, leaving out any that can't be read."""
     zip_buffer = io.BytesIO()
     files_added = 0
     taken: set[str] = set()
@@ -137,29 +138,23 @@ def _build_zip_archive(files: list[File]) -> tuple[io.BytesIO, int]:
 
     with zipfile.ZipFile(zip_buffer, "w") as zip_file:
         for file in ordered:
-            if not file.file_path.startswith(config.FILE_UPLOADS_MOUNT_PATH):
-                logger.warning(
-                    f"Skipping file {file.id} - path outside mount path: {file.file_path}"
-                )
-                continue
-
-            if not os.path.isfile(file.file_path):
-                logger.warning(
-                    f"Skipping file {file.id} - file not found on disk: {file.file_path}"
-                )
-                continue
-
             try:
-                compression = _compression_for(file.file_name)
                 entry_name = _entry_name(file.file_name, taken)
-                zip_file.write(file.file_path, entry_name, compress_type=compression)
+                async with get_storage().local_copy(file.file_path) as path:
+                    await asyncio.to_thread(
+                        zip_file.write,
+                        path,
+                        entry_name,
+                        compress_type=_compression_for(file.file_name),
+                    )
                 taken.add(_collision_key(entry_name))
                 files_added += 1
+            except (OutsideStorageError, FileNotFoundError) as e:
+                logger.warning(f"Skipping file {file.id}: {e}")
             except Exception as e:
                 logger.error(
                     f"Error adding file {file.id} ({file.file_name}) to zip: {e}"
                 )
-                continue
 
     zip_buffer.seek(0)
     return zip_buffer, files_added

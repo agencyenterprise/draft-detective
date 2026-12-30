@@ -4,7 +4,6 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from starlette.responses import FileResponse
 
 from lib.api.auth import get_current_user, get_current_user_optional
 from lib.api.models import (
@@ -14,6 +13,7 @@ from lib.api.models import (
     LinkReferenceFileResponse,
     WorkflowProgressResponse,
 )
+from lib.api.services.stored_file_response import stored_file_response
 from lib.api.temp_file_response import TempFileResponse
 from lib.models.file import FilePublic, FileRole
 from lib.models.project import AccessLevel, Project
@@ -200,13 +200,15 @@ async def download_project_docx(
         logger.error("Failed to generate DOCX: %s", e, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to generate DOCX") from e
 
-    # An "original" download is the stored upload itself, which must survive it.
-    response_class = TempFileResponse if is_export(file_path) else FileResponse
-    return response_class(
-        path=file_path,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename=filename,
+    media_type = (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
+    # An "original" download is the stored upload itself, which must survive it.
+    if not is_export(file_path):
+        return await stored_file_response(
+            file_path, media_type=media_type, filename=filename
+        )
+    return TempFileResponse(path=file_path, media_type=media_type, filename=filename)
 
 
 @router.get("/api/project/{project_id}/files", response_model=list[FilePublic])

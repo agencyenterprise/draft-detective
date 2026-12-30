@@ -32,9 +32,7 @@ def _runtime(project_id: uuid.UUID = PROJECT_ID) -> MagicMock:
     return runtime
 
 
-def _image_file(tmp_path, **overrides) -> MagicMock:
-    path = tmp_path / "image.png"
-    path.write_bytes(PNG_BYTES)
+def _image_file(storage, **overrides) -> MagicMock:
     file = MagicMock()
     file.id = IMAGE_ID
     file.project_id = PROJECT_ID
@@ -42,7 +40,7 @@ def _image_file(tmp_path, **overrides) -> MagicMock:
     file.role = FileRole.EXTRACTED_IMAGE
     file.file_type = "image/png"
     file.file_size = len(PNG_BYTES)
-    file.file_path = str(path)
+    file.file_path = storage.put("image.png", PNG_BYTES)
     for key, value in overrides.items():
         setattr(file, key, value)
     return file
@@ -79,8 +77,8 @@ class TestParseImageFileId:
 
 class TestViewImage:
     @pytest.mark.asyncio
-    async def test_returns_image_content_block(self, tmp_path):
-        file = _image_file(tmp_path)
+    async def test_returns_image_content_block(self, storage):
+        file = _image_file(storage)
         with _patched_lookup(file):
             result = await view_image.coroutine(
                 f"draftdetective://{IMAGE_ID}?w=400&h=300", _runtime()
@@ -123,9 +121,9 @@ class TestViewImage:
         assert any("Could not look up" in r.message for r in caplog.records)
 
     @pytest.mark.asyncio
-    async def test_image_of_another_project_reports_not_found(self, tmp_path):
+    async def test_image_of_another_project_reports_not_found(self, storage):
         """Ids come from model output: other projects' images must be invisible."""
-        file = _image_file(tmp_path)
+        file = _image_file(storage)
         with _patched_lookup(file):
             result = await view_image.coroutine(
                 str(IMAGE_ID), _runtime(project_id=uuid.uuid4())
@@ -135,9 +133,9 @@ class TestViewImage:
         assert "no document image" in result
 
     @pytest.mark.asyncio
-    async def test_non_extracted_image_role_reports_not_found(self, tmp_path):
+    async def test_non_extracted_image_role_reports_not_found(self, storage):
         """A MAIN file's id must not let the tool serve arbitrary project files."""
-        file = _image_file(tmp_path, role=FileRole.MAIN)
+        file = _image_file(storage, role=FileRole.MAIN)
         with _patched_lookup(file):
             result = await view_image.coroutine(str(IMAGE_ID), _runtime())
 
@@ -145,8 +143,8 @@ class TestViewImage:
         assert "no document image" in result
 
     @pytest.mark.asyncio
-    async def test_unviewable_format_explains_instead_of_failing(self, tmp_path):
-        file = _image_file(tmp_path, file_type="image/x-emf")
+    async def test_unviewable_format_explains_instead_of_failing(self, storage):
+        file = _image_file(storage, file_type="image/x-emf")
         with _patched_lookup(file):
             result = await view_image.coroutine(str(IMAGE_ID), _runtime())
 
@@ -155,8 +153,8 @@ class TestViewImage:
         assert "image/x-emf" in result
 
     @pytest.mark.asyncio
-    async def test_oversized_image_is_refused(self, tmp_path):
-        file = _image_file(tmp_path, file_size=MAX_IMAGE_BYTES + 1)
+    async def test_oversized_image_is_refused(self, storage):
+        file = _image_file(storage, file_size=MAX_IMAGE_BYTES + 1)
         with _patched_lookup(file):
             result = await view_image.coroutine(str(IMAGE_ID), _runtime())
 
@@ -165,12 +163,12 @@ class TestViewImage:
 
     @pytest.mark.asyncio
     async def test_a_large_image_is_scaled_down_to_what_a_request_can_carry(
-        self, tmp_path
+        self, storage
     ):
         buffer = io.BytesIO()
         Image.frombytes("RGB", (300, 300), os.urandom(270_000)).save(buffer, "PNG")
-        file = _image_file(tmp_path)
-        (tmp_path / "image.png").write_bytes(buffer.getvalue())
+        file = _image_file(storage)
+        storage.put("image.png", buffer.getvalue())
         with (
             _patched_lookup(file),
             patch("lib.agents.tools.view_image.MAX_SENT_IMAGE_BYTES", 150_000),
@@ -182,9 +180,9 @@ class TestViewImage:
         assert len(base64.b64decode(result[0]["data"])) <= 150_000
 
     @pytest.mark.asyncio
-    async def test_a_large_image_that_cannot_be_scaled_down_is_refused(self, tmp_path):
+    async def test_a_large_image_that_cannot_be_scaled_down_is_refused(self, storage):
         with (
-            _patched_lookup(_image_file(tmp_path)),
+            _patched_lookup(_image_file(storage)),
             patch("lib.agents.tools.view_image.MAX_SENT_IMAGE_BYTES", 8),
         ):
             result = await view_image.coroutine(str(IMAGE_ID), _runtime())
@@ -194,10 +192,10 @@ class TestViewImage:
 
     @pytest.mark.asyncio
     async def test_oversized_file_on_disk_is_refused_despite_small_metadata(
-        self, tmp_path
+        self, storage
     ):
         """The row's file_size is a hint; the cap must hold on the bytes read."""
-        file = _image_file(tmp_path, file_size=1)
+        file = _image_file(storage, file_size=1)
         with (
             _patched_lookup(file),
             patch("lib.agents.tools.view_image.MAX_IMAGE_BYTES", 8),
@@ -208,8 +206,8 @@ class TestViewImage:
         assert "too large" in result
 
     @pytest.mark.asyncio
-    async def test_missing_file_on_disk_reports_missing(self, tmp_path):
-        file = _image_file(tmp_path, file_path=str(tmp_path / "gone.png"))
+    async def test_missing_file_on_disk_reports_missing(self, storage):
+        file = _image_file(storage, file_path="gone.png")
         with _patched_lookup(file):
             result = await view_image.coroutine(str(IMAGE_ID), _runtime())
 
@@ -278,16 +276,16 @@ class TestOwnership:
     """A run reads only the images its owner holds: a project, or a conversation."""
 
     @pytest.mark.asyncio
-    async def test_a_project_run_cannot_read_a_conversations_image(self, tmp_path):
-        image = _image_file(tmp_path, project_id=None, conversation_id=CONVERSATION_ID)
+    async def test_a_project_run_cannot_read_a_conversations_image(self, storage):
+        image = _image_file(storage, project_id=None, conversation_id=CONVERSATION_ID)
         with _patched_lookup(image):
             result = await view_image.coroutine(str(IMAGE_ID), _runtime())
 
         assert isinstance(result, str) and result.startswith("Error: no document image")
 
     @pytest.mark.asyncio
-    async def test_a_conversation_reads_its_own_image(self, tmp_path):
-        image = _image_file(tmp_path, project_id=None, conversation_id=CONVERSATION_ID)
+    async def test_a_conversation_reads_its_own_image(self, storage):
+        image = _image_file(storage, project_id=None, conversation_id=CONVERSATION_ID)
         tool = view_image_for_conversation(CONVERSATION_ID)
         with _patched_lookup(image):
             result = await tool.coroutine(f"draftdetective://{IMAGE_ID}?w=4&h=3")
@@ -305,9 +303,9 @@ class TestOwnership:
     )
     @pytest.mark.asyncio
     async def test_a_conversation_cannot_read_an_image_it_does_not_own(
-        self, tmp_path, owner
+        self, storage, owner
     ):
-        with _patched_lookup(_image_file(tmp_path, **owner)):
+        with _patched_lookup(_image_file(storage, **owner)):
             result = await view_image_for_conversation(CONVERSATION_ID).coroutine(
                 str(IMAGE_ID)
             )
@@ -315,9 +313,9 @@ class TestOwnership:
         assert isinstance(result, str) and result.startswith("Error: no document image")
 
     @pytest.mark.asyncio
-    async def test_a_live_report_reads_its_projects_image(self, tmp_path):
+    async def test_a_live_report_reads_its_projects_image(self, storage):
         tool = view_image_for_project(PROJECT_ID)
-        with _patched_lookup(_image_file(tmp_path)):
+        with _patched_lookup(_image_file(storage)):
             result = await tool.coroutine(f"draftdetective://{IMAGE_ID}?w=4&h=3")
 
         assert tool.name == "view_image"
@@ -333,9 +331,9 @@ class TestOwnership:
     )
     @pytest.mark.asyncio
     async def test_a_live_report_cannot_read_an_image_its_project_does_not_own(
-        self, tmp_path, owner
+        self, storage, owner
     ):
-        with _patched_lookup(_image_file(tmp_path, **owner)):
+        with _patched_lookup(_image_file(storage, **owner)):
             result = await view_image_for_project(PROJECT_ID).coroutine(str(IMAGE_ID))
 
         assert isinstance(result, str) and result.startswith("Error: no document image")
