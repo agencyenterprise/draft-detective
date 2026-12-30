@@ -101,13 +101,15 @@ async def test_doc_conversion_is_locked_down(
 ) -> None:
     doc = tmp_path / "upload.doc"
     doc.write_bytes(b"\xd0\xcf\x11\xe0")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
     soffice = _Soffice("upload.docx")
 
     with (
         patch.object(shutil, "which", return_value="/usr/bin/soffice"),
         patch.object(asyncio, "create_subprocess_exec", soffice),
     ):
-        await docx_preprocessor.convert_doc_to_docx(str(doc))
+        await docx_preprocessor.convert_doc_to_docx(str(doc), str(scratch))
 
     assert soffice.locked_down is True
     assert soffice.env is not None and "NO_PROXY" not in soffice.env

@@ -33,6 +33,7 @@ from lib.services.files.service import (
     load_file_document,
     update_file_artifacts,
 )
+from lib.services.storage.current import get_storage
 
 logger = logging.getLogger(__name__)
 
@@ -90,25 +91,46 @@ async def _convert_legacy_doc(
 ) -> tuple[str, DisplaySizes | None]:
     """Convert a legacy .doc through a .docx made in a private temp directory.
 
-    Uploads are deduplicated by content, so projects holding the same .doc
-    share its stored path and can convert it at once. A .docx written beside
-    the upload would be shared too: one run would delete it while another
-    still reads it, or LibreOffice would hand back the other run's output.
-    An ``application/msword`` file goes through LibreOffice; any other .doc
-    is a .docx under the wrong extension and is just copied.
+    An ``application/msword`` .doc goes through LibreOffice; any other .doc is a
+    .docx under the wrong extension and is just copied to the right one. A file
+    labelled ``application/msword`` with another extension is read as it is.
     """
     stored = Path(file_path)
     with tempfile.TemporaryDirectory(prefix="legacy-doc-") as workdir:
-        if is_legacy_doc_mime:
-            source = os.path.join(workdir, stored.name)
-            await asyncio.to_thread(shutil.copyfile, file_path, source)
-            docx_file_path = await docx_preprocessor.convert_doc_to_docx(source)
+        if stored.suffix.lower() != ".doc":
+            docx_file_path = file_path
+        elif is_legacy_doc_mime:
+            docx_file_path = await docx_preprocessor.convert_doc_to_docx(
+                file_path, workdir
+            )
             logger.info(f"Converted {file_path} to DOCX: {docx_file_path}")
         else:
             docx_file_path = os.path.join(workdir, f"{stored.stem}.docx")
             await asyncio.to_thread(shutil.copyfile, file_path, docx_file_path)
             logger.info(f"Copied {file_path} to {docx_file_path}")
         return await convert_docx(docx_file_path, keep_data_uris)
+
+
+async def _convert(
+    file_path: str, file_type: str, role: FileRole, keep_data_uris: bool
+) -> tuple[str, DisplaySizes | None]:
+    """The markdown of the file at ``file_path``, and its images' display sizes."""
+    # Uploads keep their extension's case (`<hash>.DOCX`), so only the extension
+    # checks ignore it. Lowercasing the whole path fails to open the file on a
+    # case-sensitive filesystem.
+    extension = os.path.splitext(file_path)[1].lower()
+    is_legacy_doc_mime = file_type == "application/msword"
+
+    if is_legacy_doc_mime or extension == ".doc":
+        return await _convert_legacy_doc(file_path, is_legacy_doc_mime, keep_data_uris)
+    if extension == ".docx":
+        return await convert_docx(file_path, keep_data_uris)
+    markdown = await convert_to_markdown_fn(
+        file_path,
+        converter=_converter_for(file_path, role),
+        keep_data_uris=keep_data_uris,
+    )
+    return markdown, None
 
 
 async def convert_file_document_to_markdown(
@@ -130,31 +152,13 @@ async def convert_file_document_to_markdown(
         )
         return file_document
 
-    # Uploads keep their extension's case (`<hash>.DOCX`), so the path itself
-    # is used as stored for every file operation; only the extension checks
-    # are case-insensitive. Lowercasing the whole path fails to open the file
-    # on a case-sensitive filesystem.
-    file_path = await get_stored_path(file_document.file_id)
-    extension = os.path.splitext(file_path)[1].lower()
-    is_legacy_doc_mime = file_document.file_type == "application/msword"
-    is_legacy_doc_extension = extension == ".doc"
-
     # Keep embedded images as full data URIs only where they get extracted
     # below — everywhere else the truncated stub keeps the markdown small.
     keep_data_uris = role == FileRole.MAIN and bool(file_document.file_id)
-    display_sizes: DisplaySizes | None = None
-
-    if is_legacy_doc_mime or is_legacy_doc_extension:
-        markdown, display_sizes = await _convert_legacy_doc(
-            file_path, is_legacy_doc_mime, keep_data_uris
-        )
-    elif extension == ".docx":
-        markdown, display_sizes = await convert_docx(file_path, keep_data_uris)
-    else:
-        markdown = await convert_to_markdown_fn(
-            file_path,
-            converter=_converter_for(file_path, role),
-            keep_data_uris=keep_data_uris,
+    stored_path = await get_stored_path(file_document.file_id)
+    async with get_storage().local_copy(stored_path) as file_path:
+        markdown, display_sizes = await _convert(
+            file_path, file_document.file_type, role, keep_data_uris
         )
 
     if keep_data_uris:

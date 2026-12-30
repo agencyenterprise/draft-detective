@@ -21,6 +21,7 @@ from lib.services.docx.manipulator import (
 )
 from lib.services.docx.service import generate_docx
 from lib.workflows.models import SeverityEnum, WorkflowRunType
+from tests.memory_storage import MemoryStorage
 
 _SERVICE = "lib.services.docx.service"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -378,6 +379,11 @@ class TestUnanchorableIssueAccounting:
         assert count_unanchorable_issues(issues, self.PARAGRAPHS) == (0, 0)
 
 
+@pytest.fixture(autouse=True)
+def _stored_main_file(storage: MemoryStorage) -> None:
+    storage.put("main.docx", b"PK\x03\x04")  # a zip, as OOXML is
+
+
 class TestGenerateDocxRevision:
     """The export follows the revision it was asked for, not just the latest."""
 
@@ -392,10 +398,7 @@ class TestGenerateDocxRevision:
         project = SimpleNamespace(
             current_revision=current_revision, group_by_severity=True
         )
-        (tmp_path / "main.docx").write_bytes(b"PK\x03\x04")  # a zip, as OOXML is
-        stored_file = SimpleNamespace(
-            file_path=str(tmp_path / "main.docx"), file_type=DOCX_MIME
-        )
+        stored_file = SimpleNamespace(file_path="main.docx", file_type=DOCX_MIME)
         main_file = SimpleNamespace(
             file_id="main",
             file_name="main.docx",

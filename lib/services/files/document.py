@@ -1,17 +1,12 @@
-import mimetypes
-import os
-
-from langchain_core.messages.utils import count_tokens_approximately
 from pydantic import BaseModel, Field
-
-from lib.services.converters.base import convert_to_markdown
 
 
 class FileDocument(BaseModel):
     """A file's details and its content as markdown.
 
     It never says where the file is stored, because it is saved in run states
-    and returned to clients. To open the file, look its path up by `file_id`.
+    and returned to clients. To read the file, look its path up by `file_id`
+    and ask the storage for it.
     """
 
     file_name: str = Field(
@@ -25,31 +20,3 @@ class FileDocument(BaseModel):
     file_id: str = Field(
         description="The UUID of the file record in the database",
     )
-
-
-async def create_file_document_from_path(
-    file_path: str,
-    file_id: str,
-    file_type: str | None = None,
-    original_file_name: str | None = None,
-    markdown_convert: bool = True,
-) -> FileDocument:
-    # Verify file exists
-    if not os.path.exists(file_path):
-        raise FileNotFoundError(f"File does not exist: {file_path}")
-
-    file_name = original_file_name or os.path.basename(file_path)
-    file_type = file_type or mimetypes.guess_type(file_name)[0] or "text/plain"
-
-    markdown = await convert_to_markdown(file_path) if markdown_convert else ""
-    markdown_token_count = count_tokens_approximately([markdown])
-
-    file_document = FileDocument(
-        file_id=file_id,
-        file_name=file_name,
-        file_type=file_type,
-        markdown=markdown,
-        markdown_token_count=markdown_token_count,
-    )
-
-    return file_document

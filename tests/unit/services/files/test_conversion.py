@@ -22,6 +22,7 @@ from lib.services.files.conversion import (
     convert_file_document_to_markdown,
 )
 from lib.services.files.document import FileDocument
+from tests.memory_storage import MemoryStorage
 
 MODULE = "lib.services.files.conversion"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -31,19 +32,28 @@ DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 _STORED_PATHS: dict[str, str] = {}
 
 
+def _converted(convert: AsyncMock) -> str:
+    """The name of the file the converter was given, once."""
+    convert.assert_awaited_once()
+    assert convert.await_args is not None
+    return os.path.basename(convert.await_args.args[0])
+
+
 @pytest.fixture(autouse=True)
-def _stored_paths():
+def _stored_paths(storage: MemoryStorage):
     async def get_stored_path(file_id: str) -> str:
         return _STORED_PATHS[file_id]
 
     with patch(f"{MODULE}.get_stored_path", new=get_stored_path):
+        for name in ("abc.docx", "ref.pdf", "ABC.MD", "ABC.DOCX"):
+            storage.put(name)
         yield
     _STORED_PATHS.clear()
 
 
 def _file_document(
     *,
-    file_path: str = "/uploads/abc.docx",
+    file_path: str = "abc.docx",
     file_type: str = DOCX_MIME,
     markdown: str = "",
 ) -> FileDocument:
@@ -74,7 +84,7 @@ async def test_returns_cached_markdown_unchanged():
 
 @pytest.mark.asyncio
 async def test_converts_modern_docx_via_markitdown():
-    doc = _file_document(file_path="/uploads/abc.docx")
+    doc = _file_document(file_path="abc.docx")
 
     with (
         patch(f"{MODULE}.rasterize_docx_drawings", new=AsyncMock(return_value=None)),
@@ -88,9 +98,11 @@ async def test_converts_modern_docx_via_markitdown():
     ):
         result = await convert_file_document_to_markdown(doc)
 
-    convert_mock.assert_awaited_once_with(
-        "/uploads/abc.docx", converter="markitdown", keep_data_uris=True
-    )
+    assert _converted(convert_mock) == "abc.docx"
+    assert convert_mock.await_args.kwargs == {
+        "converter": "markitdown",
+        "keep_data_uris": True,
+    }
     assert result is not doc
     assert result.markdown == "# converted"
     assert result.markdown_token_count > 0
@@ -101,18 +113,16 @@ async def test_converts_modern_docx_via_markitdown():
 
 
 @pytest.mark.asyncio
-async def test_legacy_doc_mime_is_preprocessed_to_docx(tmp_path):
-    """`application/msword` is converted by LibreOffice, from a private copy."""
-    stored = tmp_path / "legacy.doc"
-    stored.write_text("binary")
-    doc = _file_document(file_path=str(stored), file_type="application/msword")
-    sources: list[str] = []
+async def test_legacy_doc_mime_is_preprocessed_to_docx(storage: MemoryStorage):
+    """`application/msword` is converted by LibreOffice, in a scratch folder."""
+    stored = storage.put("legacy.doc", b"binary")
+    doc = _file_document(file_path=stored, file_type="application/msword")
+    scratch_dirs: list[str] = []
 
-    async def fake_doc_to_docx(path: str) -> str:
-        sources.append(path)
-        out = os.path.splitext(path)[0] + ".docx"
-        shutil.copy(path, out)
-        return out
+    async def fake_doc_to_docx(path: str, scratch_dir: str) -> str:
+        assert os.path.dirname(path) != scratch_dir
+        scratch_dirs.append(scratch_dir)
+        return shutil.copy(path, os.path.join(scratch_dir, "legacy.docx"))
 
     preprocessor = MagicMock()
     preprocessor.convert_doc_to_docx = AsyncMock(side_effect=fake_doc_to_docx)
@@ -128,24 +138,40 @@ async def test_legacy_doc_mime_is_preprocessed_to_docx(tmp_path):
     ):
         result = await convert_file_document_to_markdown(doc)
 
-    [source] = sources
-    assert os.path.basename(source) == "legacy.doc"
-    assert os.path.dirname(source) != str(tmp_path)
-    converted_path = os.path.splitext(source)[0] + ".docx"
+    [scratch_dir] = scratch_dirs
     convert_mock.assert_awaited_once_with(
-        converted_path, converter="markitdown", keep_data_uris=True
+        os.path.join(scratch_dir, "legacy.docx"),
+        converter="markitdown",
+        keep_data_uris=True,
     )
-    assert not os.path.exists(converted_path)  # the temp directory is gone
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["legacy.doc"]
+    assert not os.path.exists(scratch_dir)
     assert result.markdown == "# legacy"
 
 
 @pytest.mark.asyncio
-async def test_legacy_doc_extension_without_msword_mime_uses_copy_path(tmp_path):
+async def test_a_docx_labelled_msword_is_read_as_it_is():
+    doc = _file_document(file_path="abc.docx", file_type="application/msword")
+    preprocessor = MagicMock()
+
+    with (
+        patch(f"{MODULE}.docx_preprocessor", preprocessor),
+        patch(
+            f"{MODULE}.convert_docx", new=AsyncMock(return_value=("# Reply", None))
+        ) as docx_mock,
+    ):
+        await convert_file_document_to_markdown(doc, role=FileRole.SUPPORT)
+
+    assert _converted(docx_mock) == "abc.docx"
+    preprocessor.convert_doc_to_docx.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_legacy_doc_extension_without_msword_mime_uses_copy_path(
+    storage: MemoryStorage,
+):
     """`.doc` extension (with non-msword MIME) is copied to a private `.docx`."""
-    stored = tmp_path / "legacy.doc"
-    stored.write_text("zip")
-    doc = _file_document(file_path=str(stored), file_type="application/octet-stream")
+    stored = storage.put("legacy.doc", b"zip")
+    doc = _file_document(file_path=stored, file_type="application/octet-stream")
 
     with (
         patch(f"{MODULE}.rasterize_docx_drawings", new=AsyncMock(return_value=None)),
@@ -157,12 +183,9 @@ async def test_legacy_doc_extension_without_msword_mime_uses_copy_path(tmp_path)
     ):
         result = await convert_file_document_to_markdown(doc)
 
+    assert _converted(convert_mock) == "legacy.docx"
     assert convert_mock.await_args is not None
-    copied = convert_mock.await_args.args[0]
-    assert os.path.basename(copied) == "legacy.docx"
-    assert os.path.dirname(copied) != str(tmp_path)
-    assert not os.path.exists(copied)
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["legacy.doc"]
+    assert not os.path.exists(convert_mock.await_args.args[0])
     assert result.markdown == "# copied"
 
 
@@ -270,7 +293,7 @@ def test_a_supporting_pdf_without_an_extension_goes_through_pypdfium(tmp_path):
 
 @pytest.mark.asyncio
 async def test_supporting_pdf_goes_through_pypdfium_without_extraction():
-    doc = _file_document(file_path="/uploads/ref.pdf", file_type="application/pdf")
+    doc = _file_document(file_path="ref.pdf", file_type="application/pdf")
 
     with (
         patch(
@@ -281,9 +304,11 @@ async def test_supporting_pdf_goes_through_pypdfium_without_extraction():
     ):
         result = await convert_file_document_to_markdown(doc, role=FileRole.SUPPORT)
 
-    convert_mock.assert_awaited_once_with(
-        "/uploads/ref.pdf", converter="pypdfium", keep_data_uris=False
-    )
+    assert _converted(convert_mock) == "ref.pdf"
+    assert convert_mock.await_args.kwargs == {
+        "converter": "pypdfium",
+        "keep_data_uris": False,
+    }
     replace_mock.assert_not_awaited()
     assert result.markdown == "pdf text"
 
@@ -292,7 +317,7 @@ async def test_supporting_pdf_goes_through_pypdfium_without_extraction():
 async def test_rasterized_temp_docx_is_used_and_removed(tmp_path):
     """When charts were rendered, the conversion and the display-size read
     both use the rasterized copy, which is deleted afterwards."""
-    doc = _file_document(file_path="/uploads/abc.docx")
+    doc = _file_document(file_path="abc.docx")
     rasterized_path = str(tmp_path / "rasterized.docx")
     with open(rasterized_path, "wb") as f:
         f.write(b"fake docx")
@@ -327,43 +352,38 @@ async def test_rasterized_temp_docx_is_used_and_removed(tmp_path):
 async def test_uppercase_extension_path_is_opened_as_stored():
     # Uploads keep their extension's case, and production's filesystem is
     # case-sensitive, so a lowercased path would not open.
-    doc = _file_document(file_path="/uploads/ABC.MD", file_type="text/markdown")
+    doc = _file_document(file_path="ABC.MD", file_type="text/markdown")
     with patch(
         f"{MODULE}.convert_to_markdown_fn", new=AsyncMock(return_value="# Reply")
     ) as convert_mock:
         await convert_file_document_to_markdown(doc, role=FileRole.REVIEWER_MEMO)
 
-    assert convert_mock.await_args is not None
-    assert convert_mock.await_args.args[0] == "/uploads/ABC.MD"
+    assert _converted(convert_mock) == "ABC.MD"
 
 
 @pytest.mark.asyncio
 async def test_uppercase_docx_extension_takes_the_docx_path_as_stored():
-    doc = _file_document(file_path="/uploads/ABC.DOCX")
+    doc = _file_document(file_path="ABC.DOCX")
     with patch(
         f"{MODULE}.convert_docx", new=AsyncMock(return_value=("# Reply", None))
     ) as docx_mock:
         await convert_file_document_to_markdown(doc, role=FileRole.REVIEWER_MEMO)
 
-    assert docx_mock.await_args is not None
-    assert docx_mock.await_args.args[0] == "/uploads/ABC.DOCX"
+    assert _converted(docx_mock) == "ABC.DOCX"
 
 
 @pytest.mark.asyncio
-async def test_uppercase_doc_extension_is_copied_as_docx(tmp_path):
+async def test_uppercase_doc_extension_is_copied_as_docx(storage: MemoryStorage):
     # With the stored case, `.replace(".doc", ".docx")` would not match `.DOC`
     # and the copy would target the file itself.
-    stored = tmp_path / "ABC.DOC"
-    stored.write_text("zip")
-    doc = _file_document(file_path=str(stored), file_type="application/zip")
+    stored = storage.put("ABC.DOC", b"zip")
+    doc = _file_document(file_path=stored, file_type="application/zip")
     with patch(
         f"{MODULE}.convert_docx", new=AsyncMock(return_value=("# Reply", None))
     ) as docx_mock:
         await convert_file_document_to_markdown(doc, role=FileRole.REVIEWER_MEMO)
 
-    assert docx_mock.await_args is not None
-    assert os.path.basename(docx_mock.await_args.args[0]) == "ABC.docx"
-    assert stored.read_text() == "zip"
+    assert _converted(docx_mock) == "ABC.docx"
 
 
 # --- concurrent conversions of one stored .doc ---
@@ -393,11 +413,8 @@ async def _convert_twice_with_overlap(doc: FileDocument) -> list[str]:
             read_paths.append(path)
             return f.read().decode(), None
 
-    async def fake_doc_to_docx(path: str) -> str:
-        out = os.path.splitext(path)[0] + ".docx"
-        if not os.path.exists(out):
-            shutil.copy(path, out)
-        return out
+    async def fake_doc_to_docx(path: str, scratch_dir: str) -> str:
+        return shutil.copy(path, os.path.join(scratch_dir, "main.docx"))
 
     preprocessor = MagicMock()
     preprocessor.convert_doc_to_docx = AsyncMock(side_effect=fake_doc_to_docx)
@@ -420,14 +437,11 @@ async def _convert_twice_with_overlap(doc: FileDocument) -> list[str]:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("file_type", ["application/msword", "application/zip"])
 async def test_concurrent_conversions_of_one_stored_doc_do_not_collide(
-    tmp_path, file_type
+    storage: MemoryStorage, file_type: str
 ):
-    stored = tmp_path / "abc123.doc"
-    stored.write_text("legacy body")
-    doc = _file_document(file_path=str(stored), file_type=file_type)
+    stored = storage.put("abc123.doc", b"legacy body")
+    doc = _file_document(file_path=stored, file_type=file_type)
 
     read_paths = await _convert_twice_with_overlap(doc)
 
     assert len(set(read_paths)) == 2  # each run read its own copy
-    # Nothing is left beside the stored upload.
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["abc123.doc"]

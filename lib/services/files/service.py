@@ -12,7 +12,8 @@ from sqlmodel import col
 
 from lib.config.database import get_async_db_session
 from lib.models.file import UPLOADED_ROLES, File, FileListItem, FileRole
-from lib.services.files.document import FileDocument, create_file_document_from_path
+from lib.services.files.document import FileDocument
+from lib.services.storage.current import get_storage
 from lib.services.text.sanitization import sanitize_for_postgres
 from lib.services.uuid_utils import ensure_uuid
 
@@ -38,7 +39,7 @@ async def create_file_record(
     Args:
         project_id: UUID of the project this file belongs to
         file_name: Original filename from user upload
-        file_path: Path to file in FILE_UPLOADS_MOUNT_PATH
+        file_path: Path the storage gave the file when it was saved
         file_type: MIME type of the file
         file_size: Size of file in bytes
         content_hash: xxhash of file content for deduplication
@@ -125,7 +126,10 @@ async def get_file_by_id(file_id: uuid.UUID | str) -> File:
 
 
 async def get_stored_path(file_id: uuid.UUID | str) -> str:
-    """Where the file is stored. The `File` row is the only record of it."""
+    """The path the storage knows the file by; only `get_storage()` can open it.
+
+    The `File` row is the only record of it.
+    """
     return (await get_file_by_id(file_id)).file_path
 
 
@@ -379,7 +383,7 @@ async def load_file_document(
         FileDocument with markdown content (from cache or empty)
 
     Raises:
-        FileNotFoundError: If the file doesn't exist on disk
+        FileNotFoundError: If the file is missing from storage
     """
     # Use cached artifacts if available and requested
     if use_cached_artifacts and file.markdown is not None:
@@ -392,12 +396,14 @@ async def load_file_document(
         )
 
     # Fall back to creating without markdown (for workflow to convert)
-    return await create_file_document_from_path(
-        file_path=file.file_path,
+    if not await get_storage().exists(file.file_path):
+        raise FileNotFoundError(f"File does not exist: {file.file_path}")
+    return FileDocument(
         file_id=str(file.id),
+        file_name=file.file_name,
         file_type=file.file_type,
-        original_file_name=file.file_name,
-        markdown_convert=False,
+        markdown="",
+        markdown_token_count=0,
     )
 
 

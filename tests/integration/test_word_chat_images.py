@@ -13,7 +13,6 @@ its project, never serves a conversation's.
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -44,6 +43,7 @@ from lib.services.microsoft.word.handoffs import (
     Requester,
 )
 from lib.services.users import get_or_create_user_by_email
+from tests.memory_storage import MemoryStorage
 
 URL = "https://contoso.sharepoint.com/sites/Policy/Shared%20Documents/Draft.docx"
 
@@ -62,11 +62,9 @@ async def word_chat() -> AsyncIterator[uuid.UUID]:
     await remove(thread.id)
 
 
-def image(tmp_path: Path, name: str) -> ExtractedImage:
-    path = tmp_path / f"{name}.png"
-    path.write_bytes(name.encode())
+def image(storage: MemoryStorage, name: str) -> ExtractedImage:
     return ExtractedImage(
-        image_path=str(path),
+        image_path=storage.put(f"{name}.png", name.encode()),
         mime_type="image/png",
         file_size=len(name),
         content_hash=f"{name}-{uuid.uuid4()}",
@@ -93,11 +91,11 @@ async def test_a_word_chat_is_a_conversation_under_its_own_id(
 
 @pytest.mark.asyncio
 async def test_a_word_chats_images_accumulate_and_go_with_the_conversation(
-    word_chat: uuid.UUID, tmp_path: Path
+    word_chat: uuid.UUID, storage: MemoryStorage
 ) -> None:
-    first = image(tmp_path, "first")
+    first = image(storage, "first")
     await add_conversation_images(word_chat, [first])
-    second = image(tmp_path, "second")
+    second = image(storage, "second")
     await add_conversation_images(word_chat, [second])
 
     # The earlier copy's images stay: markdown already stored may still name them.
@@ -106,7 +104,7 @@ async def test_a_word_chats_images_accumulate_and_go_with_the_conversation(
     assert all(row.project_id is None for row in rows)
 
     # Once a newer copy is stored, the images no copy names go; the others stay.
-    third = image(tmp_path, "third")
+    third = image(storage, "third")
     await prune_conversation_images(word_chat, keep={second.id})
     await add_conversation_images(word_chat, [third])
     assert {row.id for row in await owned_by(word_chat)} == {second.id, third.id}
@@ -119,10 +117,10 @@ async def test_a_word_chats_images_accumulate_and_go_with_the_conversation(
 
 @pytest.mark.asyncio
 async def test_a_figure_changed_and_changed_back_keeps_its_file(
-    word_chat: uuid.UUID, tmp_path: Path
+    word_chat: uuid.UUID, storage: MemoryStorage
 ) -> None:
     # Content-addressed: the figure restored is the first copy's file again.
-    a_first, b = image(tmp_path, "a"), image(tmp_path, "b")
+    a_first, b = image(storage, "a"), image(storage, "b")
     await add_conversation_images(word_chat, [a_first])
     await add_conversation_images(word_chat, [b])
     await prune_conversation_images(word_chat, keep={a_first.id, b.id})
@@ -134,12 +132,12 @@ async def test_a_figure_changed_and_changed_back_keeps_its_file(
     await prune_conversation_images(word_chat, keep={b.id, a_again.id})
 
     assert {row.id for row in await owned_by(word_chat)} == {b.id, a_again.id}
-    assert Path(a_again.image_path).exists()
+    assert a_again.image_path in storage.files
 
 
 @pytest.mark.asyncio
 async def test_a_teams_conversation_is_started_once_and_keeps_every_documents_images(
-    tmp_path: Path,
+    storage: MemoryStorage,
 ) -> None:
     teams_id = f"19:test-{uuid.uuid4()}@thread.tacv2;messageid=1"
     # Two questions in a new conversation, at once.
@@ -152,7 +150,7 @@ async def test_a_teams_conversation_is_started_once_and_keeps_every_documents_im
         assert await conversations.for_teams(teams_id) == conversation_id
 
         # Two documents in one conversation: the second adds, it does not replace.
-        first, second = image(tmp_path, "rev1"), image(tmp_path, "rev2")
+        first, second = image(storage, "rev1"), image(storage, "rev2")
         await add_conversation_images(conversation_id, [first])
         await add_conversation_images(conversation_id, [second])
         assert {row.id for row in await owned_by(conversation_id)} == {
@@ -187,9 +185,9 @@ async def test_a_file_without_an_owner_is_refused() -> None:
 
 @pytest.mark.asyncio
 async def test_the_download_route_never_serves_a_conversations_image(
-    word_chat: uuid.UUID, tmp_path: Path
+    word_chat: uuid.UUID, storage: MemoryStorage
 ) -> None:
-    stored = image(tmp_path, "figure")
+    stored = image(storage, "figure")
     await add_conversation_images(word_chat, [stored])
 
     with pytest.raises(HTTPException) as refused:

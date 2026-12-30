@@ -27,6 +27,7 @@ from lib.services.docx.service import docx_manipulator_service, generate_docx
 from lib.services.files.conversion import convert_file_document_to_markdown
 from lib.services.files.document import FileDocument
 from lib.workflows.models import SeverityEnum, WorkflowRunType
+from tests.memory_storage import MemoryStorage
 from tests.unit.services.docx.tracked_changes.support import display_fields
 
 _SOFFICE = shutil.which("soffice") or shutil.which("libreoffice")
@@ -59,10 +60,9 @@ def _word_97_doc(workdir: Path) -> Path:
     return converted
 
 
-async def _ingested(uploads: Path) -> tuple[FileDocument, Path]:
+async def _ingested(workdir: Path, storage: MemoryStorage) -> tuple[FileDocument, str]:
     """The main file as ingestion leaves it: markdown made from the .doc, and the .doc."""
-    upload = uploads / f"{uuid.uuid4().hex}.doc"
-    shutil.copyfile(_word_97_doc(uploads.parent), upload)
+    upload = storage.put("upload.doc", _word_97_doc(workdir).read_bytes())
     main_file = FileDocument(
         file_id="",  # no id: image extraction, the only DB step, is skipped
         file_name="legacy.doc",
@@ -72,7 +72,7 @@ async def _ingested(uploads: Path) -> tuple[FileDocument, Path]:
     )
     with patch(
         "lib.services.files.conversion.get_stored_path",
-        AsyncMock(return_value=str(upload)),
+        AsyncMock(return_value=upload),
     ):
         return await convert_file_document_to_markdown(main_file), upload
 
@@ -130,11 +130,9 @@ def _commented_paragraphs(docx_path: str) -> list[str]:
 
 
 @pytest.mark.asyncio
-async def test_a_word_97_main_file_exports_its_comments(tmp_path):
-    uploads = tmp_path / "uploads"
-    uploads.mkdir()
-    main_file, upload = await _ingested(uploads)
-    stored_file = SimpleNamespace(file_path=str(upload), file_type=main_file.file_type)
+async def test_a_word_97_main_file_exports_its_comments(tmp_path, storage):
+    main_file, upload = await _ingested(tmp_path, storage)
+    stored_file = SimpleNamespace(file_path=upload, file_type=main_file.file_type)
     issue = _issue_on(main_file.markdown, "Bananas", ("tropical", "humid"))
     artifacts = MagicMock()
     artifacts.get_main_file = AsyncMock(return_value=main_file)
@@ -160,8 +158,8 @@ async def test_a_word_97_main_file_exports_its_comments(tmp_path):
     # The tracked change is written into the converted document too.
     revisions = _revisions(output_path, tmp_path / "read-ws")
     assert sorted(revisions) == [("deletion", "tropical"), ("insertion", "humid")]
-    # The converted copy is gone, and the upload is the only file left there.
-    assert [p.name for p in uploads.iterdir()] == [upload.name]
+    # The upload is still the only file stored.
+    assert list(storage.files) == [upload]
 
 
 @pytest.mark.asyncio
@@ -169,13 +167,12 @@ async def test_concurrent_conversions_all_succeed(tmp_path):
     # Each soffice run gets its own profile: on a shared one, a run started
     # while another holds it exits 0 without writing its output.
     source = _word_97_doc(tmp_path)
-    copies = []
-    for i in range(4):
-        (tmp_path / f"run{i}").mkdir()
-        copies.append(shutil.copyfile(source, tmp_path / f"run{i}" / "main.doc"))
+    scratch = [tmp_path / f"run{i}" for i in range(4)]
+    for folder in scratch:
+        folder.mkdir()
 
     converted = await asyncio.gather(
-        *(docx_preprocessor.convert_doc_to_docx(str(c)) for c in copies)
+        *(docx_preprocessor.convert_doc_to_docx(str(source), str(f)) for f in scratch)
     )
 
     assert all(Path(p).read_bytes().startswith(b"PK") for p in converted)
