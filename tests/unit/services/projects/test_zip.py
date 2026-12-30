@@ -1,13 +1,10 @@
 """Unit tests for project ZIP archive creation."""
 
-import io
-import os
-import tempfile
 import unicodedata
 import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -19,9 +16,8 @@ from lib.services.projects.zip import (
     _entry_name,
     create_project_files_zip,
 )
+from tests.memory_storage import MemoryStorage
 
-MOUNT_PATH = "/tmp/test-uploads"
-CONFIG_PATH = "lib.services.projects.zip.config"
 GET_FILES_PATH = "lib.services.projects.zip.get_files_by_project_id"
 
 
@@ -36,7 +32,7 @@ def make_file(
         id=fid,
         project_id=uuid.uuid4(),
         file_name=file_name,
-        file_path=file_path or f"{MOUNT_PATH}/{fid}/{file_name}",
+        file_path=file_path or f"{fid}.pdf",
         file_type="application/pdf",
         file_size=1024,
         content_hash="abc123",
@@ -93,104 +89,78 @@ class TestCompressionFor:
 
 
 class TestBuildZipArchive:
-    def _create_temp_file(self, tmpdir: str, file_obj: File) -> str:
-        os.makedirs(os.path.dirname(file_obj.file_path), exist_ok=True)
-        with open(file_obj.file_path, "w") as f:
-            f.write(f"content of {file_obj.file_name}")
-        return file_obj.file_path
+    @pytest.fixture(autouse=True)
+    def _use_storage(self, storage: MemoryStorage) -> None:
+        self.storage = storage
 
-    @patch(CONFIG_PATH)
-    def test_adds_files_to_zip(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
+    def _stored(self, file_name: str, content: bytes = b"content") -> File:
+        file_id = uuid.uuid4()
+        path = self.storage.put(f"{file_id}.bin", content)
+        return make_file(file_name=file_name, file_path=path, file_id=file_id)
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            f1 = make_file(
-                file_name="report.pdf", file_path=f"{MOUNT_PATH}/a/report.pdf"
-            )
-            f2 = make_file(file_name="notes.txt", file_path=f"{MOUNT_PATH}/b/notes.txt")
-            self._create_temp_file(tmpdir, f1)
-            self._create_temp_file(tmpdir, f2)
-
-            buf, count = _build_zip_archive([f1, f2])
-
-            assert count == 2
-            with zipfile.ZipFile(buf, "r") as zf:
-                names = zf.namelist()
-                assert len(names) == 2
-                assert any("report.pdf" in n for n in names)
-                assert any("notes.txt" in n for n in names)
-
-    @patch(CONFIG_PATH)
-    def test_archive_entries_keep_the_uploaded_names(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            f = make_file(file_name="Report v3.docx")
-            self._create_temp_file(tmpdir, f)
-
-            buf, count = _build_zip_archive([f])
-
-        assert count == 1
+    async def _names(self, file_names: list[str]) -> list[str]:
+        """Entry names, the files uploaded in the order given."""
+        files = [self._stored(name) for name in file_names]
+        start = datetime.now(UTC)
+        for i, f in enumerate(files):
+            f.created_at = start + timedelta(seconds=i)
+        buf, _ = await _build_zip_archive(files)
         with zipfile.ZipFile(buf, "r") as zf:
-            assert zf.namelist() == ["Report v3.docx"]
+            return zf.namelist()
 
-    @patch(CONFIG_PATH)
-    def test_archive_numbers_only_names_already_taken(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        files = [
-            make_file(file_name="notes.pdf"),
-            make_file(file_name="NOTES.pdf"),
-            make_file(file_name="notes.pdf"),
-            make_file(file_name="other.pdf"),
-        ]
+    @pytest.mark.asyncio
+    async def test_adds_files_to_zip(self):
+        f1 = self._stored("report.pdf", b"the report")
+        f2 = self._stored("notes.txt", b"the notes")
 
-        assert self._names(files) == [
+        buf, count = await _build_zip_archive([f1, f2])
+
+        assert count == 2
+        assert buf.tell() == 0
+        with zipfile.ZipFile(buf, "r") as zf:
+            assert {n: zf.read(n) for n in zf.namelist()} == {
+                "report.pdf": b"the report",
+                "notes.txt": b"the notes",
+            }
+
+    @pytest.mark.asyncio
+    async def test_archive_entries_keep_the_uploaded_names(self):
+        assert await self._names(["Report v3.docx"]) == ["Report v3.docx"]
+
+    @pytest.mark.asyncio
+    async def test_archive_numbers_only_names_already_taken(self):
+        names = ["notes.pdf", "NOTES.pdf", "notes.pdf", "other.pdf"]
+
+        assert await self._names(names) == [
             "notes.pdf",
             "NOTES (2).pdf",
             "notes (3).pdf",
             "other.pdf",
         ]
 
-    def _names(self, files: list[File]) -> list[str]:
-        """Entry names, the files uploaded in the order given."""
-        start = datetime.now(UTC)
-        for i, f in enumerate(files):
-            f.created_at = start + timedelta(seconds=i)
-        with tempfile.TemporaryDirectory() as tmpdir:
-            for f in files:
-                self._create_temp_file(tmpdir, f)
-            buf, _ = _build_zip_archive(files)
-        with zipfile.ZipFile(buf, "r") as zf:
-            return zf.namelist()
-
     @pytest.mark.parametrize("first, second", [("Σ.pdf", "ς.pdf"), ("ς.pdf", "Σ.pdf")])
-    @patch(CONFIG_PATH)
-    def test_numbers_names_that_differ_only_in_unicode_case(
-        self, mock_config: MagicMock, first: str, second: str
+    @pytest.mark.asyncio
+    async def test_numbers_names_that_differ_only_in_unicode_case(
+        self, first: str, second: str
     ):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        files = [make_file(file_name=first), make_file(file_name=second)]
+        names = await self._names([first, second])
 
-        assert self._names(files) == [first, f"{second[:-4]} (2).pdf"]
+        assert names == [first, f"{second[:-4]} (2).pdf"]
 
-    @patch(CONFIG_PATH)
-    def test_numbers_canonically_equivalent_names(self, mock_config: MagicMock):
+    @pytest.mark.asyncio
+    async def test_numbers_canonically_equivalent_names(self):
         """NFC and NFD spellings extract to one file on macOS."""
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
         nfc = unicodedata.normalize("NFC", "é.pdf")
         nfd = unicodedata.normalize("NFD", "é.pdf")
-        files = [make_file(file_name=nfc), make_file(file_name=nfd)]
 
-        assert self._names(files) == [nfc, f"{nfd[:-4]} (2).pdf"]
+        assert await self._names([nfc, nfd]) == [nfc, f"{nfd[:-4]} (2).pdf"]
 
-    @patch(CONFIG_PATH)
-    def test_numbers_names_windows_reads_as_one(self, mock_config: MagicMock):
+    @pytest.mark.asyncio
+    async def test_numbers_names_windows_reads_as_one(self):
         """Windows drops trailing dots and spaces, so these extract to one file."""
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        names = ["report.pdf", "report.pdf.", "report.pdf "]
-        files = [make_file(file_name=n) for n in names]
+        names = await self._names(["report.pdf", "report.pdf.", "report.pdf "])
 
-        assert self._names(files) == ["report.pdf", "report (2).pdf", "report (3).pdf"]
+        assert names == ["report.pdf", "report (2).pdf", "report (3).pdf"]
 
     @pytest.mark.parametrize(
         "uploaded, entry",
@@ -207,112 +177,58 @@ class TestBuildZipArchive:
     def test_entry_names_are_valid_on_windows(self, uploaded: str, entry: str):
         assert _entry_name(uploaded, set()) == entry
 
-    @patch(CONFIG_PATH)
-    def test_oldest_upload_keeps_the_plain_name_whatever_the_input_order(
-        self, mock_config: MagicMock
-    ):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        older, newer = (
-            make_file(file_name="notes.pdf"),
-            make_file(file_name="notes.pdf"),
-        )
+    @pytest.mark.asyncio
+    async def test_oldest_upload_keeps_the_plain_name_whatever_the_input_order(self):
+        older = self._stored("notes.pdf", b"older")
+        newer = self._stored("notes.pdf", b"newer")
         now = datetime.now(UTC)
         older.created_at, newer.created_at = now - timedelta(days=1), now
 
-        with tempfile.TemporaryDirectory():
-            for f, content in ((older, "older"), (newer, "newer")):
-                os.makedirs(os.path.dirname(f.file_path), exist_ok=True)
-                with open(f.file_path, "w") as fh:
-                    fh.write(content)
-            for files in ([older, newer], [newer, older]):
-                buf, _ = _build_zip_archive(files)
-                with zipfile.ZipFile(buf, "r") as zf:
-                    assert zf.read("notes.pdf") == b"older"
-                    assert zf.read("notes (2).pdf") == b"newer"
+        for files in ([older, newer], [newer, older]):
+            buf, _ = await _build_zip_archive(files)
+            with zipfile.ZipFile(buf, "r") as zf:
+                assert zf.read("notes.pdf") == b"older"
+                assert zf.read("notes (2).pdf") == b"newer"
 
-    @patch(CONFIG_PATH)
-    def test_skips_files_outside_mount_path(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        f = make_file(file_name="sneaky.txt", file_path="/etc/passwd")
+    @pytest.mark.parametrize("path", ["/etc/passwd", "nonexistent/file.pdf"])
+    @pytest.mark.asyncio
+    async def test_skips_files_outside_storage_or_missing_from_it(self, path: str):
+        kept = self._stored("kept.pdf")
 
-        buf, count = _build_zip_archive([f])
+        buf, count = await _build_zip_archive([make_file(file_path=path), kept])
 
-        assert count == 0
+        assert count == 1
         with zipfile.ZipFile(buf, "r") as zf:
-            assert zf.namelist() == []
+            assert zf.namelist() == ["kept.pdf"]
 
-    @patch(CONFIG_PATH)
-    def test_skips_files_not_on_disk(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        f = make_file(file_path=f"{MOUNT_PATH}/nonexistent/file.pdf")
-
-        buf, count = _build_zip_archive([f])
-
-        assert count == 0
-
-    @patch(CONFIG_PATH)
-    def test_skips_files_that_raise_on_write(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        f = make_file(file_name="bad.txt", file_path=f"{MOUNT_PATH}/c/bad.txt")
-
-        os.makedirs(os.path.dirname(f.file_path), exist_ok=True)
-        with open(f.file_path, "w") as fh:
-            fh.write("content")
-
+    @pytest.mark.asyncio
+    async def test_skips_files_that_raise_on_write(self):
         with patch("zipfile.ZipFile.write", side_effect=OSError("disk error")):
-            buf, count = _build_zip_archive([f])
+            _, count = await _build_zip_archive([self._stored("bad.txt")])
 
         assert count == 0
 
-    @patch(CONFIG_PATH)
-    def test_empty_file_list_returns_empty_zip(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-
-        buf, count = _build_zip_archive([])
+    @pytest.mark.asyncio
+    async def test_empty_file_list_returns_empty_zip(self):
+        buf, count = await _build_zip_archive([])
 
         assert count == 0
+        assert buf.tell() == 0
         with zipfile.ZipFile(buf, "r") as zf:
             assert zf.namelist() == []
 
-    @patch(CONFIG_PATH)
-    def test_buffer_is_seeked_to_start(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
+    @pytest.mark.parametrize(
+        "file_name, compression",
+        [("image.png", zipfile.ZIP_STORED), ("notes.txt", zipfile.ZIP_DEFLATED)],
+    )
+    @pytest.mark.asyncio
+    async def test_only_files_not_yet_compressed_are_compressed(
+        self, file_name: str, compression: int
+    ):
+        buf, _ = await _build_zip_archive([self._stored(file_name)])
 
-        buf, _ = _build_zip_archive([])
-
-        assert buf.tell() == 0
-
-    @patch(CONFIG_PATH)
-    def test_compressed_file_uses_stored(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        f = make_file(file_name="image.png", file_path=f"{MOUNT_PATH}/d/image.png")
-
-        os.makedirs(os.path.dirname(f.file_path), exist_ok=True)
-        with open(f.file_path, "wb") as fh:
-            fh.write(b"\x89PNG" + b"\x00" * 100)
-
-        buf, count = _build_zip_archive([f])
-
-        assert count == 1
         with zipfile.ZipFile(buf, "r") as zf:
-            info = zf.infolist()[0]
-            assert info.compress_type == zipfile.ZIP_STORED
-
-    @patch(CONFIG_PATH)
-    def test_text_file_uses_deflated(self, mock_config: MagicMock):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        f = make_file(file_name="notes.txt", file_path=f"{MOUNT_PATH}/e/notes.txt")
-
-        os.makedirs(os.path.dirname(f.file_path), exist_ok=True)
-        with open(f.file_path, "w") as fh:
-            fh.write("some text content")
-
-        buf, count = _build_zip_archive([f])
-
-        assert count == 1
-        with zipfile.ZipFile(buf, "r") as zf:
-            info = zf.infolist()[0]
-            assert info.compress_type == zipfile.ZIP_DEFLATED
+            assert zf.infolist()[0].compress_type == compression
 
 
 # --- create_project_files_zip ---
@@ -320,25 +236,18 @@ class TestBuildZipArchive:
 
 class TestCreateProjectFilesZip:
     @pytest.mark.asyncio
-    @patch(CONFIG_PATH)
     @patch(GET_FILES_PATH)
     async def test_returns_zip_with_files(
-        self, mock_get_files: AsyncMock, mock_config: MagicMock
+        self, mock_get_files: AsyncMock, storage: MemoryStorage
     ):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        f = make_file(file_name="doc.txt", file_path=f"{MOUNT_PATH}/f/doc.txt")
-        os.makedirs(os.path.dirname(f.file_path), exist_ok=True)
-        with open(f.file_path, "w") as fh:
-            fh.write("hello world")
-
-        mock_get_files.return_value = [f]
+        path = storage.put("doc.txt", b"hello world")
+        mock_get_files.return_value = [make_file(file_name="doc.txt", file_path=path)]
 
         buf, count = await create_project_files_zip(uuid.uuid4())
 
         assert count == 1
-        assert isinstance(buf, io.BytesIO)
         with zipfile.ZipFile(buf, "r") as zf:
-            assert len(zf.namelist()) == 1
+            assert zf.read("doc.txt") == b"hello world"
 
     @pytest.mark.asyncio
     @patch(GET_FILES_PATH)
@@ -351,13 +260,9 @@ class TestCreateProjectFilesZip:
         assert "No files found" in exc_info.value.detail
 
     @pytest.mark.asyncio
-    @patch(CONFIG_PATH)
     @patch(GET_FILES_PATH)
-    async def test_raises_404_when_no_accessible_files(
-        self, mock_get_files: AsyncMock, mock_config: MagicMock
-    ):
-        mock_config.FILE_UPLOADS_MOUNT_PATH = MOUNT_PATH
-        f = make_file(file_path=f"{MOUNT_PATH}/missing/file.pdf")
+    async def test_raises_404_when_no_accessible_files(self, mock_get_files: AsyncMock):
+        f = make_file(file_path="missing/file.pdf")
         mock_get_files.return_value = [f]
 
         with pytest.raises(HTTPException) as exc_info:

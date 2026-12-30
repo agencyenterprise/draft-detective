@@ -12,7 +12,6 @@ import uuid
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -49,6 +48,7 @@ from lib.services.microsoft.word.handoffs import (
     ItemOutcome,
     Requester,
 )
+from tests.memory_storage import MemoryStorage
 
 THREAD = uuid.uuid4()
 DOCUMENT = LoadedDocument(
@@ -610,13 +610,12 @@ def results_text(events: list[dict[str, Any]]) -> str:
 class TestViewingAnImage:
     @pytest.mark.asyncio
     async def test_the_stored_conversation_keeps_a_note_not_the_image(
-        self, saver: InMemorySaver, tmp_path: Path
+        self, saver: InMemorySaver, storage: MemoryStorage
     ) -> None:
         """Seen once, an image would otherwise sit in the checkpoint for good, megabytes
         each, and go back to the model on every later turn."""
 
-        picture = tmp_path / "figure.png"
-        picture.write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 4000)
+        picture = b"\x89PNG\r\n\x1a\n" + b"x" * 4000
         image_id = uuid.uuid4()
         row = MagicMock(
             id=image_id,
@@ -624,8 +623,8 @@ class TestViewingAnImage:
             project_id=None,
             role=FileRole.EXTRACTED_IMAGE,
             file_type="image/png",
-            file_size=picture.stat().st_size,
-            file_path=str(picture),
+            file_size=len(picture),
+            file_path=storage.put("figure.png", picture),
         )
         look = {
             "name": "view_image",
@@ -648,4 +647,4 @@ class TestViewingAnImage:
         snapshot = await agent.aget_state({"configurable": {"thread_id": str(THREAD)}})
         stored = str(snapshot.values["messages"])
         assert "bytes omitted" in stored
-        assert base64.b64encode(picture.read_bytes()).decode() not in stored
+        assert base64.b64encode(picture).decode() not in stored

@@ -1,58 +1,47 @@
 """Unit tests for the single-file download endpoint."""
 
 import uuid
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
-from fastapi.responses import FileResponse
+from fastapi import HTTPException, Response
 
 from lib.api.routers.files import download_file
 from lib.models.file import File, FileRole
+from tests.memory_storage import MemoryStorage
 
 
-def _file(path: Path, file_name: str, file_type: str = "application/pdf") -> File:
+def _file(path: str, file_name: str, file_type: str = "application/pdf") -> File:
     return File(
         id=uuid.uuid4(),
         project_id=uuid.uuid4(),
         file_name=file_name,
-        file_path=str(path),
+        file_path=path,
         file_type=file_type,
-        file_size=path.stat().st_size,
+        file_size=1,
         content_hash="abc123",
         role=FileRole.MAIN,
         uploaded_by=uuid.uuid4(),
     )
 
 
-async def _download(tmp_path: Path, file: File) -> FileResponse:
-    with (
-        patch(
-            "lib.api.routers.files.config",
-            MagicMock(FILE_UPLOADS_MOUNT_PATH=str(tmp_path)),
-        ),
-        patch(
-            "lib.api.routers.files.check_file_access_by_share_token",
-            AsyncMock(return_value=file),
-        ),
+async def _download(file: File) -> Response:
+    with patch(
+        "lib.api.routers.files.check_file_access_by_share_token",
+        AsyncMock(return_value=file),
     ):
-        response = await download_file(
-            str(file.id), share_token="token", current_user=None
-        )
-    assert isinstance(response, FileResponse)
-    return response
+        return await download_file(str(file.id), share_token="token", current_user=None)
 
 
 @pytest.mark.asyncio
-async def test_download_is_named_after_the_upload(tmp_path: Path):
+async def test_download_is_named_after_the_upload(storage: MemoryStorage):
     """The browser saves the file under its uploaded name, not its id, and a PDF
     still opens in the tab rather than downloading."""
-    stored = tmp_path / "stored.pdf"
-    stored.write_bytes(b"%PDF-1.4")
-    file = _file(stored, "Relatório final.pdf")
+    file = _file(storage.put("stored.pdf", b"%PDF-1.4"), "Relatório final.pdf")
 
-    response = await _download(tmp_path, file)
+    response = await _download(file)
 
+    assert response.body == b"%PDF-1.4"
     assert response.headers["content-disposition"] == (
         "inline; filename*=utf-8''Relat%C3%B3rio%20final.pdf"
     )
@@ -64,7 +53,7 @@ async def test_download_is_named_after_the_upload(tmp_path: Path):
     ["text/html", "image/svg+xml", "application/xhtml+xml", "text/xml"],
 )
 async def test_active_content_downloads_instead_of_rendering(
-    tmp_path: Path, file_type: str
+    storage: MemoryStorage, file_type: str
 ):
     """A file the browser would run script from never renders inline.
 
@@ -74,11 +63,9 @@ async def test_active_content_downloads_instead_of_rendering(
     inline through the app's same-origin download route, its script would run
     with the viewer's session.
     """
-    stored = tmp_path / "stored.md"
-    stored.write_bytes(b"<script>fetch('/api/auth/session')</script>")
-    file = _file(stored, "notes.md", file_type)
+    stored = storage.put("stored.md", b"<script>fetch('/api/auth/session')</script>")
 
-    response = await _download(tmp_path, file)
+    response = await _download(_file(stored, "notes.md", file_type))
 
     assert response.headers["content-disposition"].startswith("attachment;")
     assert response.headers["x-content-type-options"] == "nosniff"
@@ -86,11 +73,23 @@ async def test_active_content_downloads_instead_of_rendering(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("file_type", ["image/png", "image/jpeg", "text/plain"])
-async def test_passive_content_still_opens_in_the_tab(tmp_path: Path, file_type: str):
-    stored = tmp_path / "stored.bin"
-    stored.write_bytes(b"x")
-    file = _file(stored, "figure", file_type)
-
-    response = await _download(tmp_path, file)
+async def test_passive_content_still_opens_in_the_tab(
+    storage: MemoryStorage, file_type: str
+):
+    response = await _download(_file(storage.put("stored.bin"), "figure", file_type))
 
     assert response.headers["content-disposition"].startswith("inline;")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("path", "status_code"), [("/etc/passwd", 400), ("gone.pdf", 404)]
+)
+async def test_a_path_outside_storage_or_without_a_file_is_refused(
+    path: str, status_code: int
+):
+    with pytest.raises(HTTPException) as refused:
+        await _download(_file(path, "a.pdf"))
+
+    assert refused.value.status_code == status_code
+    assert path not in refused.value.detail

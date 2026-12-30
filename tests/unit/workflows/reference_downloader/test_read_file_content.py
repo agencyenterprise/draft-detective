@@ -4,7 +4,6 @@ It reads only the run's own project's files.
 """
 
 import uuid
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -13,6 +12,7 @@ from sqlalchemy.exc import OperationalError
 
 from lib.models.file import File
 from lib.workflows.reference_downloader.tools import read_file_content as rfc
+from tests.memory_storage import MemoryStorage
 
 FILE_ID = "6f1c2a7e-0b8d-4c55-9a3e-2d4f6b8c0e11"
 PROJECT_ID = "0d2b7e4a-5c61-4f0e-8a93-1b7c2d4e6f80"
@@ -53,18 +53,17 @@ def _pdf_with_empty_inline_image_filter(text: str) -> bytes:
     return bytes(out)
 
 
-def _file(path: Path, file_type: str, project_id: str = PROJECT_ID) -> MagicMock:
+def _file(path: str, file_type: str, project_id: str = PROJECT_ID) -> MagicMock:
     file = MagicMock(spec=File)
-    file.file_path = str(path)
+    file.file_path = path
     file.file_type = file_type
     file.project_id = uuid.UUID(project_id)
     return file
 
 
 @pytest.mark.asyncio
-async def test_reads_a_pdf_that_pdfminer_cannot_parse(tmp_path: Path) -> None:
-    path = tmp_path / "jp1.pdf"
-    path.write_bytes(_pdf_with_empty_inline_image_filter(TITLE))
+async def test_reads_a_pdf_that_pdfminer_cannot_parse(storage: MemoryStorage) -> None:
+    path = storage.put("jp1.pdf", _pdf_with_empty_inline_image_filter(TITLE))
 
     with patch.object(
         rfc, "get_file_by_id", AsyncMock(return_value=_file(path, "application/pdf"))
@@ -75,9 +74,8 @@ async def test_reads_a_pdf_that_pdfminer_cannot_parse(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_unreadable_file_returns_the_reason(tmp_path: Path) -> None:
-    path = tmp_path / "broken.pdf"
-    path.write_bytes(b"not a pdf")
+async def test_an_unreadable_file_returns_the_reason(storage: MemoryStorage) -> None:
+    path = storage.put("broken.pdf", b"not a pdf")
 
     with patch.object(
         rfc, "get_file_by_id", AsyncMock(return_value=_file(path, "application/pdf"))
@@ -88,9 +86,8 @@ async def test_an_unreadable_file_returns_the_reason(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_pdf_without_text_returns_the_reason(tmp_path: Path) -> None:
-    path = tmp_path / "scan.pdf"
-    path.write_bytes(_pdf_with_empty_inline_image_filter(""))
+async def test_a_pdf_without_text_returns_the_reason(storage: MemoryStorage) -> None:
+    path = storage.put("scan.pdf", _pdf_with_empty_inline_image_filter(""))
 
     with patch.object(
         rfc, "get_file_by_id", AsyncMock(return_value=_file(path, "application/pdf"))
@@ -124,11 +121,12 @@ async def test_a_database_error_propagates() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_file_of_another_project_reads_as_missing(tmp_path: Path) -> None:
+async def test_a_file_of_another_project_reads_as_missing(
+    storage: MemoryStorage,
+) -> None:
     # The agent reads ids off web pages: one naming another project's file must
     # not return that file's text.
-    path = tmp_path / "theirs.md"
-    path.write_text("Another project's confidential draft")
+    path = storage.put("theirs.md", b"Another project's confidential draft")
     theirs = _file(path, "text/markdown", project_id=OTHER_PROJECT_ID)
 
     with patch.object(rfc, "get_file_by_id", AsyncMock(return_value=theirs)):
@@ -138,9 +136,10 @@ async def test_a_file_of_another_project_reads_as_missing(tmp_path: Path) -> Non
 
 
 @pytest.mark.asyncio
-async def test_the_projects_id_reads_its_files_however_spelled(tmp_path: Path) -> None:
-    path = tmp_path / "ours.md"
-    path.write_text(TITLE)
+async def test_the_projects_id_reads_its_files_however_spelled(
+    storage: MemoryStorage,
+) -> None:
+    path = storage.put("ours.md", TITLE.encode())
 
     with patch.object(
         rfc, "get_file_by_id", AsyncMock(return_value=_file(path, "text/markdown"))

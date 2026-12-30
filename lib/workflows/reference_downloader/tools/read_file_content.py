@@ -8,6 +8,7 @@ from lib.models.file import File
 from lib.services.converters.markitdown import markitdown_converter
 from lib.services.converters.pypdfium import pypdfium_converter
 from lib.services.files.service import get_file_by_id, in_project
+from lib.services.storage.current import get_storage
 from lib.workflows.context import ContextSchema
 
 logger = logging.getLogger(__name__)
@@ -86,19 +87,14 @@ async def _read_file_content_async(file_id: str, project_id: str) -> str:
 
 
 async def _file_to_markdown(file: File) -> str:
-    if file.file_type == "text/markdown":
-        # If file is already markdown, read directly from disk, no need to convert
-        return await _read_file_directly(file.file_path)
-    if file.file_type == "application/pdf":
-        # pypdfium, as for every supporting PDF the app keeps, so the agent reads
-        # the text the app will store. markitdown's pdfminer also crashes on some
-        # PDFs (an inline image with an empty filter list raises IndexError).
-        return await pypdfium_converter.convert_to_markdown(file.file_path)
-    return await markitdown_converter.convert_to_markdown(file.file_path)
-
-
-async def _read_file_directly(file_path: str) -> str:
-    """Read file content directly from disk."""
-
-    async with aiofiles.open(file_path, encoding="utf-8") as f:
-        return await f.read()
+    async with get_storage().local_copy(file.file_path) as path:
+        if file.file_type == "text/markdown":
+            # Already markdown: read as it is, no need to convert
+            async with aiofiles.open(path, encoding="utf-8") as f:
+                return await f.read()
+        if file.file_type == "application/pdf":
+            # pypdfium, as for every supporting PDF the app keeps, so the agent reads
+            # the text the app will store. markitdown's pdfminer also crashes on some
+            # PDFs (an inline image with an empty filter list raises IndexError).
+            return await pypdfium_converter.convert_to_markdown(path)
+        return await markitdown_converter.convert_to_markdown(path)
