@@ -361,6 +361,21 @@ class TestVectorSearch:
         )
 
     @pytest.mark.asyncio
+    async def test_a_file_without_a_content_hash_is_not_searched(self):
+        """Without a content key there is no collection to index or search."""
+        mock_vector_store = AsyncMock()
+        mock_runtime = self._create_mock_runtime(
+            supporting_files=[self._create_mock_file(content_key=None)],
+            vector_store=mock_vector_store,
+        )
+
+        result = await vector_search.coroutine(self.FILE_ID, "query", 5, mock_runtime)
+
+        assert result == f"Error: The content hash of file '{self.FILE_ID}' is unknown."
+        mock_vector_store.ensure_collection_indexed.assert_not_called()
+        mock_vector_store.retrieve_relevant_passages.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_handles_service_exception(self):
         """Test graceful handling of exceptions during search."""
         mock_runtime = self._create_mock_runtime(
