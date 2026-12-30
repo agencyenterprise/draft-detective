@@ -1,6 +1,6 @@
 """Unit tests for the vector_search tool."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -222,14 +222,14 @@ class TestVectorSearch:
         file_id="test-file-id",
         file_name="doc.pdf",
         markdown="content",
-        file_path="/files/abc123",
+        content_key="abc123.pdf",
     ):
         """Helper to create a mock supporting file."""
         mock_file = MagicMock()
         mock_file.file_id = file_id
         mock_file.file_name = file_name
         mock_file.markdown = markdown
-        mock_file.file_path = file_path
+        mock_file.content_key = content_key
         return mock_file
 
     @pytest.mark.asyncio
@@ -307,19 +307,7 @@ class TestVectorSearch:
             vector_store=mock_vector_store,
         )
 
-        with (
-            patch(
-                "lib.agents.tools.vector_search.get_file_hash_from_path",
-                return_value="hash123",
-            ),
-            patch(
-                "lib.agents.tools.vector_search.get_collection_id",
-                return_value="col_123",
-            ),
-        ):
-            result = await vector_search.coroutine(
-                self.FILE_ID, "query", 10, mock_runtime
-            )
+        result = await vector_search.coroutine(self.FILE_ID, "query", 10, mock_runtime)
 
         assert "No relevant passages found in 'doc.pdf'" in result
 
@@ -341,19 +329,7 @@ class TestVectorSearch:
             vector_store=mock_vector_store,
         )
 
-        with (
-            patch(
-                "lib.agents.tools.vector_search.get_file_hash_from_path",
-                return_value="hash123",
-            ),
-            patch(
-                "lib.agents.tools.vector_search.get_collection_id",
-                return_value="col_123",
-            ),
-        ):
-            result = await vector_search.coroutine(
-                self.FILE_ID, "query", 10, mock_runtime
-            )
+        result = await vector_search.coroutine(self.FILE_ID, "query", 10, mock_runtime)
 
         assert "Showing 1 most similar passages in 'doc.pdf'" in result
         assert "4:match line" in result
@@ -373,25 +349,15 @@ class TestVectorSearch:
             vector_store=mock_vector_store,
         )
 
-        with (
-            patch(
-                "lib.agents.tools.vector_search.get_file_hash_from_path",
-                return_value="hash123",
-            ),
-            patch(
-                "lib.agents.tools.vector_search.get_collection_id",
-                return_value="col_123",
-            ),
-        ):
-            await vector_search.coroutine(self.FILE_ID, "query", 5, mock_runtime)
+        await vector_search.coroutine(self.FILE_ID, "query", 5, mock_runtime)
 
         mock_vector_store.ensure_collection_indexed.assert_called_once_with(
-            collection_id="col_123",
+            collection_id="doc_chunks_abc123.pdf",
             markdown_content=markdown,
             file_name="doc.pdf",
         )
         mock_vector_store.retrieve_relevant_passages.assert_called_once_with(
-            query="query", collection_id="col_123", top_k=5
+            query="query", collection_id="doc_chunks_abc123.pdf", top_k=5
         )
 
     @pytest.mark.asyncio

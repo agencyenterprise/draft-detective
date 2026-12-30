@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import os
 
 from langchain_core.documents import Document
 from langchain_postgres import PGVector
@@ -107,14 +106,12 @@ def build_chunk_docs(
     return docs
 
 
-def get_file_hash_from_path(file_path: str) -> str:
-    """Extract xxh128 hash from file path where hash is the filename."""
-    return os.path.basename(file_path)
+def get_collection_id(content_key: str) -> str:
+    """Name the pgvector collection of a file, from its ``FileDocument.content_key``.
 
-
-def get_collection_id(file_hash: str) -> str:
-    """Generate pgvector collection ID from file hash."""
-    return f"doc_chunks_{file_hash}"
+    Stored embeddings are found by this name: changing it re-embeds every file.
+    """
+    return f"doc_chunks_{content_key}"
 
 
 class VectorStoreService:

@@ -5,11 +5,7 @@ import logging
 from langchain.tools import ToolRuntime, tool
 
 from lib.models.file import FileRole
-from lib.services.vector_store import (
-    RetrievedPassage,
-    get_collection_id,
-    get_file_hash_from_path,
-)
+from lib.services.vector_store import RetrievedPassage, get_collection_id
 from lib.workflows.context import ContextSchema
 
 logger = logging.getLogger(__name__)
@@ -80,7 +76,10 @@ async def vector_search(
         if not file_doc:
             return f"Error: No supporting file found with file_id '{file_id}'."
 
-        collection_id = get_collection_id(get_file_hash_from_path(file_doc.file_path))
+        if not file_doc.content_key:
+            return f"Error: The content hash of file '{file_id}' is unknown."
+
+        collection_id = get_collection_id(file_doc.content_key)
 
         # Ensure the file is indexed before searching (lazy indexing with lock)
         await vector_store.ensure_collection_indexed(

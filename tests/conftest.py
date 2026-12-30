@@ -96,6 +96,7 @@ async def create_test_file_document_from_path(path: str):
         file_id=path,
         original_file_name=original_file_name,
         markdown_convert=True,
+        content_hash=xxhash,
     )
 
 

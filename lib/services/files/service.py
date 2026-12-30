@@ -386,6 +386,7 @@ async def load_file_document(
             markdown=file.markdown,
             markdown_token_count=count_tokens_approximately([file.markdown]),
             original_file_path=file.original_file_path,
+            content_hash=file.content_hash,
         )
 
     # Fall back to creating without markdown (for workflow to convert)
@@ -396,6 +397,7 @@ async def load_file_document(
         original_file_name=file.file_name,
         original_file_path=file.original_file_path,
         markdown_convert=False,
+        content_hash=file.content_hash,
     )
 
 
