@@ -28,7 +28,12 @@ class LoadedDocuments(BaseModel):
 
 class FileArtifactsServiceType(ABC):
     @abstractmethod
-    async def get_project_file(self, file_id: str) -> File | None: ...
+    async def find_project_file(
+        self, file_id: str, roles: list[FileRole]
+    ) -> File | None: ...
+
+    @abstractmethod
+    async def load_document_with_markdown(self, file: File) -> FileDocument: ...
 
     @abstractmethod
     async def get_file_document(self, file_id: str) -> FileDocument: ...

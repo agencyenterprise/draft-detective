@@ -47,8 +47,13 @@ class MockFileArtifactsService(FileArtifactsServiceType):
         self._references = references or []
         self._review_input_files = review_input_files or []
 
-    async def get_project_file(self, file_id: str) -> File | None:
+    async def find_project_file(
+        self, file_id: str, roles: list[FileRole]
+    ) -> File | None:
         return None
+
+    async def load_document_with_markdown(self, file: File) -> FileDocument:
+        return await self.get_file_document(str(file.id))
 
     async def get_file_document(self, file_id: str) -> FileDocument:
         # Check if file matches main_file or any supporting file

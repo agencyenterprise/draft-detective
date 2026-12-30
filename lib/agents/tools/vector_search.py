@@ -67,19 +67,14 @@ async def vector_search(
         if not vector_store:
             return "Error: Vector store is not available."
 
-        supporting_files = (
-            await runtime.context.file_artifacts_service.get_project_files(
-                [FileRole.SUPPORT]
-            )
+        file_artifacts_service = runtime.context.file_artifacts_service
+        file = await file_artifacts_service.find_project_file(
+            file_id, [FileRole.SUPPORT]
         )
-        file_doc = next((f for f in supporting_files if f.file_id == file_id), None)
-        if not file_doc:
-            return f"Error: No supporting file found with file_id '{file_id}'."
-
-        file = await runtime.context.file_artifacts_service.get_project_file(file_id)
         if not file:
             return f"Error: No supporting file found with file_id '{file_id}'."
 
+        file_doc = await file_artifacts_service.load_document_with_markdown(file)
         collection_id = get_collection_id(file)
 
         # Ensure the file is indexed before searching (lazy indexing with lock)
