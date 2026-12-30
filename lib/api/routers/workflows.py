@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -184,6 +185,9 @@ async def get_workflow_raw_state(
     """
     run = await _readable_run_with_state(workflow_run_id, current_user, share_token)
 
+    # Off the event loop: the walk is pure Python and states reach several MB.
+    state_json = await asyncio.to_thread(without_file_paths, run.state_json)
+
     # `run.type` is a raw str when loaded from the DB (SQLModel skips validation
     # on table models) but a WorkflowRunType when built in Python, and
     # `str(WorkflowRunType.X)` is "WorkflowRunType.X", not the slug. Take .value
@@ -191,7 +195,7 @@ async def get_workflow_raw_state(
     return RawWorkflowStateResponse(
         workflow_run_id=str(run.id),
         type=getattr(run.type, "value", run.type),
-        state_json=without_file_paths(run.state_json),
+        state_json=state_json,
     )
 
 
