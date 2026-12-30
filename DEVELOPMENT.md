@@ -278,6 +278,16 @@ uv run alembic upgrade head
 uv run alembic downgrade -1
 ```
 
+### Storage Audit
+
+```bash
+# Compare the uploads folder with the files table: missing files, orphans, name mismatches
+uv run python scripts/storage_audit.py            # counts, sizes and a sample of paths
+uv run python scripts/storage_audit.py --json     # every finding
+```
+
+It only reads. It audits the `FILE_UPLOADS_MOUNT_PATH` folder against the `DATABASE_URL` database, and resolves relative paths against the current directory, as the app does. Checkouts share the dev database but each has its own `uploads/`, so files uploaded from another checkout are reported as missing. The script's docstring explains each section.
+
 ### Testing
 
 ```bash
