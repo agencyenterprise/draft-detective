@@ -232,7 +232,7 @@ The backend stores uploaded files in `FILE_UPLOADS_MOUNT_PATH` (`uploads` by def
 - `LOG_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/logs`): the app's daily log files, kept for 90 days. The admin Logs page reads them from here, so it shows only the processes that share this folder.
 - `DOCX_EXPORT_DIR` (default `<FILE_UPLOADS_MOUNT_PATH>/processed_docx`): Word exports, each deleted once it is downloaded. Any left behind are cleared a day later, the next time the backend starts.
 
-Changing one of these doesn't move the files already in the old folder. Keep `TUS_WORKING_DIR` on the same file system as the uploads folder, so a finished upload is renamed into place rather than copied.
+Changing one of these doesn't move the files already in the old folder. Keep `TUS_WORKING_DIR` on the same file system as the uploads folder, so a finished upload is renamed into place rather than copied. The app reads and writes stored files only through `lib/services/storage/`.
 
 For production deployment, see [infra/README.md](infra/README.md) (AWS, with Pulumi).
 

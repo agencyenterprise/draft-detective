@@ -37,7 +37,7 @@ async def replace_extracted_images(
 
     Wholesale replacement keeps reconversion idempotent: the parent's markdown
     references images by the ids generated at extraction time, so rows from a
-    previous conversion must never survive alongside new ones. Their disk
+    previous conversion must never survive alongside new ones. Their stored
     files go too when nothing references them anymore — cleanup discovers
     stored files only through rows, so skipping this would strand them forever
     when a reconversion produces different bytes (e.g. rendering changed).

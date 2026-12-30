@@ -16,6 +16,7 @@ Deeper docs, read when the task needs them: `DEVELOPMENT.md` (setup, Docker, env
 | Skill-declared workflows | `skills/*/SKILL.md` frontmatter, see `docs/skill-workflows.md` |
 | Workflow run lifecycle | `lib/services/workflow_runs/` (service, reaper, gates, start), see `docs/workflow-runs.md` |
 | Domain services | `lib/services/` (`projects/`, `files/`, `users.py`, `references/`, ...) |
+| Stored files (uploads, extracted images) | `lib/services/storage/`: `get_storage()` in `current.py` |
 | LLM agents and tools | `lib/agents/` |
 | Database models | `lib/models/`; migrations in `alembic/versions/` |
 | Settings | `lib/config/` (`env.py` reads the environment) |
@@ -184,6 +185,19 @@ Ask the same way before any other command that changes the schema (`downgrade`, 
 A pull request that changes a model normally includes its migration in `alembic/versions/`. That's expected: a reviewer should check that the migration matches the model change and follows the base branch's head, not that it exists.
 
 The test database needs no approval: the integration tests migrate it themselves, and `uv run python -m tests.integration_db --reset` rebuilds it. Both only ever touch a database whose name ends in `_test`.
+
+### Never open a stored file yourself
+
+`File.file_path` names a file in the storage. It is not a path to open. Save, read and delete stored files through `get_storage()`: `read()` for the bytes, `local_copy()` for a tool that needs a file on disk (never write to it, or beside it), `stored_file_response()` for a download. `tests/unit/test_storage_guardrail.py` enforces it, and tests run on an in-memory storage (the `storage` fixture), so a stored path opened directly isn't there.
+
+```python
+# ✅ Correct
+async with get_storage().local_copy(file.file_path) as path:
+    markdown = await convert_to_markdown(path)
+
+# ❌ Incorrect
+markdown = await convert_to_markdown(file.file_path)
+```
 
 ### Type hints
 
