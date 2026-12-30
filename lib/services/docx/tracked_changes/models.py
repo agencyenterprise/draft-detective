@@ -88,6 +88,10 @@ class TrackedChangesPlan(BaseModel):
     outcomes: list[EditOutcome]
 
 
+# Names a workspace, so that one a killed process left behind can be recognised.
+WORKSPACE_PREFIX = "docx-editor-"
+
+
 @contextmanager
 def editor_workspace(root: str | None) -> Iterator[str]:
     """A private docx-editor workspace, removed again afterwards.
@@ -96,7 +100,7 @@ def editor_workspace(root: str | None) -> Iterator[str]:
     for the same unpacked copy. Shared with the apply pass, which opens its own
     while it writes.
     """
-    path = tempfile.mkdtemp(prefix="docx-editor-", dir=root)
+    path = tempfile.mkdtemp(prefix=WORKSPACE_PREFIX, dir=root)
     try:
         yield path
     finally:

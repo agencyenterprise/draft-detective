@@ -68,7 +68,9 @@ async def generate_docx(
             shown all have to come from the same one.
 
     Returns:
-        ``(file_path, filename)`` for the generated file.
+        ``(file_path, filename)`` for the generated file. The caller deletes it
+        once delivered (see ``lib.services.docx.export_files``), except for
+        ``"original"``, whose path is the stored upload.
     """
     project = await get_project_by_id(project_id)
     if project is None:

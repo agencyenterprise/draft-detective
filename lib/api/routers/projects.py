@@ -14,10 +14,12 @@ from lib.api.models import (
     LinkReferenceFileResponse,
     WorkflowProgressResponse,
 )
+from lib.api.temp_file_response import TempFileResponse
 from lib.models.file import FilePublic, FileRole
 from lib.models.project import AccessLevel, Project
 from lib.models.user import User
 from lib.models.workflow_run import WorkflowRunType
+from lib.services.docx.export_files import is_export
 from lib.services.docx.service import (
     DocxManipulatorType,
     UnsupportedMainFileError,
@@ -198,7 +200,9 @@ async def download_project_docx(
         logger.error("Failed to generate DOCX: %s", e, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to generate DOCX") from e
 
-    return FileResponse(
+    # An "original" download is the stored upload itself, which must survive it.
+    response_class = TempFileResponse if is_export(file_path) else FileResponse
+    return response_class(
         path=file_path,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         filename=filename,

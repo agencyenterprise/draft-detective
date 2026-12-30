@@ -10,6 +10,7 @@ from lib.api.mcp import helpers
 from lib.api.mcp.instance import mcp
 from lib.models.file import FileRole
 from lib.models.project import AccessLevel
+from lib.services.docx.export_files import delete_export
 from lib.services.docx.service import DocxManipulatorType, generate_docx
 from lib.services.files.service import (
     get_project_files_list_items,
@@ -78,8 +79,11 @@ async def export_project_docx(
             revision=revision,
         )
 
-    async with aiofiles.open(file_path, "rb") as f:
-        docx_bytes = await f.read()
+    try:
+        async with aiofiles.open(file_path, "rb") as f:
+            docx_bytes = await f.read()
+    finally:
+        delete_export(file_path)
 
     return File(data=docx_bytes, format="docx", name=filename)
 
