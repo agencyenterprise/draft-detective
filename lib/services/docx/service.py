@@ -23,6 +23,7 @@ from lib.services.docx.paragraph_line_mapper import build_paragraph_line_ranges
 from lib.services.file_artifacts_service.file_artifacts_service import (
     FileArtifactsService,
 )
+from lib.services.files.service import get_file_by_id
 from lib.services.issue_persistence import get_project_issues
 from lib.services.projects.revisions import resolve_existing_revision
 from lib.services.projects.service import get_project_by_id
@@ -83,16 +84,17 @@ async def generate_docx(
     # revision. A historical export would then pair this revision's issues with
     # the current revision's file.
     main_file = await file_artifacts.get_main_file(revision=revision)
+    stored_file = await get_file_by_id(main_file.file_id)
 
     if docx_type == "original":
         logger.info(f"Serving original DOCX for {project_id}")
-        return main_file.file_path, main_file.file_name
+        return stored_file.file_path, main_file.file_name
 
     # After the "original" early-return above, docx_type is a DocxManipulatorType.
     assert isinstance(docx_type, DocxManipulatorType)
 
     # Validate file is a DOCX
-    main_file_path = main_file.file_path.lower()
+    main_file_path = stored_file.file_path.lower()
     if not main_file_path.endswith(".docx") and not main_file_path.endswith(".doc"):
         raise UnsupportedMainFileError(
             "Main file must be a .docx or .doc to generate reviewed DOCX"
@@ -100,7 +102,7 @@ async def generate_docx(
 
     # A Word 97 binary is read through the LibreOffice conversion ingestion
     # made its markdown from; the output is a .docx either way.
-    async with readable_docx(main_file) as docx_path:
+    async with readable_docx(stored_file) as docx_path:
         # Build paragraph → (start_line, end_line) map via marker injection. This is
         # authoritative (no fuzzy matching) and resolves each issue's line range to a
         # target docx paragraph. The persisted

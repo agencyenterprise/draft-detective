@@ -36,7 +36,6 @@ def _document(file: File) -> FileDocument:
     return FileDocument(
         file_id=str(file.id),
         file_name=file.file_name,
-        file_path=file.file_path,
         file_type=file.file_type,
         markdown=f"{file.role.value} r{file.revision}",
         markdown_token_count=1,

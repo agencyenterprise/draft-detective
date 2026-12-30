@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import (
@@ -200,18 +201,42 @@ class File(SQLModel, table=True):
 
 
 class FileListItem(BaseModel):
-    """File model for list responses, excluding heavy content fields (markdown, summary)."""
+    """File model for list responses, excluding heavy content fields (markdown, summary).
+
+    Like `FilePublic`, it leaves out where the file is stored.
+    """
 
     id: uuid.UUID
     project_id: uuid.UUID
     file_name: str
-    file_path: str
     file_type: str
     file_size: int
     content_hash: str
-    original_file_path: str | None = None
     role: FileRole
     uploaded_by: uuid.UUID | None = None
     description: str | None = None
     created_at: datetime
     revision: int | None = None
+
+
+class FilePublic(FileListItem):
+    """A file as API clients see it: the `File` row without its storage paths.
+
+    Paths are the server's business (they show its folder layout, and files may
+    move to other storage), so clients identify a file by `id`.
+    """
+
+    conversation_id: uuid.UUID | None = Field(
+        default=None,
+        description="The conversation this file belongs to, if not a project's",
+    )
+    parent_file_id: uuid.UUID | None = Field(
+        default=None,
+        description="For extracted images: the file this image was extracted from",
+    )
+    markdown: str | None = Field(
+        default=None, description="Cached markdown conversion of the file"
+    )
+    summary: dict[str, Any] | None = Field(
+        default=None, description="Document summary as JSON (DocumentSummary schema)"
+    )

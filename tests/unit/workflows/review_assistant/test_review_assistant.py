@@ -1,6 +1,7 @@
 """The Review Assistant workflow: mounting its inputs and collecting its reports."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from deepagents.backends.utils import file_data_to_string
@@ -33,13 +34,28 @@ PLAN = ReviewAssistantOutput.REVISION_PLANNING_SUMMARY
 COVERAGE = ReviewAssistantOutput.REVIEWER_COVERAGE_REPORT
 
 
+# What the `File` rows would say, by file id.
+_STORED_PATHS: dict[str, str] = {}
+
+
+@pytest.fixture(autouse=True)
+def _stored_paths():
+    async def get_stored_path(file_id: str) -> str:
+        return _STORED_PATHS[file_id]
+
+    module = "lib.workflows.review_assistant.inputs"
+    with patch(f"{module}.get_stored_path", new=get_stored_path):
+        yield
+    _STORED_PATHS.clear()
+
+
 def _document(
     file_id: str, name: str, path: str = "", markdown: str = "text"
 ) -> FileDocument:
+    _STORED_PATHS[file_id] = path or f"/nowhere/{name}"
     return FileDocument(
         file_id=file_id,
         file_name=name,
-        file_path=path or f"/nowhere/{name}",
         file_type="",
         markdown=markdown,
         markdown_token_count=1,

@@ -26,7 +26,6 @@ from lib.services.docx.paragraph_line_mapper import (
     find_paragraph_by_line_range,
 )
 from tests.conftest import (
-    create_test_file_document_from_path,
     data_path,
     write_docx_with_equations,
 )
@@ -80,11 +79,9 @@ def test_find_paragraph_by_line_range_tie_breaks_to_lowest_index():
 @pytest.mark.asyncio
 async def test_add_comments_to_docx_end_to_end():
     """Comments resolve to concrete docx paragraphs via the new mapper."""
-    file_doc = await create_test_file_document_from_path(
-        "evals/data/geopolitics-of-agi-minimal-1/_original.docx"
-    )
+    docx_path = data_path("evals/data/geopolitics-of-agi-minimal-1/_original.docx")
 
-    ranges = await build_paragraph_line_ranges(file_doc.file_path)
+    ranges = await build_paragraph_line_ranges(docx_path)
     mapped_paragraphs = sorted(ranges.keys())
     assert len(mapped_paragraphs) >= 3
 
@@ -111,7 +108,7 @@ async def test_add_comments_to_docx_end_to_end():
 
     service = DocxManipulatorService()
     output_path = await service.add_comments_to_docx(
-        original_docx_path=file_doc.file_path,
+        original_docx_path=docx_path,
         comments=comments,
         workflow_run_id="test-run-paragraph-line-mapper",
     )

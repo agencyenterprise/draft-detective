@@ -9,7 +9,6 @@ function row(id: string, file: File, createdAt: string, role: FileRole = FileRol
     id,
     project_id: 'p',
     file_name: file.name,
-    file_path: `/uploads/${id}`,
     file_type: 'text/plain',
     file_size: file.size,
     content_hash: id,

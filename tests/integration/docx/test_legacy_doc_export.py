@@ -59,19 +59,22 @@ def _word_97_doc(workdir: Path) -> Path:
     return converted
 
 
-async def _ingested(uploads: Path) -> FileDocument:
-    """The main file as ingestion leaves it: the .doc, and markdown made from it."""
+async def _ingested(uploads: Path) -> tuple[FileDocument, Path]:
+    """The main file as ingestion leaves it: markdown made from the .doc, and the .doc."""
     upload = uploads / f"{uuid.uuid4().hex}.doc"
     shutil.copyfile(_word_97_doc(uploads.parent), upload)
     main_file = FileDocument(
         file_id="",  # no id: image extraction, the only DB step, is skipped
-        file_path=str(upload),
         file_name="legacy.doc",
         file_type="application/msword",
         markdown="",
         markdown_token_count=0,
     )
-    return await convert_file_document_to_markdown(main_file)
+    with patch(
+        "lib.services.files.conversion.get_stored_path",
+        AsyncMock(return_value=str(upload)),
+    ):
+        return await convert_file_document_to_markdown(main_file), upload
 
 
 def _edit(line: int, original: str, replacement: str) -> IssueEdit:
@@ -130,7 +133,8 @@ def _commented_paragraphs(docx_path: str) -> list[str]:
 async def test_a_word_97_main_file_exports_its_comments(tmp_path):
     uploads = tmp_path / "uploads"
     uploads.mkdir()
-    main_file = await _ingested(uploads)
+    main_file, upload = await _ingested(uploads)
+    stored_file = SimpleNamespace(file_path=str(upload), file_type=main_file.file_type)
     issue = _issue_on(main_file.markdown, "Bananas", ("tropical", "humid"))
     artifacts = MagicMock()
     artifacts.get_main_file = AsyncMock(return_value=main_file)
@@ -139,6 +143,7 @@ async def test_a_word_97_main_file_exports_its_comments(tmp_path):
     with (
         patch(f"{_SERVICE}.get_project_by_id", AsyncMock(return_value=project)),
         patch(f"{_SERVICE}.FileArtifactsService", MagicMock(return_value=artifacts)),
+        patch(f"{_SERVICE}.get_file_by_id", AsyncMock(return_value=stored_file)),
         patch(f"{_SERVICE}.get_project_issues", AsyncMock(return_value=[issue])),
         patch.object(docx_manipulator_service, "get_output_dir", return_value=tmp_path),
     ):
@@ -156,7 +161,7 @@ async def test_a_word_97_main_file_exports_its_comments(tmp_path):
     revisions = _revisions(output_path, tmp_path / "read-ws")
     assert sorted(revisions) == [("deletion", "tropical"), ("insertion", "humid")]
     # The converted copy is gone, and the upload is the only file left there.
-    assert [p.name for p in uploads.iterdir()] == [Path(main_file.file_path).name]
+    assert [p.name for p in uploads.iterdir()] == [upload.name]
 
 
 @pytest.mark.asyncio

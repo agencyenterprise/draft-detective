@@ -19,7 +19,6 @@ def _empty_file_document(file_id: str) -> FileDocument:
     return FileDocument(
         file_id=file_id,
         file_name="",
-        file_path="",
         file_type="",
         markdown="",
         markdown_token_count=0,

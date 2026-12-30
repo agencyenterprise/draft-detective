@@ -2502,115 +2502,12 @@ export const FieldProblemTypeV2 = {
 export type FieldProblemTypeV2 = (typeof FieldProblemTypeV2)[keyof typeof FieldProblemTypeV2];
 
 /**
- * File
- */
-export type File = {
-  /**
-   * Id
-   *
-   * The unique identifier for the file
-   */
-  id: string;
-  /**
-   * Project Id
-   *
-   * The project this file belongs to; None for a conversation's
-   */
-  project_id?: string | null;
-  /**
-   * Conversation Id
-   *
-   * The conversation this file belongs to, if not a project's
-   */
-  conversation_id?: string | null;
-  /**
-   * File Name
-   *
-   * The original name of the uploaded file
-   */
-  file_name: string;
-  /**
-   * File Path
-   *
-   * The path to the file in the file system (xxhash-based)
-   */
-  file_path: string;
-  /**
-   * File Type
-   *
-   * The MIME type of the file
-   */
-  file_type: string;
-  /**
-   * File Size
-   *
-   * The size of the file in bytes
-   */
-  file_size: number;
-  /**
-   * Content Hash
-   *
-   * xxhash of file content for deduplication
-   */
-  content_hash: string;
-  /**
-   * Original File Path
-   *
-   * Path to original file if converted (e.g., .docx before PDF conversion)
-   */
-  original_file_path?: string | null;
-  /**
-   * The role of the file in the workflow (main, support, etc.)
-   */
-  role: FileRole;
-  /**
-   * Uploaded By
-   *
-   * The user who uploaded the file
-   */
-  uploaded_by?: string | null;
-  /**
-   * Description
-   *
-   * Optional description of the file
-   */
-  description?: string | null;
-  /**
-   * Created At
-   *
-   * The timestamp when the file was uploaded
-   */
-  created_at: Date;
-  /**
-   * Markdown
-   *
-   * Cached markdown conversion of the file
-   */
-  markdown?: string | null;
-  /**
-   * Summary
-   *
-   * Document summary as JSON (DocumentSummary schema)
-   */
-  summary?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Revision
-   *
-   * Revision number this file belongs to. NULL means shared across all revisions (e.g., supporting docs).
-   */
-  revision?: number | null;
-  /**
-   * Parent File Id
-   *
-   * For extracted images: the file this image was extracted from
-   */
-  parent_file_id?: string | null;
-};
-
-/**
  * FileDocument
+ *
+ * A file's details and its content as markdown.
+ *
+ * It never says where the file is stored, because it is saved in run states
+ * and returned to clients. To open the file, look its path up by `file_id`.
  */
 export type FileDocument = {
   /**
@@ -2619,18 +2516,6 @@ export type FileDocument = {
    * The original name of the uploaded file, as saved in the user file system
    */
   file_name: string;
-  /**
-   * File Path
-   *
-   * The path to the uploaded file, as saved in the file system
-   */
-  file_path: string;
-  /**
-   * Original File Path
-   *
-   * Path to the original file if it was converted (e.g., original .docx before PDF conversion)
-   */
-  original_file_path?: string | null;
   /**
    * File Type
    *
@@ -2661,6 +2546,8 @@ export type FileDocument = {
  * FileListItem
  *
  * File model for list responses, excluding heavy content fields (markdown, summary).
+ *
+ * Like `FilePublic`, it leaves out where the file is stored.
  */
 export type FileListItem = {
   /**
@@ -2676,10 +2563,6 @@ export type FileListItem = {
    */
   file_name: string;
   /**
-   * File Path
-   */
-  file_path: string;
-  /**
    * File Type
    */
   file_type: string;
@@ -2691,10 +2574,6 @@ export type FileListItem = {
    * Content Hash
    */
   content_hash: string;
-  /**
-   * Original File Path
-   */
-  original_file_path?: string | null;
   role: FileRole;
   /**
    * Uploaded By
@@ -2712,6 +2591,84 @@ export type FileListItem = {
    * Revision
    */
   revision?: number | null;
+};
+
+/**
+ * FilePublic
+ *
+ * A file as API clients see it: the `File` row without its storage paths.
+ *
+ * Paths are the server's business (they show its folder layout, and files may
+ * move to other storage), so clients identify a file by `id`.
+ */
+export type FilePublic = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Project Id
+   */
+  project_id: string;
+  /**
+   * File Name
+   */
+  file_name: string;
+  /**
+   * File Type
+   */
+  file_type: string;
+  /**
+   * File Size
+   */
+  file_size: number;
+  /**
+   * Content Hash
+   */
+  content_hash: string;
+  role: FileRole;
+  /**
+   * Uploaded By
+   */
+  uploaded_by?: string | null;
+  /**
+   * Description
+   */
+  description?: string | null;
+  /**
+   * Created At
+   */
+  created_at: Date;
+  /**
+   * Revision
+   */
+  revision?: number | null;
+  /**
+   * Conversation Id
+   *
+   * The conversation this file belongs to, if not a project's
+   */
+  conversation_id?: string | null;
+  /**
+   * Parent File Id
+   *
+   * For extracted images: the file this image was extracted from
+   */
+  parent_file_id?: string | null;
+  /**
+   * Markdown
+   *
+   * Cached markdown conversion of the file
+   */
+  markdown?: string | null;
+  /**
+   * Summary
+   *
+   * Document summary as JSON (DocumentSummary schema)
+   */
+  summary?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /**
@@ -8663,7 +8620,7 @@ export type ListProjectFilesEndpointApiProjectProjectIdFilesGetResponses = {
    *
    * Successful Response
    */
-  200: Array<File>;
+  200: Array<FilePublic>;
 };
 
 export type ListProjectFilesEndpointApiProjectProjectIdFilesGetResponse =

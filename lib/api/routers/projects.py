@@ -14,7 +14,7 @@ from lib.api.models import (
     LinkReferenceFileResponse,
     WorkflowProgressResponse,
 )
-from lib.models.file import File, FileRole
+from lib.models.file import FilePublic, FileRole
 from lib.models.project import AccessLevel, Project
 from lib.models.user import User
 from lib.models.workflow_run import WorkflowRunType
@@ -205,7 +205,7 @@ async def download_project_docx(
     )
 
 
-@router.get("/api/project/{project_id}/files", response_model=list[File])
+@router.get("/api/project/{project_id}/files", response_model=list[FilePublic])
 async def list_project_files_endpoint(
     project_id: str,
     current_user: User | None = Depends(get_current_user_optional),

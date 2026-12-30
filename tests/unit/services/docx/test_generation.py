@@ -393,10 +393,12 @@ class TestGenerateDocxRevision:
             current_revision=current_revision, group_by_severity=True
         )
         (tmp_path / "main.docx").write_bytes(b"PK\x03\x04")  # a zip, as OOXML is
+        stored_file = SimpleNamespace(
+            file_path=str(tmp_path / "main.docx"), file_type=DOCX_MIME
+        )
         main_file = SimpleNamespace(
-            file_path=str(tmp_path / "main.docx"),
+            file_id="main",
             file_name="main.docx",
-            file_type=DOCX_MIME,
             markdown="Output increased by 14%.",
         )
         artifacts = MagicMock()
@@ -412,6 +414,9 @@ class TestGenerateDocxRevision:
             ),
             "FileArtifactsService": patch(
                 f"{_SERVICE}.FileArtifactsService", MagicMock(return_value=artifacts)
+            ),
+            "get_file_by_id": patch(
+                f"{_SERVICE}.get_file_by_id", AsyncMock(return_value=stored_file)
             ),
             "build_paragraph_line_ranges": patch(
                 f"{_SERVICE}.build_paragraph_line_ranges",

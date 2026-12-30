@@ -8,15 +8,14 @@ from lib.services.converters.base import convert_to_markdown
 
 
 class FileDocument(BaseModel):
+    """A file's details and its content as markdown.
+
+    It never says where the file is stored, because it is saved in run states
+    and returned to clients. To open the file, look its path up by `file_id`.
+    """
+
     file_name: str = Field(
         description="The original name of the uploaded file, as saved in the user file system"
-    )
-    file_path: str = Field(
-        description="The path to the uploaded file, as saved in the file system"
-    )
-    original_file_path: str | None = Field(
-        default=None,
-        description="Path to the original file if it was converted (e.g., original .docx before PDF conversion)",
     )
     file_type: str = Field(description="The MIME type of the uploaded file")
     markdown: str = Field(description="The uploaded file content converted to markdown")
@@ -33,7 +32,6 @@ async def create_file_document_from_path(
     file_id: str,
     file_type: str | None = None,
     original_file_name: str | None = None,
-    original_file_path: str | None = None,
     markdown_convert: bool = True,
 ) -> FileDocument:
     # Verify file exists
@@ -48,12 +46,10 @@ async def create_file_document_from_path(
 
     file_document = FileDocument(
         file_id=file_id,
-        file_path=str(file_path),
         file_name=file_name,
         file_type=file_type,
         markdown=markdown,
         markdown_token_count=markdown_token_count,
-        original_file_path=original_file_path,
     )
 
     return file_document
