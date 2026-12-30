@@ -2507,7 +2507,8 @@ export type FieldProblemTypeV2 = (typeof FieldProblemTypeV2)[keyof typeof FieldP
  * A file's details and its content as markdown.
  *
  * It never says where the file is stored, because it is saved in run states
- * and returned to clients. To open the file, look its path up by `file_id`.
+ * and returned to clients. To read the file, look its path up by `file_id`
+ * and ask the storage for it.
  */
 export type FileDocument = {
   /**

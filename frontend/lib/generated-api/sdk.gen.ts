@@ -1437,7 +1437,7 @@ export const getDurationEstimatesApiWorkflowTypesDurationEstimatesGet = <ThrowOn
  * current_user: Authenticated user from JWT token (optional when share_token provided)
  *
  * Returns:
- * FileResponse with the file contents
+ * The file contents
  *
  * Raises:
  * HTTPException: 400 for invalid file ID, 401 if not authenticated, 404 if file not found, 403 if access denied
