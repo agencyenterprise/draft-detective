@@ -15,6 +15,8 @@ from sqlmodel import col
 from lib.config.database import get_async_db_session
 from lib.config.env import EXTRACTED_IMAGES_DIRNAME, Config
 from lib.models.file import File
+from lib.services.storage.base import OutsideStorageError
+from lib.services.storage.local import resolve_path
 
 BATCH_SIZE = 1000
 
@@ -93,9 +95,20 @@ def walk_files(root: str) -> dict[str, int]:
     return sizes
 
 
-def make_section(findings: list[Finding]) -> Section:
-    # Rows can spell one path in several ways, relative and absolute.
-    sizes = {os.path.abspath(finding.path): finding.size for finding in findings}
+def locate(root: str, path: str) -> tuple[str, bool]:
+    """Where a row's path is on disk, and whether that is inside the storage.
+
+    Resolved as the app does it: a row holds a full path, a relative one or a key.
+    """
+    try:
+        return resolve_path(root, path), True
+    except OutsideStorageError:
+        return os.path.abspath(path), False
+
+
+def make_section(root: str, findings: list[Finding]) -> Section:
+    # Rows can spell one path in several ways: relative, absolute, or as a key.
+    sizes = {locate(root, finding.path)[0]: finding.size for finding in findings}
     return Section(
         count=len(findings),
         distinct_paths=len(sizes),
@@ -159,9 +172,9 @@ class StorageAudit:
         column: Literal["file_path", "original_file_path"],
         path: str,
     ) -> None:
-        resolved = os.path.abspath(path)
+        resolved, inside = locate(self.root, path)
         self.referenced.add(resolved)
-        if not Path(resolved).is_relative_to(self.root):
+        if not inside:
             self.outside.append(_finding(row, column, path))
         # Not in the walk: outside the folder, or uploaded since. Ask the disk.
         if resolved not in self.disk and not os.path.isfile(resolved):
@@ -182,10 +195,10 @@ class StorageAudit:
             rows=self.rows,
             files_on_disk=len(self.disk),
             bytes_on_disk=sum(self.disk.values()),
-            missing_files=make_section(self.missing),
-            orphans=make_section(orphans),
-            name_mismatches=make_section(self.mismatched),
-            outside_uploads=make_section(self.outside),
+            missing_files=make_section(self.root, self.missing),
+            orphans=make_section(self.root, orphans),
+            name_mismatches=make_section(self.root, self.mismatched),
+            outside_uploads=make_section(self.root, self.outside),
             working_dirs={
                 name: WorkingDir(
                     path=folder,

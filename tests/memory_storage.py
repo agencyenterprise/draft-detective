@@ -38,6 +38,9 @@ class MemoryStorage:
     async def prepare(self) -> None:
         pass
 
+    def key(self, path: str) -> str:
+        return posixpath.relpath(self._resolve(path), ROOT)
+
     async def save(
         self, content: bytes, extension: str, folder: str = ""
     ) -> StoredFile:

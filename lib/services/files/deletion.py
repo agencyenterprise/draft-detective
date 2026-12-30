@@ -1,13 +1,15 @@
 """Delete stored files that no row needs any more."""
 
 import logging
+import os
 from collections.abc import Iterable
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import or_, select
 from sqlmodel import col
 
 from lib.config.database import get_async_db_session
 from lib.models.file import File
+from lib.services.storage.base import OutsideStorageError
 from lib.services.storage.current import get_storage
 
 logger = logging.getLogger(__name__)
@@ -37,7 +39,27 @@ async def _is_referenced(path: str) -> bool:
     Stored files are content-addressed and deduplicated, so the same path can be
     shared across projects and also within one (e.g. the same figure extracted
     from two revisions of a document).
+
+    Rows may spell that path differently (``/app/uploads/a.pdf``, ``uploads/a.pdf``,
+    ``a.pdf``), and a string comparison would delete a file still in use. Every
+    spelling ends with the file's name, so the query finds those rows and the storage
+    says which of them mean this file.
     """
-    named = or_(col(File.file_path) == path, col(File.original_file_path) == path)
+    key = get_storage().key(path)
+    name = os.path.basename(key)
+    columns = (col(File.file_path), col(File.original_file_path))
+    stmt = (
+        select(*columns)
+        .where(or_(*(column.endswith(name, autoescape=True) for column in columns)))
+        .distinct()
+    )
     async with get_async_db_session() as session:
-        return bool((await session.execute(select(exists().where(named)))).scalar())
+        rows = (await session.execute(stmt)).all()
+    return any(_has_key(other, key) for row in rows for other in row if other)
+
+
+def _has_key(path: str, key: str) -> bool:
+    try:
+        return get_storage().key(path) == key
+    except OutsideStorageError:
+        return False

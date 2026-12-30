@@ -335,6 +335,41 @@ def test_relative_row_paths_resolve_against_the_working_directory(
     assert report.outside_uploads.count == 0
 
 
+def test_rows_holding_keys_find_their_files(uploads: Path) -> None:
+    document = store(uploads / "h1.pdf")
+    store(uploads / "h1.docx")
+    store(uploads / "extracted_images" / "h2.png")
+
+    report = audit(
+        uploads,
+        {
+            "file_path": "h1.pdf",
+            "original_file_path": "h1.docx",
+            "content_hash": "h1",
+        },
+        {"file_path": document, "content_hash": "h1"},
+        {"file_path": "extracted_images/h2.png", "content_hash": "h2"},
+    )
+
+    for section in (
+        report.missing_files,
+        report.orphans,
+        report.name_mismatches,
+        report.outside_uploads,
+    ):
+        assert section.count == 0
+
+
+def test_a_missing_file_spelled_as_key_and_path_counts_once(uploads: Path) -> None:
+    section = audit(
+        uploads,
+        {"file_path": "h1.pdf", "content_hash": "h1"},
+        {"file_path": str(uploads / "h1.pdf"), "content_hash": "h1"},
+    ).missing_files
+
+    assert (section.count, section.distinct_paths, section.total_bytes) == (2, 1, 10)
+
+
 def test_text_report_prints_a_sample(script: ModuleType, uploads: Path) -> None:
     orphans = [store(uploads / f"h{n}.pdf") for n in range(3)]
 
