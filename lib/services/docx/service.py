@@ -22,8 +22,9 @@ from lib.services.docx.manipulator import (
 from lib.services.docx.paragraph_line_mapper import build_paragraph_line_ranges
 from lib.services.file_artifacts_service.file_artifacts_service import (
     FileArtifactsService,
+    MainFileNotFoundError,
 )
-from lib.services.files.service import get_file_by_id
+from lib.services.files.service import find_main_file, get_file_by_id
 from lib.services.issue_persistence import get_project_issues
 from lib.services.projects.revisions import resolve_existing_revision
 from lib.services.projects.service import get_project_by_id
@@ -79,6 +80,16 @@ async def generate_docx(
     # the current one: the issues and counts it is paired with belong to it.
     revision = resolve_existing_revision(project, revision)
 
+    if docx_type == "original":
+        # The row is enough: loading the document would convert it for its markdown.
+        original = await find_main_file(project_id, revision)
+        if original is None:
+            raise MainFileNotFoundError(
+                f"No main file found for revision {revision} in project {project_id}"
+            )
+        logger.info(f"Serving original DOCX for {project_id}")
+        return original.file_path, original.file_name
+
     file_artifacts = FileArtifactsService(project_id, revision=revision)
     # Asked for by name, not left to the service's default: without an explicit
     # revision `get_main_file` falls back to the document-processing state when
@@ -87,10 +98,6 @@ async def generate_docx(
     # the current revision's file.
     main_file = await file_artifacts.get_main_file(revision=revision)
     stored_file = await get_file_by_id(main_file.file_id)
-
-    if docx_type == "original":
-        logger.info(f"Serving original DOCX for {project_id}")
-        return stored_file.file_path, main_file.file_name
 
     # After the "original" early-return above, docx_type is a DocxManipulatorType.
     assert isinstance(docx_type, DocxManipulatorType)

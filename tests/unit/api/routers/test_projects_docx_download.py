@@ -157,3 +157,12 @@ async def test_an_original_download_keeps_the_stored_upload(storage):
 
     assert await _download(upload, "original") == b"upload"
     assert storage.files == {upload: b"upload"}
+
+
+@pytest.mark.asyncio
+async def test_an_original_missing_from_the_storage_is_not_found():
+    with pytest.raises(HTTPException) as caught:
+        await _download("gone.docx", "original")
+
+    assert caught.value.status_code == 404
+    assert "gone.docx" not in caught.value.detail

@@ -384,6 +384,26 @@ def _stored_main_file(storage: MemoryStorage) -> None:
     storage.put("main.docx", b"PK\x03\x04")  # a zip, as OOXML is
 
 
+@pytest.mark.asyncio
+async def test_the_original_is_served_without_reading_or_converting_it() -> None:
+    """So one missing from the storage is the download's 404, not a failed export."""
+    project = SimpleNamespace(current_revision=2)
+    row = SimpleNamespace(file_path="gone.docx", file_name="report.docx")
+    find = AsyncMock(return_value=row)
+    with (
+        patch(f"{_SERVICE}.get_project_by_id", AsyncMock(return_value=project)),
+        patch(f"{_SERVICE}.find_main_file", find),
+        patch(f"{_SERVICE}.FileArtifactsService") as artifacts,
+    ):
+        served = await generate_docx(
+            str(_FAKE_PROJECT_ID), None, docx_type="original", revision=1
+        )
+
+    assert served == ("gone.docx", "report.docx")
+    find.assert_awaited_once_with(str(_FAKE_PROJECT_ID), 1)
+    artifacts.assert_not_called()
+
+
 class TestGenerateDocxRevision:
     """The export follows the revision it was asked for, not just the latest."""
 
