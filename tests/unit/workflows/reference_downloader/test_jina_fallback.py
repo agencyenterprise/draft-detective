@@ -4,7 +4,6 @@ import asyncio
 import gzip
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -13,6 +12,7 @@ import pytest
 
 from lib.workflows.reference_downloader.tools import direct_fetch, url_guard
 from lib.workflows.reference_downloader.tools import download_file_from_url as dl
+from tests.memory_storage import MemoryStorage
 
 URL = "https://publisher.example.org/paper"
 JINA_HOST = "r.jina.ai"
@@ -58,8 +58,8 @@ JINA_OK = _respond(200, MARKDOWN, "text/plain")
 
 
 @pytest.fixture
-def install(tmp_path: Path) -> Iterator[Callable[[FakeWeb], FakeWeb]]:
-    """Point every httpx client at a FakeWeb, stub the rate limiter, save to tmp_path."""
+def install() -> Iterator[Callable[[FakeWeb], FakeWeb]]:
+    """Point every httpx client at a FakeWeb, stub the rate limiter."""
     web: list[FakeWeb] = []
     real_client = httpx.AsyncClient
 
@@ -76,7 +76,6 @@ def install(tmp_path: Path) -> Iterator[Callable[[FakeWeb], FakeWeb]]:
     with (
         patch.object(dl.httpx, "AsyncClient", client_factory),
         patch.object(dl.jina_rate_limiter, "aacquire", AsyncMock(return_value=True)),
-        patch.object(dl.config, "FILE_UPLOADS_MOUNT_PATH", str(tmp_path)),
         # No real DNS in tests: every host resolves to a public address.
         # No proxy unless a test sets one: on macOS this reads system settings too.
         patch.object(url_guard, "get_environment_proxies", return_value={}),
@@ -102,7 +101,7 @@ def install(tmp_path: Path) -> Iterator[Callable[[FakeWeb], FakeWeb]]:
     ],
 )
 async def test_direct_failure_falls_back_to_jina(
-    install: Callable[[FakeWeb], FakeWeb], tmp_path: Path, direct: Handler
+    install: Callable[[FakeWeb], FakeWeb], storage: MemoryStorage, direct: Handler
 ) -> None:
     web = install(FakeWeb(direct=direct, jina=JINA_OK))
 
@@ -110,13 +109,13 @@ async def test_direct_failure_falls_back_to_jina(
 
     assert saved is not None
     assert saved.content_type == "text/markdown"
-    assert (tmp_path / saved.filename).read_text() == MARKDOWN
+    assert storage.files[saved.path] == MARKDOWN.encode()
     assert (web.direct_calls, web.jina_calls) == (1, 1)
 
 
 @pytest.mark.asyncio
 async def test_direct_pdf_is_saved_without_jina(
-    install: Callable[[FakeWeb], FakeWeb], tmp_path: Path
+    install: Callable[[FakeWeb], FakeWeb], storage: MemoryStorage
 ) -> None:
     web = install(
         FakeWeb(direct=_respond(200, PDF_BYTES, "application/pdf"), jina=JINA_OK)
@@ -126,7 +125,7 @@ async def test_direct_pdf_is_saved_without_jina(
 
     assert saved is not None
     assert saved.content_type == "application/pdf"
-    assert (tmp_path / saved.filename).read_bytes() == PDF_BYTES
+    assert storage.files[saved.path] == PDF_BYTES
     assert web.jina_calls == 0
 
 
@@ -205,7 +204,7 @@ class _Drip:
 
 @pytest.mark.asyncio
 async def test_oversized_pdf_is_not_read_past_the_limit(
-    install: Callable[[FakeWeb], FakeWeb], tmp_path: Path
+    install: Callable[[FakeWeb], FakeWeb], storage: MemoryStorage
 ) -> None:
     body = _Drip(chunks=100, chunk_size=1024, content_type="application/pdf")
     web = install(FakeWeb(direct=body, jina=JINA_OK))
@@ -215,7 +214,7 @@ async def test_oversized_pdf_is_not_read_past_the_limit(
 
     assert body.served <= 5
     assert saved.content_type == "text/markdown"
-    assert not list(tmp_path.glob("*.pdf"))
+    assert not any(path.endswith(".pdf") for path in storage.files)
     assert web.jina_calls == 1
 
 
@@ -235,7 +234,7 @@ async def test_non_pdf_body_is_left_unread(
 
 @pytest.mark.asyncio
 async def test_slow_pdf_is_abandoned_at_the_deadline(
-    install: Callable[[FakeWeb], FakeWeb], tmp_path: Path
+    install: Callable[[FakeWeb], FakeWeb], storage: MemoryStorage
 ) -> None:
     body = _Drip(chunks=100, chunk_size=1, content_type="application/pdf", pause=0.05)
     web = install(FakeWeb(direct=body, jina=JINA_OK))
@@ -245,7 +244,7 @@ async def test_slow_pdf_is_abandoned_at_the_deadline(
 
     assert body.served < 100
     assert saved.content_type == "text/markdown"
-    assert not list(tmp_path.glob("*.pdf"))
+    assert not any(path.endswith(".pdf") for path in storage.files)
     assert web.jina_calls == 1
 
 
@@ -264,7 +263,7 @@ async def test_error_answer_keeps_its_body_for_the_log(
 
 @pytest.mark.asyncio
 async def test_redirect_body_is_left_unread(
-    install: Callable[[FakeWeb], FakeWeb], tmp_path: Path
+    install: Callable[[FakeWeb], FakeWeb], storage: MemoryStorage
 ) -> None:
     body = _Drip(chunks=100, chunk_size=1024, content_type="text/html")
 
@@ -281,7 +280,7 @@ async def test_redirect_body_is_left_unread(
     saved = await dl._download_direct_url(URL)
 
     assert body.served <= 1
-    assert (tmp_path / saved.filename).read_bytes() == PDF_BYTES
+    assert storage.files[saved.path] == PDF_BYTES
     assert (web.direct_calls, web.jina_calls) == (2, 0)
 
 
@@ -303,7 +302,7 @@ async def test_too_many_redirects_fall_back_to_jina(
 
 @pytest.mark.asyncio
 async def test_compressed_answer_is_not_decompressed(
-    install: Callable[[FakeWeb], FakeWeb], tmp_path: Path
+    install: Callable[[FakeWeb], FakeWeb], storage: MemoryStorage
 ) -> None:
     sent: list[httpx.Request] = []
 
@@ -318,7 +317,7 @@ async def test_compressed_answer_is_not_decompressed(
 
     assert sent[0].headers["Accept-Encoding"] == "identity"
     assert saved.content_type == "text/markdown"
-    assert not list(tmp_path.glob("*.pdf"))
+    assert not any(path.endswith(".pdf") for path in storage.files)
     assert web.jina_calls == 1
 
 
