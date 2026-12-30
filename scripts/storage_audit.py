@@ -105,14 +105,15 @@ def walk_files(root: str) -> dict[str, int]:
         for name in names:
             path = os.path.join(folder, name)
             try:
-                sizes[path] = os.lstat(path).st_size
+                sizes[path] = os.stat(path).st_size
             except FileNotFoundError:
-                continue  # deleted since the folder was listed
+                continue  # a broken link, or deleted since the folder was listed
     return sizes
 
 
 def make_section(findings: list[Finding]) -> Section:
-    sizes = {finding.path: finding.size for finding in findings}
+    # Rows can spell one path in several ways, relative and absolute.
+    sizes = {os.path.abspath(finding.path): finding.size for finding in findings}
     return Section(
         count=len(findings),
         distinct_paths=len(sizes),

@@ -84,6 +84,40 @@ def test_missing_files_count_a_shared_path_once_in_the_size(
     assert (section.count, section.distinct_paths, section.total_bytes) == (2, 1, 10)
 
 
+def test_one_missing_path_spelled_two_ways_counts_once(
+    script: ModuleType, uploads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(uploads.parent)
+
+    section = audit(
+        script,
+        uploads,
+        {"file_path": "uploads/h1.pdf", "content_hash": "h1"},
+        {"file_path": str(uploads / "h1.pdf"), "content_hash": "h1"},
+    ).missing_files
+
+    assert (section.count, section.distinct_paths, section.total_bytes) == (2, 1, 10)
+
+
+def test_links_are_read_through_to_their_target(
+    script: ModuleType, uploads: Path
+) -> None:
+    broken = uploads / "h1.pdf"
+    broken.symlink_to(uploads.parent / "nowhere.pdf")
+    valid = uploads / "h2.pdf"
+    valid.symlink_to(store(uploads.parent / "target.pdf", size=500))
+
+    report = audit(
+        script,
+        uploads,
+        {"file_path": str(broken), "content_hash": "h1"},
+        {"file_path": str(valid), "content_hash": "h2"},
+    )
+
+    assert paths(report.missing_files) == [str(broken)]
+    assert report.bytes_on_disk == 500
+
+
 def test_missing_original(script: ModuleType, uploads: Path) -> None:
     converted = store(uploads / "h1.pdf")
     original = str(uploads / "h1.docx")
