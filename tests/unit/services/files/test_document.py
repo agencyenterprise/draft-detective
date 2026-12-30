@@ -2,6 +2,7 @@
 
 import os
 import uuid
+from pathlib import Path
 
 import pytest
 from xxhash import xxh128
@@ -15,7 +16,7 @@ from lib.services.vector_store import get_collection_id
 HASH = xxh128(b"content").hexdigest()
 
 
-def _stored_file(file_name: str, stored_extension: str, **overrides) -> File:
+def _stored_file(file_name: str, stored_extension: str, **overrides: object) -> File:
     values = {
         "id": uuid.uuid4(),
         "project_id": uuid.uuid4(),
@@ -73,7 +74,7 @@ async def test_collection_name_of_a_stored_file_is_unchanged(
 
 @pytest.mark.asyncio
 async def test_a_file_loaded_without_markdown_carries_its_content_hash(
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     path = tmp_path / f"{HASH}.pdf"
     path.write_bytes(b"content")
